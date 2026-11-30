@@ -51,8 +51,14 @@ extension NavierStokesRenderer {
     let technicolorBakeLUT: MTLComputePipelineState
     let technicolorBakeGrainCoverage: MTLComputePipelineState
     let technicolorBakeGrain: MTLComputePipelineState
+    let splatBatchPacked: MTLComputePipelineState?
+    let gradientSubtractPacked: MTLComputePipelineState?
+    let mgAscendProjectPacked: MTLComputePipelineState?
+    let dyeMapAdvanceUnfiltered: MTLComputePipelineState?
 
-    nonisolated init(make: (String) -> MTLComputePipelineState?) throws(MissingResource) {
+    nonisolated init(features: GPUShaderFeatures,
+                     make: (String) -> MTLComputePipelineState?) throws(MissingResource) {
+      let packsVelocity = !features.readWritesRG16Float
       func load(_ name: String) throws(MissingResource) -> MTLComputePipelineState {
         guard let pipeline = make(name) else { throw MissingResource(name: name) }
         return pipeline
@@ -95,6 +101,10 @@ extension NavierStokesRenderer {
       technicolorBakeLUT = try load("technicolorBakeLUT")
       technicolorBakeGrainCoverage = try load("technicolorBakeGrainCoverage")
       technicolorBakeGrain = try load("technicolorBakeGrain")
+      splatBatchPacked = packsVelocity ? try load("fluidSplatBatchPacked") : nil
+      gradientSubtractPacked = packsVelocity ? try load("fluidGradientSubtractPacked") : nil
+      mgAscendProjectPacked = packsVelocity ? try load("fluidMGAscendProjectPacked") : nil
+      dyeMapAdvanceUnfiltered = features.filtersFloat32 ? nil : try load("fluidDyeMapAdvanceUnfiltered")
     }
   }
 
@@ -186,42 +196,24 @@ extension NavierStokesRenderer {
     }
   }
 
-  nonisolated static func createPipelines(device: MTLDevice, compiler: any MTL4Compiler) -> Pipelines? {
+  nonisolated static func createPipelines(device: MTLDevice, compiler: GPUPipelineCompiler) -> Pipelines? {
     guard let library = device.makeDefaultLibrary() else {
       logger.error("Failed to create default Metal library")
       return nil
     }
-    return try? Pipelines { name in Self.makePipeline(name, library: library, compiler: compiler) }
-  }
-
-  static func createArgumentTables(device: MTLDevice) -> [any MTL4ArgumentTable]? {
-    let desc = MTL4ArgumentTableDescriptor()
-    desc.maxTextureBindCount = 11
-    desc.maxBufferBindCount = 5
-    var tables = [any MTL4ArgumentTable]()
-    for _ in 0..<maxFramesInFlight {
-      do {
-        tables.append(try device.makeArgumentTable(descriptor: desc))
-      } catch {
-        logger.error("Failed to create argument table: \(error.localizedDescription)")
-        return nil
-      }
-    }
-    return tables
-  }
-
-  static func createResidencySet(device: MTLDevice) -> MTLResidencySet? {
-    let desc = MTLResidencySetDescriptor()
-    desc.initialCapacity = 40
-    do {
-      return try device.makeResidencySet(descriptor: desc)
-    } catch {
-      logger.error("Failed to create residency set: \(error.localizedDescription)")
-      return nil
+    let features = GPUShaderFeatures(device: device)
+    let constants = features.constantValues
+    return try? Pipelines(features: features) { name in
+      Self.makePipeline(name, library: library, compiler: compiler, constants: constants)
     }
   }
 
-  static let technicolorLUTSize: Int = 33
+  static func createArgumentTables(device: MTLDevice) -> [GPUArgumentTable]? {
+    GPUArgumentTable.makeTables(device: device, count: Int(maxFramesInFlight),
+                                maxTextureBindCount: 12, maxBufferBindCount: 5)
+  }
+
+  static let technicolorLUTSize: Int = 41
   static let outputExtendedRange = true
   static let standardRangePixelFormat: MTLPixelFormat = .bgra8Unorm_srgb
   static let standardRangeColorSpace = CGColorSpace(name: CGColorSpace.displayP3)
@@ -265,12 +257,16 @@ extension NavierStokesRenderer {
     guard let levels = createMultigridLevels(device: device, width: width, height: height) else {
       return nil
     }
+    let packsVelocity = !GPUShaderFeatures(device: device).readWritesRG16Float
 
     return try? Textures(width: width, height: height, levels: levels) { format, label, w, h in
       let desc = MTLTextureDescriptor.texture2DDescriptor(
         pixelFormat: format, width: w, height: h, mipmapped: false
       )
       desc.usage = [.shaderRead, .shaderWrite]
+      if packsVelocity, packedVelocityLabels.contains(label) {
+        desc.usage.insert(.pixelFormatView)
+      }
       desc.storageMode = .private
       guard let texture = device.makeTexture(descriptor: desc) else {
         logger.error("Failed to create texture '\(label)'")
@@ -298,18 +294,18 @@ extension NavierStokesRenderer {
 
     encoder.setComputePipelineState(pipelines.clearRGBA)
     for tex in allSimulationTextures {
-      argumentTable.setTexture(tex.gpuResourceID, index: 0)
+      argumentTable.setTexture(tex, index: 0)
       dispatchGrid(encoder: encoder, width: tex.width, height: tex.height)
     }
 
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
     encoder.setComputePipelineState(pipelines.psiInit)
-    argumentTable.setTexture(psiA.gpuResourceID, index: 0)
+    argumentTable.setTexture(psiA, index: 0)
     dispatchGrid(encoder: encoder)
 
     encoder.setComputePipelineState(pipelines.technicolorBakeLUT)
-    argumentTable.setTexture(technicolorLUT.gpuResourceID, index: 0)
+    argumentTable.setTexture(technicolorLUT, index: 0)
     let densityAndSharpen = SIMD2<Float>(Self.renderTechnicolorPrintDensity, Self.renderTechnicolorSharpen)
     argumentTable.setAddress(writeUniform(densityAndSharpen), index: 0)
     encoder.dispatchThreads(
@@ -321,8 +317,7 @@ extension NavierStokesRenderer {
 
     encoder.endEncoding()
     commandBuffer.endCommandBuffer()
-    commandQueue.commit([commandBuffer])
-    commandQueue.signalEvent(sharedEvent, value: warmupFrame)
+    commandQueue.commit(commandBuffer, signaling: sharedEvent, value: warmupFrame)
     frameNumber = warmupFrame
 
     sharedEvent.wait(untilSignaledValue: warmupFrame, timeoutMS: 1000)
@@ -338,14 +333,9 @@ extension NavierStokesRenderer {
     if width == taaHistoryWidth && height == taaHistoryHeight && taaHistoryA != nil { return }
 
     let fenceFrame = frameNumber
-    if let a = taaHistoryA {
-      pendingTAAHistoryReleases.append((frame: fenceFrame, texture: a))
-    }
-    if let b = taaHistoryB {
-      pendingTAAHistoryReleases.append((frame: fenceFrame, texture: b))
-    }
-    if let exposure = taaExposure {
-      pendingTAAHistoryReleases.append((frame: fenceFrame, texture: exposure))
+    for texture in [taaHistoryA, taaHistoryB, taaExposure, grainedFrame] {
+      guard let texture else { continue }
+      pendingTAAHistoryReleases.append((frame: fenceFrame, texture: texture))
     }
 
     let desc = MTLTextureDescriptor.texture2DDescriptor(
@@ -360,10 +350,12 @@ extension NavierStokesRenderer {
 
     guard let a = device.makeTexture(descriptor: desc),
           let b = device.makeTexture(descriptor: desc),
+          let grained = device.makeTexture(descriptor: desc),
           let exposure = device.makeTexture(descriptor: exposureDesc) else {
       taaHistoryA = nil
       taaHistoryB = nil
       taaExposure = nil
+      grainedFrame = nil
       taaHistoryValid = false
       taaHistoryWidth = 0
       taaHistoryHeight = 0
@@ -373,18 +365,21 @@ extension NavierStokesRenderer {
     residencySet.addAllocation(a)
     residencySet.addAllocation(b)
     residencySet.addAllocation(exposure)
+    residencySet.addAllocation(grained)
     residencySet.commit()
 
     taaHistoryA = a
     taaHistoryB = b
     taaExposure = exposure
+    grainedFrame = grained
     taaHistoryValid = false
     taaHistoryWidth = width
     taaHistoryHeight = height
   }
 
   func configureResidencySet() {
-    for tex in allSimulationTextures { residencySet.addAllocation(tex) }
+    packedVelocityViews = Self.makePackedVelocityViews([velocityA, velocityB])
+    for tex in residentSimulationTextures { residencySet.addAllocation(tex) }
     residencySet.addAllocation(technicolorLUT)
     residencySet.addAllocation(technicolorGrain)
     residencySet.addAllocation(stretchStatsBuffer)

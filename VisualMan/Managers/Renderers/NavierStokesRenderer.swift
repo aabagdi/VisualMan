@@ -67,6 +67,7 @@ struct FrameUniforms {
   var technicolorHalation: SIMD4<Float>
   var technicolorGrain: SIMD4<Float>
   var technicolorDepth: SIMD4<Float>
+  var technicolorPrint: SIMD4<Float>
 }
 
 struct CloudUniforms {
@@ -102,7 +103,7 @@ struct VortexUniforms {
 @MainActor
 final class NavierStokesRenderer: MetalVisualizerRenderer {
   let device: MTLDevice
-  let commandQueue: any MTL4CommandQueue
+  let commandQueue: GPUCommandQueue
   
   nonisolated static let logger = Logger(subsystem: "com.VisualMan", category: "NavierStokesRenderer")
 
@@ -113,6 +114,8 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
   var gridWidth: Int
   var gridHeight: Int
   var gridAspect: Float = 1
+  var gridDetail: Float = 1
+  var simulationDetail: Float = 1
   var gridScale: Float { sqrt(Float(gridWidth * gridHeight)) }
 
   let pipelines: Pipelines
@@ -121,6 +124,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
   
   var velocityA: MTLTexture
   var velocityB: MTLTexture
+  var packedVelocityViews: [MTLTexture] = []
   var pressure: MTLTexture
   var divergenceTexture: MTLTexture
   var dyeA: MTLTexture
@@ -171,7 +175,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
   var gateJump = SIMD2<Float>(0, 0)
   var gateStep = SIMD2<Float>(0, 0)
   var gateJumpIndex = -1
-  var grainShift = SIMD4<Float>(0, 0, 0, 0)
+  var grainShift = SIMD2<Float>(0, 0)
   var grainIndex = -1
   var dt: Float = 1.0 / 60.0
   private var lastFrameTime: CFTimeInterval = 0
@@ -195,19 +199,20 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
   let jacobiIterations: Int = 16
 
   static let maxFramesInFlight: UInt64 = 3
-  var commandAllocators = [any MTL4CommandAllocator]()
-  var commandBuffer: any MTL4CommandBuffer
-  var argumentTables: [any MTL4ArgumentTable]
+  var commandAllocators = [GPUCommandAllocator]()
+  var commandBuffer: GPUCommandBuffer
+  var argumentTables: [GPUArgumentTable]
   var uniformBuffers = [MTLBuffer]()
   var uniformOffset: Int = 0
   static let uniformBufferSize: Int = 16384
   let sharedEvent: MTLSharedEvent
   var frameNumber: UInt64 = 0
-  let residencySet: MTLResidencySet
+  let residencySet: GPUResidencySet
 
   var taaHistoryA: MTLTexture?
   var taaHistoryB: MTLTexture?
   var taaExposure: MTLTexture?
+  var grainedFrame: MTLTexture?
   var taaHistoryValid: Bool = false
   var taaHistoryWidth: Int = 0
   var taaHistoryHeight: Int = 0
@@ -217,7 +222,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
   var technicolorCeiling: Float = 1
   var pendingTAAHistoryReleases = [(frame: UInt64, texture: MTLTexture)]()
 
-  var frameUniformsAddress: MTLGPUAddress = 0
+  lazy var frameUniformsAddress = GPUBufferAddress(currentUniformBuffer)
   var framesSinceReinit: Int = NavierStokesRenderer.reinitMaxInterval
   var stepSinceReinit: Float = 0
   var framesSinceDyeReinit: Int = NavierStokesRenderer.dyeMapMaxInterval
@@ -240,7 +245,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
 
   @concurrent
   nonisolated private static func compilePipelines(device: MTLDevice) async -> Pipelines? {
-    guard let compiler = try? device.makeCompiler(descriptor: MTL4CompilerDescriptor()) else {
+    guard let compiler = GPUPipelineCompiler(device: device) else {
       return nil
     }
     return createPipelines(device: device, compiler: compiler)
@@ -309,6 +314,10 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
     displayHeadroom = headroom
   }
 
+  func setSimulationDetail(_ detail: Float) {
+    simulationDetail = detail
+  }
+
   func encodeFrame(bass: Float,
                    mid: Float,
                    high: Float,
@@ -346,9 +355,10 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
     projectorTime += dt
     wobblePhase += timeStep * (1.0 + Self.excitementWobbleGain * lastExcitement)
 
-    guard let encoder = beginFrame(),
-          let historyA = taaHistoryA,
-          let historyB = taaHistoryB else { return nil }
+    guard let historyA = taaHistoryA,
+          let historyB = taaHistoryB,
+          let grainedFrame,
+          let encoder = beginFrame() else { return nil }
 
     encoder.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
 
@@ -367,7 +377,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
     encoder.barrier(afterStages: .dispatch, beforeQueueStages: .fragment)
     encoder.endEncoding()
 
-    return historyOut
+    return grainedFrame
   }
 }
 

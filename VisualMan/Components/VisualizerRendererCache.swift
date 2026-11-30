@@ -5,7 +5,8 @@
 //  Created by Aadit Bagdi on 4/10/26.
 //
 
-import SwiftUI
+import Metal
+import Observation
 import os
 
 #if !targetEnvironment(simulator)
@@ -24,7 +25,7 @@ final class VisualizerRendererCache {
 
   func getOrCreateDevice() -> MTLDevice? {
     if let device = sharedDevice { return device }
-    guard let device = MTLCreateSystemDefaultDevice(), device.supportsFamily(.metal4) else { return nil }
+    guard let device = MTLCreateSystemDefaultDevice(), GPUBackend(device: device) != nil else { return nil }
     sharedDevice = device
     return device
   }

@@ -13,10 +13,12 @@ struct SettingsView: View {
   @Environment(\.dismiss) private var dismiss
   @Dependency(HapticsManager.self) private var hapticsManager
   @Dependency(AccessibilityManager.self) private var accessibilityManager
+  @Dependency(VisualizerQualityManager.self) private var qualityManager
 
   var body: some View {
     @Bindable var hapticsManager = hapticsManager
     @Bindable var accessibilityManager = accessibilityManager
+    @Bindable var qualityManager = qualityManager
 
     Form {
       Section {
@@ -65,6 +67,23 @@ struct SettingsView: View {
           Intensity sets how strongly the visualizers react to the music. Reduce Flashing slows down \
           sudden brightness changes. Both follow Reduce Motion and Dim Flashing Lights in iOS \
           Settings until you change them here. Choosing the same setting as iOS makes it follow iOS again.
+          """)
+      }
+
+      Section {
+        Picker("Quality", systemImage: "gauge.with.dots.needle.50percent", selection: $qualityManager.selection) {
+          Text("Automatic").tag(VisualizerQuality?.none)
+          ForEach(VisualizerQuality.allCases, id: \.self) { quality in
+            Text(quality.displayName).tag(VisualizerQuality?.some(quality))
+          }
+        }
+      } header: {
+        Text("Performance")
+      } footer: {
+        Text("""
+          Lower quality draws Navier-Stokes, '60s Liquid Light, LCD Game of Life and Abstract \
+          Expressionism with less detail, which helps older devices keep up and saves battery. \
+          Automatic uses \(Text(qualityManager.recommended.displayName)) on this device.
           """)
       }
 

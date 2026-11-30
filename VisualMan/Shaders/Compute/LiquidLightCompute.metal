@@ -339,6 +339,13 @@ inline float4 chemicalPotential(texture2d<float, access::read> t, int2 c, int2 m
   return phi * phi * phi - phi - eps2 * lap;
 }
 
+inline float4 simdSumFullGroup(float4 v) {
+  for (ushort offset = 16; offset > 0; offset >>= 1) {
+    v += simd_shuffle_xor(v, offset);
+  }
+  return v;
+}
+
 kernel void liquidSimReduceTiles(texture2d<float, access::read> phase [[texture(0)]],
                                  device float4 *tiles                 [[buffer(1)]],
                                  uint2 gid       [[thread_position_in_grid]],
@@ -355,7 +362,7 @@ kernel void liquidSimReduceTiles(texture2d<float, access::read> phase [[texture(
     float4 phi = phase.read(gid);
     v = phi * phi * phi - phi;
   }
-  v = simd_sum(v);
+  v = simdSumFullGroup(v);
   if (simdLane == 0) partial[simdIndex] = v;
   threadgroup_barrier(mem_flags::mem_threadgroup);
   
@@ -377,7 +384,7 @@ kernel void liquidSimReduceFinal(device const float4 *tiles  [[buffer(1)]],
   
   float4 s = float4(0.0);
   for (uint i = tid; i < params.tileCount; i += 256u) s += tiles[i];
-  s = simd_sum(s);
+  s = simdSumFullGroup(s);
   if (simdLane == 0) partial[simdIndex] = s;
   threadgroup_barrier(mem_flags::mem_threadgroup);
   

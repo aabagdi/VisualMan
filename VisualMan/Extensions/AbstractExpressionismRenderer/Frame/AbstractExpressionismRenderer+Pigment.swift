@@ -119,7 +119,7 @@ extension AbstractExpressionismRenderer {
     return done
   }
 
-  func renderPigment(encoder: any MTL4ComputeCommandEncoder,
+  func renderPigment(encoder: GPUComputeEncoder,
                      wet: MTLTexture, dry: MTLTexture,
                      heightWet: MTLTexture, substrate: MTLTexture,
                      params: AbExParams, regions: [CanvasRegion]) {
@@ -127,17 +127,17 @@ extension AbstractExpressionismRenderer {
           let lut = mixboxLUT, let cracks = crackTexture,
           let grain = grainNoiseTexture, let field = fieldNoiseTexture, !regions.isEmpty else { return }
     encoder.setComputePipelineState(pigmentPipeline)
-    argumentTable.setTexture(wet.gpuResourceID, index: 0)
-    argumentTable.setTexture(dry.gpuResourceID, index: 1)
-    argumentTable.setTexture(pig.gpuResourceID, index: 2)
-    argumentTable.setTexture(lut.gpuResourceID, index: 3)
-    argumentTable.setTexture(heightWet.gpuResourceID, index: 4)
-    argumentTable.setTexture(substrate.gpuResourceID, index: 5)
-    argumentTable.setTexture(cracks.gpuResourceID, index: 6)
-    argumentTable.setTexture(mat.gpuResourceID, index: 7)
-    argumentTable.setTexture(shadow.gpuResourceID, index: 8)
-    argumentTable.setTexture(grain.gpuResourceID, index: 9)
-    argumentTable.setTexture(field.gpuResourceID, index: 10)
+    argumentTable.setTexture(wet, index: 0)
+    argumentTable.setTexture(dry, index: 1)
+    argumentTable.setTexture(pig, index: 2)
+    argumentTable.setTexture(lut, index: 3)
+    argumentTable.setTexture(heightWet, index: 4)
+    argumentTable.setTexture(substrate, index: 5)
+    argumentTable.setTexture(cracks, index: 6)
+    argumentTable.setTexture(mat, index: 7)
+    argumentTable.setTexture(shadow, index: 8)
+    argumentTable.setTexture(grain, index: 9)
+    argumentTable.setTexture(field, index: 10)
     argumentTable.setAddress(writeUniform(params), index: 0)
     for r in regions where r.width > 0 && r.height > 0 {
       argumentTable.setAddress(writeUniform(r.origin), index: 1)

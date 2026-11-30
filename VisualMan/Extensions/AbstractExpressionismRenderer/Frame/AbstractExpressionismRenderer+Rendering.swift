@@ -10,7 +10,7 @@ import Metal
 import QuartzCore
 
 extension AbstractExpressionismRenderer {
-  func renderPaint(encoder: any MTL4ComputeCommandEncoder,
+  func renderPaint(encoder: GPUComputeEncoder,
                    colorIn: MTLTexture, colorOut: MTLTexture,
                    hwIn: MTLTexture, hwOut: MTLTexture,
                    flux: MTLTexture, base: MTLTexture,
@@ -21,23 +21,23 @@ extension AbstractExpressionismRenderer {
                    tileMap: TileMap,
                    region: CanvasRegion) {
     encoder.setComputePipelineState(paintPipeline)
-    argumentTable.setTexture(colorIn.gpuResourceID, index: 0)
-    argumentTable.setTexture(colorOut.gpuResourceID, index: 1)
-    argumentTable.setTexture(hwIn.gpuResourceID, index: 2)
-    argumentTable.setTexture(hwOut.gpuResourceID, index: 3)
-    argumentTable.setTexture(velocityIn.gpuResourceID, index: 4)
-    argumentTable.setTexture(dryColorIn.gpuResourceID, index: 5)
-    argumentTable.setTexture(dryColorOut.gpuResourceID, index: 6)
-    argumentTable.setTexture(substrateIn.gpuResourceID, index: 7)
-    argumentTable.setTexture(substrateOut.gpuResourceID, index: 8)
+    argumentTable.setTexture(colorIn, index: 0)
+    argumentTable.setTexture(colorOut, index: 1)
+    argumentTable.setTexture(hwIn, index: 2)
+    argumentTable.setTexture(hwOut, index: 3)
+    argumentTable.setTexture(velocityIn, index: 4)
+    argumentTable.setTexture(dryColorIn, index: 5)
+    argumentTable.setTexture(dryColorOut, index: 6)
+    argumentTable.setTexture(substrateIn, index: 7)
+    argumentTable.setTexture(substrateOut, index: 8)
     if let lut = mixboxLUT {
-      argumentTable.setTexture(lut.gpuResourceID, index: 9)
+      argumentTable.setTexture(lut, index: 9)
     }
     if let cracks = crackTexture {
-      argumentTable.setTexture(cracks.gpuResourceID, index: 10)
+      argumentTable.setTexture(cracks, index: 10)
     }
-    argumentTable.setTexture(flux.gpuResourceID, index: 11)
-    argumentTable.setTexture(base.gpuResourceID, index: 12)
+    argumentTable.setTexture(flux, index: 11)
+    argumentTable.setTexture(base, index: 12)
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     if strokes.isEmpty {
@@ -55,16 +55,16 @@ extension AbstractExpressionismRenderer {
              width: region.width, height: region.height)
   }
 
-  func renderVelocityDeposit(encoder: any MTL4ComputeCommandEncoder,
+  func renderVelocityDeposit(encoder: GPUComputeEncoder,
                              velocityIn: MTLTexture, velocityOut: MTLTexture,
                              heightWetIn: MTLTexture,
                              params: AbExParams, strokes: [AbExStroke],
                              tileMap: TileMap,
                              region: CanvasRegion) {
     encoder.setComputePipelineState(velocityPipeline)
-    argumentTable.setTexture(velocityIn.gpuResourceID, index: 0)
-    argumentTable.setTexture(velocityOut.gpuResourceID, index: 1)
-    argumentTable.setTexture(heightWetIn.gpuResourceID, index: 2)
+    argumentTable.setTexture(velocityIn, index: 0)
+    argumentTable.setTexture(velocityOut, index: 1)
+    argumentTable.setTexture(heightWetIn, index: 2)
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     if strokes.isEmpty {
@@ -83,49 +83,49 @@ extension AbstractExpressionismRenderer {
              width: half.width, height: half.height)
   }
 
-  func renderResample(encoder: any MTL4ComputeCommandEncoder,
+  func renderResample(encoder: GPUComputeEncoder,
                       colorSrc: MTLTexture, colorDst: MTLTexture,
                       hwSrc: MTLTexture, hwDst: MTLTexture,
                       drySrc: MTLTexture, dryDst: MTLTexture,
                       subSrc: MTLTexture, subDst: MTLTexture,
                       velDst: MTLTexture, baseDst: MTLTexture) {
     encoder.setComputePipelineState(resamplePipeline)
-    argumentTable.setTexture(colorSrc.gpuResourceID, index: 0)
-    argumentTable.setTexture(colorDst.gpuResourceID, index: 1)
-    argumentTable.setTexture(hwSrc.gpuResourceID, index: 2)
-    argumentTable.setTexture(hwDst.gpuResourceID, index: 3)
-    argumentTable.setTexture(drySrc.gpuResourceID, index: 4)
-    argumentTable.setTexture(dryDst.gpuResourceID, index: 5)
-    argumentTable.setTexture(subSrc.gpuResourceID, index: 6)
-    argumentTable.setTexture(subDst.gpuResourceID, index: 7)
-    argumentTable.setTexture(velDst.gpuResourceID, index: 8)
-    argumentTable.setTexture(baseDst.gpuResourceID, index: 9)
+    argumentTable.setTexture(colorSrc, index: 0)
+    argumentTable.setTexture(colorDst, index: 1)
+    argumentTable.setTexture(hwSrc, index: 2)
+    argumentTable.setTexture(hwDst, index: 3)
+    argumentTable.setTexture(drySrc, index: 4)
+    argumentTable.setTexture(dryDst, index: 5)
+    argumentTable.setTexture(subSrc, index: 6)
+    argumentTable.setTexture(subDst, index: 7)
+    argumentTable.setTexture(velDst, index: 8)
+    argumentTable.setTexture(baseDst, index: 9)
 
     dispatch(encoder: encoder, pipeline: resamplePipeline,
              width: colorDst.width, height: colorDst.height)
   }
 
-  func renderCompose(encoder: any MTL4ComputeCommandEncoder,
+  func renderCompose(encoder: GPUComputeEncoder,
                      color: MTLTexture, heightWet: MTLTexture,
                      dryColor: MTLTexture,
                      substrate: MTLTexture,
                      output: MTLTexture, params: AbExParams) {
     encoder.setComputePipelineState(composePipeline)
-    argumentTable.setTexture(color.gpuResourceID, index: 0)
-    argumentTable.setTexture(heightWet.gpuResourceID, index: 1)
-    argumentTable.setTexture(output.gpuResourceID, index: 2)
-    argumentTable.setTexture(dryColor.gpuResourceID, index: 3)
-    argumentTable.setTexture(substrate.gpuResourceID, index: 4)
+    argumentTable.setTexture(color, index: 0)
+    argumentTable.setTexture(heightWet, index: 1)
+    argumentTable.setTexture(output, index: 2)
+    argumentTable.setTexture(dryColor, index: 3)
+    argumentTable.setTexture(substrate, index: 4)
     if let lut = mixboxLUT {
-      argumentTable.setTexture(lut.gpuResourceID, index: 5)
+      argumentTable.setTexture(lut, index: 5)
     }
     if let cracks = crackTexture {
-      argumentTable.setTexture(cracks.gpuResourceID, index: 6)
+      argumentTable.setTexture(cracks, index: 6)
     }
-    argumentTable.setTexture((pigmentTexture ?? color).gpuResourceID, index: 7)
-    argumentTable.setTexture((materialTexture ?? color).gpuResourceID, index: 8)
-    argumentTable.setTexture((shadowTexture ?? color).gpuResourceID, index: 9)
-    argumentTable.setTexture((fieldNoiseTexture ?? color).gpuResourceID, index: 10)
+    argumentTable.setTexture(pigmentTexture ?? color, index: 7)
+    argumentTable.setTexture(materialTexture ?? color, index: 8)
+    argumentTable.setTexture(shadowTexture ?? color, index: 9)
+    argumentTable.setTexture(fieldNoiseTexture ?? color, index: 10)
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     dispatch(encoder: encoder, pipeline: composePipeline,
@@ -207,7 +207,7 @@ extension AbstractExpressionismRenderer {
     return SplitStrokes(deposit: deposit, smear: smear)
   }
 
-  private func executeSmearAndCompose(encoder: any MTL4ComputeCommandEncoder,
+  private func executeSmearAndCompose(encoder: GPUComputeEncoder,
                                       tex: PingPongTextures,
                                       smoothed: SIMD3<Float>,
                                       smearStrokes: [AbExStroke],
@@ -254,7 +254,7 @@ extension AbstractExpressionismRenderer {
     gpuMark(encoder, .afterCompose)
   }
 
-  private func executePaintPipeline(encoder: any MTL4ComputeCommandEncoder,
+  private func executePaintPipeline(encoder: GPUComputeEncoder,
                                     tex: PingPongTextures,
                                     smoothed: SIMD3<Float>,
                                     strokes: SplitStrokes,
@@ -375,7 +375,7 @@ extension AbstractExpressionismRenderer {
     return tex.display
   }
 
-  func dispatch(encoder: any MTL4ComputeCommandEncoder,
+  func dispatch(encoder: GPUComputeEncoder,
                 pipeline: MTLComputePipelineState,
                 width: Int, height: Int) {
     let tgWidth = min(32, pipeline.maxTotalThreadsPerThreadgroup)

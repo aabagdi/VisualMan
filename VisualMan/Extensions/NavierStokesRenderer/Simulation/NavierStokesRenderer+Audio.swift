@@ -99,7 +99,7 @@ extension NavierStokesRenderer {
 }
 
 extension NavierStokesRenderer {
-  func injectAudioSplats(encoder: any MTL4ComputeCommandEncoder,
+  func injectAudioSplats(encoder: GPUComputeEncoder,
                          bass: Float,
                          mid: Float,
                          high: Float,
@@ -122,7 +122,7 @@ extension NavierStokesRenderer {
     }
   }
 
-  private func flushSplats(encoder: any MTL4ComputeCommandEncoder) {
+  private func flushSplats(encoder: GPUComputeEncoder) {
     for cluster in splatClusters(forceSplats) {
       dispatchBatchedSplats(encoder: encoder, texture: velocityA, cluster: cluster, isVelocity: true)
       dispatchBatchedSplats(encoder: encoder, texture: u0, cluster: cluster, isVelocity: true)
@@ -171,7 +171,7 @@ extension NavierStokesRenderer {
     return clusters
   }
 
-  private func dispatchBatchedSplats(encoder: any MTL4ComputeCommandEncoder,
+  private func dispatchBatchedSplats(encoder: GPUComputeEncoder,
                                      texture: MTLTexture,
                                      cluster: SplatCluster,
                                      isVelocity: Bool) {
@@ -179,8 +179,11 @@ extension NavierStokesRenderer {
     let regionH = cluster.maxY - cluster.minY
     if regionW <= 0 || regionH <= 0 { return }
 
-    encoder.setComputePipelineState(pipelines.splatBatch)
-    argumentTable.setTexture(texture.gpuResourceID, index: 0)
+    let pass = isVelocity
+      ? velocityPass(pipelines.splatBatch, packed: pipelines.splatBatchPacked, velocity: texture)
+      : (pipeline: pipelines.splatBatch, texture: texture)
+    encoder.setComputePipelineState(pass.pipeline)
+    argumentTable.setTexture(pass.texture, index: 0)
     argumentTable.setAddress(writeUniformArray(cluster.splats.map(\.params)), index: 0)
     let count = UInt32(cluster.splats.count)
     argumentTable.setAddress(writeUniform(count), index: 1)

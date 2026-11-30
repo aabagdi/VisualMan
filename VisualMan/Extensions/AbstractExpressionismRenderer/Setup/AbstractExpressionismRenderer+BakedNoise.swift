@@ -38,12 +38,12 @@ extension AbstractExpressionismRenderer {
     return true
   }
 
-  func bakeNoiseIfNeeded(encoder: any MTL4ComputeCommandEncoder) {
+  func bakeNoiseIfNeeded(encoder: GPUComputeEncoder) {
     guard noiseBakePending, let grain = grainNoiseTexture, let field = fieldNoiseTexture else { return }
     noiseBakePending = false
     encoder.setComputePipelineState(noiseBakePipeline)
-    argumentTable.setTexture(grain.gpuResourceID, index: 0)
-    argumentTable.setTexture(field.gpuResourceID, index: 1)
+    argumentTable.setTexture(grain, index: 0)
+    argumentTable.setTexture(field, index: 1)
     dispatch(encoder: encoder, pipeline: noiseBakePipeline, width: grain.width, height: grain.height)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }

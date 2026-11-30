@@ -10,7 +10,7 @@ import Metal
 import simd
 
 extension AbstractExpressionismRenderer {
-  func runPendingResample(encoder: any MTL4ComputeCommandEncoder, tex: PingPongTextures) {
+  func runPendingResample(encoder: GPUComputeEncoder, tex: PingPongTextures) {
     guard pendingResample,
           let cSrc = resampleColorSrc, let hwSrc = resampleHeightWetSrc,
           let dSrc = resampleDryColorSrc, let sSrc = resampleSubstrateSrc else { return }
@@ -41,7 +41,7 @@ extension AbstractExpressionismRenderer {
     return dt + skippedPaintDt < 0.05
   }
 
-  func encodeComposeOnly(encoder: any MTL4ComputeCommandEncoder,
+  func encodeComposeOnly(encoder: GPUComputeEncoder,
                          tex: PingPongTextures, params: AbExParams) {
     skippedPaintDt += dt
     framesSinceSmear += 1
@@ -96,7 +96,7 @@ extension AbstractExpressionismRenderer {
     return pixelRegion(u, pad: Self.smearRegionPad, clip: region)
   }
 
-  func copyForSmearPass(encoder: any MTL4ComputeCommandEncoder, tex: PingPongTextures) {
+  func copyForSmearPass(encoder: GPUComputeEncoder, tex: PingPongTextures) {
     guard let u = smearBoundsUV() else { return }
     let whole = CanvasRegion(x: 0, y: 0, width: canvasSize, height: canvasSize)
     guard let copy = pixelRegion(u, pad: Self.smearRegionPad + Self.smearReadMargin,

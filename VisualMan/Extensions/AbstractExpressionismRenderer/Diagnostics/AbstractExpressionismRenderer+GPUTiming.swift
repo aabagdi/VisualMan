@@ -14,7 +14,7 @@ extension AbstractExpressionismRenderer {
     case frameStart, afterFilm, afterPaint, afterVelocity, afterSmear, afterPigment, afterCompose
   }
 
-  func gpuMark(_ encoder: any MTL4ComputeCommandEncoder, _ mark: GPUMark) {
+  func gpuMark(_ encoder: GPUComputeEncoder, _ mark: GPUMark) {
     gpuTiming?.write(mark, encoder: encoder)
   }
 
@@ -42,7 +42,8 @@ extension AbstractExpressionismRenderer {
     private var reference: (cpu: MTLTimestamp, gpu: MTLTimestamp)
 
     static func makeIfRequested(device: MTLDevice) -> GPUTiming? {
-      guard UserDefaults.standard.bool(forKey: "AbExGPUTiming") else { return nil }
+      guard UserDefaults.standard.bool(forKey: "AbExGPUTiming"),
+            GPUBackend(device: device) == .metal4 else { return nil }
       let desc = MTL4CounterHeapDescriptor()
       desc.type = .timestamp
       desc.count = slots * marksPerSlot
@@ -72,7 +73,8 @@ extension AbstractExpressionismRenderer {
 
     func markSkippedPaint() { slotSkipped[slot] = true }
 
-    func write(_ mark: GPUMark, encoder: any MTL4ComputeCommandEncoder) {
+    func write(_ mark: GPUMark, encoder: GPUComputeEncoder) {
+      guard case .metal4(let encoder) = encoder else { return }
       encoder.writeTimestamp(granularity: .precise, counterHeap: heap,
                              index: slot * Self.marksPerSlot + mark.rawValue)
       written[slot][mark.rawValue] = true

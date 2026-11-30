@@ -6,10 +6,8 @@
 //
 
 #if !targetEnvironment(simulator)
-import SwiftUI
+import UIKit
 import Metal
-import QuartzCore
-import os
 
 struct MetalViewConfig {
   var clearColor: MTLClearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
@@ -21,15 +19,6 @@ struct MetalViewConfig {
   var wantsExtendedDynamicRange: Bool = false
   var standardRangeColorSpace: CGColorSpace?
   var standardRangePixelFormat: MTLPixelFormat = .bgra8Unorm
-}
-
-struct AudioMetalView<R: MetalVisualizerRenderer>: View {
-  let renderer: R
-  var config: MetalViewConfig = MetalViewConfig()
-
-  var body: some View {
-    AudioCAMetalLayerView(renderer: renderer, config: config)
-  }
 }
 
 #endif

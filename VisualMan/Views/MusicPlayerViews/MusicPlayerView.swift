@@ -7,61 +7,41 @@
 
 import SwiftUI
 import Dependencies
-import os
 
 struct MusicPlayerView: View {
-  @State private var isTapped: Bool = false
-  @State private var showScreenshotToast = false
+  @State private var model: MusicPlayerViewModel
 
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-  @Environment(VisualizerSelection.self) private var visualizerSelection
-  @Dependency(AudioEngineManager.self) private var audioManager
-  @Dependency(AudioPlaylistManager.self) private var playlistManager
-  @Dependency(PlaybackController.self) private var playback
-  @Environment(VisualizerRendererCache.self) private var rendererCache
-  @Dependency(\.continuousClock) private var clock
-  @Dependency(VisualizerSnapshotter.self) private var snapshotter
   @Dependency(ExternalDisplayManager.self) private var externalDisplay
-  @Dependency(VisualizerUsageManager.self) private var usageManager
-  
-  private let audioSources: [any AudioSource]
-  private let startingIndex: Int
 
-  private var currentAudioSource: (any AudioSource)? {
-    playlistManager.currentAudioSource
-  }
-  
   init(_ audioSources: [any AudioSource], startingIndex: Int) {
-    self.audioSources = audioSources
-    self.startingIndex = startingIndex
+    _model = State(initialValue: MusicPlayerViewModel(audioSources: audioSources, startingIndex: startingIndex))
   }
-  
+
   init(fileAudioSource: FileAudioSource) {
-    audioSources = [fileAudioSource]
-    startingIndex = 0
+    self.init([fileAudioSource], startingIndex: 0)
   }
-  
+
   var body: some View {
     ZStack {
       Group {
         if externalDisplay.isConnected {
-          ExternalDisplayPlaceholderView(albumArt: currentAudioSource?.albumArt)
+          ExternalDisplayPlaceholderView(albumArt: model.currentAudioSource?.albumArt)
         } else {
           AudioReactiveVisualizerLayer(
-            currentVisualizer: visualizerSelection.current,
-            albumArt: currentAudioSource?.albumArt
+            currentVisualizer: model.visualizerSelection.current,
+            albumArt: model.currentAudioSource?.albumArt
           )
         }
       }
       .ignoresSafeArea()
-      .onTapGesture { visualizerTapped() }
+      .onTapGesture {
+        withAnimation(.easeInOut) { model.visualizerTapped() }
+      }
 
-      PlayerControlsLayer(
-        playback: playback,
-        isTapped: $isTapped
-      )
+      PlayerControlsLayer(model: model)
 
       Text("Screenshot Saved")
         .font(.subheadline)
@@ -70,62 +50,51 @@ struct MusicPlayerView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(toastBackground, in: Capsule())
-        .opacity(showScreenshotToast ? 1 : 0)
-        .animation(.easeInOut(duration: 0.35), value: showScreenshotToast)
+        .opacity(model.showsScreenshotToast ? 1 : 0)
+        .animation(.easeInOut(duration: 0.35), value: model.showsScreenshotToast)
         .frame(maxHeight: .infinity, alignment: .top)
         .padding(.top, 12)
         .allowsHitTesting(false)
-        .accessibilityHidden(!showScreenshotToast)
+        .accessibilityHidden(!model.showsScreenshotToast)
     }
     .accessibilityAction(.magicTap) {
-      playback.togglePlayback()
+      model.magicTapped()
     }
     .modifier(ExternalDisplayAccessory())
     .modifier(SettingsToolbarButton())
-    .modifier(VisualizerUsageTracking(visualizer: visualizerSelection.current))
-    .environment(snapshotter)
-    .onAppear {
-      playback.playerAppeared()
-      playback.start(audioSources: audioSources, startingIndex: startingIndex)
+    .modifier(VisualizerUsageTracking(visualizer: model.visualizerSelection.current))
+    .environment(model.snapshotter)
+    .onAppear { model.onAppear() }
+    .task { await model.task() }
+    .onChange(of: model.playlistManager.currentIndex) { _, _ in
+      model.currentSongChanged()
     }
-    .task {
-      let preWarmState = pointsOfInterest.beginInterval("Pre-Warm Renderers")
-      await rendererCache.preWarm()
-      pointsOfInterest.endInterval("Pre-Warm Renderers", preWarmState)
-      seedPaletteForCurrentSong()
-    }
-    .onChange(of: playlistManager.currentIndex) { _, _ in
-      seedPaletteForCurrentSong()
-    }
-    .onDisappear {
-      playback.playerDisappeared()
-    }
-    .task(id: showScreenshotToast) { await screenshotToastChanged() }
-    .alert(playback.playingError?.errorDescription
+    .onDisappear { model.onDisappear() }
+    .alert(model.playback.playingError?.errorDescription
            ?? String(localized: "An unknown error occurred during playback."),
-           isPresented: Bindable(playback).failedPlaying) {
-      Button("Okay", role: .cancel) { playingErrorOkayTapped() }
+           isPresented: Bindable(model.playback).failedPlaying) {
+      Button("Okay", role: .cancel) { model.playingErrorOkayTapped() }
     }
-    .alert(audioManager.initializationError?.errorDescription
+    .alert(model.audioManager.initializationError?.errorDescription
            ?? String(localized: "An unknown error occurred during initialization."),
-           isPresented: Bindable(audioManager).failedToInitialize) {
-      Button("Okay", role: .cancel) { initializationErrorOkayTapped() }
+           isPresented: Bindable(model.audioManager).failedToInitialize) {
+      Button("Okay", role: .cancel) { model.initializationErrorOkayTapped() }
     }
     .toolbar {
       ToolbarItemGroup(placement: .topBarTrailing) {
         #if !targetEnvironment(simulator)
-        if visualizerSelection.current == .abstractExpressionism {
+        if model.visualizerSelection.current == .abstractExpressionism {
           Button {
-            rendererCache.renderer(AbstractExpressionismRenderer.self)?.reset()
+            model.clearCanvasButtonTapped()
           } label: {
             Image(systemName: "eraser")
           }
           .accessibilityLabel("Clear Canvas")
         }
 
-        if visualizerSelection.current == .navierStokes {
+        if model.visualizerSelection.current == .navierStokes {
           Menu {
-            Picker("Solver", selection: Bindable(visualizerSelection).navierStokesSolver) {
+            Picker("Solver", selection: Bindable(model.visualizerSelection).navierStokesSolver) {
               ForEach(NavierStokesSolver.allCases, id: \.self) { mode in
                 Text(mode.displayName)
               }
@@ -138,7 +107,7 @@ struct MusicPlayerView: View {
         #endif
 
         Button {
-          Task { await screenshotButtonTapped() }
+          Task { await model.screenshotButtonTapped() }
         } label: {
           Image(systemName: "camera")
         }
@@ -154,12 +123,13 @@ struct MusicPlayerView: View {
   }
 
   private var visualizerSelectorMenu: some View {
-    Menu {
+    let current = model.visualizerSelection.current
+    return Menu {
       ForEach(VMVisualizer.allCases, id: \.self) { type in
         Button {
-          visualizerSelected(type)
+          model.visualizerSelected(type)
         } label: {
-          if type == visualizerSelection.current {
+          if type == current {
             Label(type.displayName, systemImage: "checkmark")
           } else {
             Text(type.displayName)
@@ -167,12 +137,12 @@ struct MusicPlayerView: View {
         }
       }
     } label: {
-      Text(visualizerSelection.current.toolbarName)
+      Text(current.toolbarName)
         .fixedSize(horizontal: true, vertical: true)
-        .accessibilityLabel(Text(visualizerSelection.current.displayName))
+        .accessibilityLabel(Text(current.displayName))
         .accessibilityInputLabels([
-          Text(visualizerSelection.current.toolbarName),
-          Text(visualizerSelection.current.displayName),
+          Text(current.toolbarName),
+          Text(current.displayName),
         ])
     }
   }
@@ -184,60 +154,6 @@ struct MusicPlayerView: View {
       AnyShapeStyle(.ultraThinMaterial)
     }
   }
-
-  private func visualizerTapped() {
-    withAnimation(.easeInOut) {
-      isTapped.toggle()
-    }
-  }
-
-  private func visualizerSelected(_ type: VMVisualizer) {
-    pointsOfInterest.emitEvent("Visualizer Selected", "\(String(describing: type), privacy: .public)")
-    if type != visualizerSelection.current {
-      usageManager.recordSelection(type)
-      OpenVisualizerIntent.donate(type)
-    }
-    visualizerSelection.current = type
-  }
-
-  private func playingErrorOkayTapped() {
-    playback.failedPlaying = false
-    playback.playingError = nil
-  }
-
-  private func initializationErrorOkayTapped() {
-    audioManager.failedToInitialize = false
-    audioManager.initializationError = nil
-  }
-
-  private func screenshotButtonTapped() async {
-    guard await snapshotter.capture() else { return }
-
-    var announcement = AttributedString(localized: "Screenshot Saved")
-    announcement.accessibilitySpeechAnnouncementPriority = .high
-    AccessibilityNotification.Announcement(announcement).post()
-
-    showScreenshotToast = true
-  }
-
-  private func screenshotToastChanged() async {
-    guard showScreenshotToast else { return }
-    try? await clock.sleep(for: .seconds(2))
-    showScreenshotToast = false
-  }
-
-  #if !targetEnvironment(simulator)
-  private func seedPaletteForCurrentSong() {
-    guard let renderer = rendererCache.renderer(AbstractExpressionismRenderer.self),
-          let source = playlistManager.currentAudioSource else { return }
-    let key = [source.title, source.artist, source.getPlaybackURL()?.lastPathComponent]
-      .compactMap { $0 }
-      .joined(separator: "|")
-    renderer.beginSong(key: key)
-  }
-  #else
-  private func seedPaletteForCurrentSong() {}
-  #endif
 }
 
 private struct AudioReactiveVisualizerLayer: View {
@@ -256,11 +172,11 @@ private struct AudioReactiveVisualizerLayer: View {
 }
 
 private struct PlayerControlsLayer: View {
-  let playback: PlaybackController
-  @Binding var isTapped: Bool
+  let model: MusicPlayerViewModel
 
-  @Dependency(AudioEngineManager.self) private var audioManager
-  @Dependency(AudioPlaylistManager.self) private var playlistManager
+  private var playback: PlaybackController { model.playback }
+  private var audioManager: AudioEngineManager { model.audioManager }
+  private var playlistManager: AudioPlaylistManager { model.playlistManager }
 
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -274,7 +190,8 @@ private struct PlayerControlsLayer: View {
   private var normalFillColor: Color { increasedContrast ? sliderColor : sliderColor.opacity(0.5) }
   private var emptyColor: Color { sliderColor.opacity(increasedContrast ? 0.5 : 0.35) }
   private var controlsHidden: Bool {
-    isTapped && !voiceOverEnabled && !switchControlEnabled && !accessibilityManager.keepsControlsVisible
+    model.prefersHiddenControls && !voiceOverEnabled && !switchControlEnabled
+      && !accessibilityManager.keepsControlsVisible
   }
 
   var body: some View {
@@ -357,7 +274,7 @@ private struct PlayerControlsLayer: View {
 
   private func controlsTapped() {
     withAnimation(.easeInOut) {
-      isTapped.toggle()
+      model.controlsTapped()
     }
   }
 

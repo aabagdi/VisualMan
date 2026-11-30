@@ -12,8 +12,8 @@ import os
 @Observable
 @MainActor
 final class PlaybackController {
-  @ObservationIgnored @Dependency(AudioEngineManager.self) private var audioManager
-  @ObservationIgnored @Dependency(LockScreenControlManager.self) private var lockScreen
+  @ObservationIgnored @Dependency(\.playbackEngine) private var audioManager
+  @ObservationIgnored @Dependency(\.nowPlayingControls) private var lockScreen
   @ObservationIgnored @Dependency(AudioPlaylistManager.self) private var playlistManager
   @ObservationIgnored @Dependency(\.continuousClock) var clock
   

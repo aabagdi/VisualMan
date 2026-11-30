@@ -44,3 +44,9 @@ extension SharedKey where Self == AppStorageKey<VisualizerIntensity?> {
     .appStorage("visualizerIntensity")
   }
 }
+
+extension SharedKey where Self == AppStorageKey<VisualizerQuality?> {
+  static var visualizerQualityOverride: Self {
+    .appStorage("visualizerQuality")
+  }
+}

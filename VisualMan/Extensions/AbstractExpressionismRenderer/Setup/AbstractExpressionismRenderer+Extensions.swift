@@ -22,7 +22,7 @@ extension AbstractExpressionismRenderer {
     let noiseBake: MTLComputePipelineState
   }
 
-  nonisolated static func createPipelines(device: MTLDevice, compiler: any MTL4Compiler) -> Pipelines? {
+  nonisolated static func createPipelines(device: MTLDevice, compiler: GPUPipelineCompiler) -> Pipelines? {
     guard let library = device.makeDefaultLibrary() else {
       logger.error("Failed to create default Metal library")
       return nil
@@ -44,20 +44,9 @@ extension AbstractExpressionismRenderer {
                      paletteMixes: mixes, noiseBake: noiseBake)
   }
 
-  static func createArgumentTables(device: MTLDevice) -> [any MTL4ArgumentTable]? {
-    let desc = MTL4ArgumentTableDescriptor()
-    desc.maxTextureBindCount = 13
-    desc.maxBufferBindCount = 5
-    var tables = [any MTL4ArgumentTable]()
-    for _ in 0..<maxFramesInFlight {
-      do {
-        tables.append(try device.makeArgumentTable(descriptor: desc))
-      } catch {
-        logger.error("Failed to create argument table: \(error.localizedDescription)")
-        return nil
-      }
-    }
-    return tables
+  static func createArgumentTables(device: MTLDevice) -> [GPUArgumentTable]? {
+    GPUArgumentTable.makeTables(device: device, count: Int(maxFramesInFlight),
+                                maxTextureBindCount: 13, maxBufferBindCount: 5)
   }
 
   func configureResidencySet() {

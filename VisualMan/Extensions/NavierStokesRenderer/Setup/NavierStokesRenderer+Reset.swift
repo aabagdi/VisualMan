@@ -17,20 +17,20 @@ extension NavierStokesRenderer {
       encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
       encoder.setComputePipelineState(pipelines.resample)
-      argumentTable.setTexture(oldDye.gpuResourceID, index: 0)
-      argumentTable.setTexture(dyeA.gpuResourceID, index: 1)
+      argumentTable.setTexture(oldDye, index: 0)
+      argumentTable.setTexture(dyeA, index: 1)
       argumentTable.setAddress(writeUniform(SIMD4<Float>(repeating: 1)), index: 0)
       dispatchGrid(encoder: encoder)
 
-      argumentTable.setTexture(oldVelocity.gpuResourceID, index: 0)
+      argumentTable.setTexture(oldVelocity, index: 0)
       argumentTable.setAddress(writeUniform(scale), index: 0)
       for target in [velocityA, u0] {
-        argumentTable.setTexture(target.gpuResourceID, index: 1)
+        argumentTable.setTexture(target, index: 1)
         dispatchGrid(encoder: encoder)
       }
 
       encoder.setComputePipelineState(pipelines.psiInit)
-      argumentTable.setTexture(psiA.gpuResourceID, index: 0)
+      argumentTable.setTexture(psiA, index: 0)
       dispatchGrid(encoder: encoder)
     }
     framesSinceReinit = 0
@@ -39,10 +39,10 @@ extension NavierStokesRenderer {
     resetFlowStats()
   }
 
-  private func encodeClear(encoder: any MTL4ComputeCommandEncoder) {
+  private func encodeClear(encoder: GPUComputeEncoder) {
     encoder.setComputePipelineState(pipelines.clearRGBA)
     for tex in allSimulationTextures {
-      argumentTable.setTexture(tex.gpuResourceID, index: 0)
+      argumentTable.setTexture(tex, index: 0)
       dispatchGrid(encoder: encoder, width: tex.width, height: tex.height)
     }
   }
@@ -54,9 +54,9 @@ extension NavierStokesRenderer {
     lastDyeStrayFraction = 0
   }
 
-  private func runMaintenancePass(wait: Bool, _ body: (any MTL4ComputeCommandEncoder) -> Void) {
-    guard let allocator = device.makeCommandAllocator(),
-          let cmd = device.makeCommandBuffer() else { return }
+  private func runMaintenancePass(wait: Bool, _ body: (GPUComputeEncoder) -> Void) {
+    guard let allocator = GPUCommandAllocator(device: device),
+          let cmd = commandQueue.makeCommandBuffer(device: device) else { return }
 
     cmd.beginCommandBuffer(allocator: allocator)
     cmd.useResidencySet(residencySet)
@@ -70,8 +70,7 @@ extension NavierStokesRenderer {
     cmd.endCommandBuffer()
 
     let value = frameNumber + 1
-    commandQueue.commit([cmd])
-    commandQueue.signalEvent(sharedEvent, value: value)
+    commandQueue.commit(cmd, signaling: sharedEvent, value: value)
     frameNumber = value
     if wait {
       sharedEvent.wait(untilSignaledValue: value, timeoutMS: 1000)

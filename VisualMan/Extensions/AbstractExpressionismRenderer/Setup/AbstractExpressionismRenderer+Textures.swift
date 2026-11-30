@@ -296,7 +296,7 @@ extension AbstractExpressionismRenderer {
                           flux: flux, base: base)
   }
 
-  private func encodeWarmUpPasses(encoder: any MTL4ComputeCommandEncoder,
+  private func encodeWarmUpPasses(encoder: GPUComputeEncoder,
                                   tex: WarmUpTextures, selfTestResults: MTLBuffer?,
                                   paletteMixResults: MTLBuffer?) {
     let cc = Self.canvasColor
@@ -364,8 +364,7 @@ extension AbstractExpressionismRenderer {
 
     encoder.endEncoding()
     commandBuffer.endCommandBuffer()
-    commandQueue.commit([commandBuffer])
-    commandQueue.signalEvent(sharedEvent, value: warmupFrame)
+    commandQueue.commit(commandBuffer, signaling: sharedEvent, value: warmupFrame)
     frameNumber = warmupFrame
 
     let completed = sharedEvent.wait(untilSignaledValue: warmupFrame, timeoutMS: 1000)

@@ -48,8 +48,7 @@ extension GameOfLifeRenderer {
 
   func commitCompute() {
     commandBuffer.endCommandBuffer()
-    commandQueue.commit([commandBuffer])
-    commandQueue.signalEvent(sharedEvent, value: frameNumber)
+    commandQueue.commit(commandBuffer, signaling: sharedEvent, value: frameNumber)
 
     advanceSimulationIfNeeded()
   }
@@ -110,13 +109,13 @@ extension GameOfLifeRenderer {
     return (shouldStep, params)
   }
 
-  func encodeStep(encoder: some MTL4ComputeCommandEncoder,
+  func encodeStep(encoder: GPUComputeEncoder,
                   simA: MTLTexture,
                   simB: MTLTexture,
                   params: GameOfLifeParams) {
     encoder.setComputePipelineState(stepPipeline)
-    argumentTable.setTexture(simA.gpuResourceID, index: 0)
-    argumentTable.setTexture(simB.gpuResourceID, index: 1)
+    argumentTable.setTexture(simA, index: 0)
+    argumentTable.setTexture(simB, index: 1)
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     let simTG = MTLSize(width: 16, height: 16, depth: 1)
@@ -125,13 +124,13 @@ extension GameOfLifeRenderer {
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
-  func encodeRender(encoder: some MTL4ComputeCommandEncoder,
+  func encodeRender(encoder: GPUComputeEncoder,
                     simSource: MTLTexture,
                     outputTex: MTLTexture,
                     params: GameOfLifeParams) {
     encoder.setComputePipelineState(renderPipeline)
-    argumentTable.setTexture(simSource.gpuResourceID, index: 0)
-    argumentTable.setTexture(outputTex.gpuResourceID, index: 1)
+    argumentTable.setTexture(simSource, index: 0)
+    argumentTable.setTexture(outputTex, index: 1)
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     let renderTG = MTLSize(width: 16, height: 16, depth: 1)

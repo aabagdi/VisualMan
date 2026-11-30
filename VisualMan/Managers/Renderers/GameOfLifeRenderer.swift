@@ -28,7 +28,7 @@ nonisolated let gameOfLifeLogger = Logger(subsystem: "com.VisualMan", category: 
 @MainActor
 final class GameOfLifeRenderer: MetalVisualizerRenderer {
   let device: MTLDevice
-  let commandQueue: any MTL4CommandQueue
+  let commandQueue: GPUCommandQueue
 
   var stepPipeline: MTLComputePipelineState
   var renderPipeline: MTLComputePipelineState
@@ -61,15 +61,15 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
   var simFrameCount: UInt32 = 0
 
   static let maxFramesInFlight: UInt64 = 3
-  var commandAllocators = [any MTL4CommandAllocator]()
-  var commandBuffer: any MTL4CommandBuffer
-  var argumentTables: [any MTL4ArgumentTable]
+  var commandAllocators = [GPUCommandAllocator]()
+  var commandBuffer: GPUCommandBuffer
+  var argumentTables: [GPUArgumentTable]
   var uniformBuffers = [MTLBuffer]()
   var uniformOffset: Int = 0
   static let uniformBufferSize: Int = 4096
   let sharedEvent: MTLSharedEvent
   var frameNumber: UInt64 = 0
-  let residencySet: MTLResidencySet
+  let residencySet: GPUResidencySet
 
   var currentUniformBuffer: MTLBuffer
 
@@ -84,24 +84,24 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
 
   @concurrent
   nonisolated private static func compilePipelines(device: MTLDevice) async -> Pipelines? {
-    guard let compiler = try? device.makeCompiler(descriptor: MTL4CompilerDescriptor()) else {
+    guard let compiler = GPUPipelineCompiler(device: device) else {
       return nil
     }
     return createPipelines(device: device, compiler: compiler)
   }
 
   private init?(device: MTLDevice, pipelines: Pipelines) {
-    guard let commandQueue = device.makeMTL4CommandQueue(),
-          let commandBuffer = device.makeCommandBuffer(),
+    guard let commandQueue = GPUCommandQueue(device: device),
+          let commandBuffer = commandQueue.makeCommandBuffer(device: device),
           let sharedEvent = device.makeSharedEvent() else {
       return nil
     }
     sharedEvent.signaledValue = 0
 
-    var allocators = [any MTL4CommandAllocator]()
+    var allocators = [GPUCommandAllocator]()
     var buffers = [MTLBuffer]()
     for _ in 0..<Self.maxFramesInFlight {
-      guard let allocator = device.makeCommandAllocator(),
+      guard let allocator = GPUCommandAllocator(device: device),
             let buffer = device.makeBuffer(length: Self.uniformBufferSize, options: .storageModeShared) else {
         return nil
       }
@@ -110,20 +110,13 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     }
     guard let firstBuffer = buffers.first else { return nil }
 
-    let tableDesc = MTL4ArgumentTableDescriptor()
-    tableDesc.maxTextureBindCount = 2
-    tableDesc.maxBufferBindCount = 1
-    var argumentTables = [any MTL4ArgumentTable]()
-    for _ in 0..<Self.maxFramesInFlight {
-      guard let table = try? device.makeArgumentTable(descriptor: tableDesc) else {
-        return nil
-      }
-      argumentTables.append(table)
+    guard let argumentTables = GPUArgumentTable.makeTables(
+      device: device, count: Int(Self.maxFramesInFlight), maxTextureBindCount: 2, maxBufferBindCount: 1
+    ) else {
+      return nil
     }
 
-    let setDesc = MTLResidencySetDescriptor()
-    setDesc.initialCapacity = 8
-    guard let residencySet = try? device.makeResidencySet(descriptor: setDesc) else {
+    guard let residencySet = GPUResidencySet(device: device, initialCapacity: 8) else {
       return nil
     }
 
@@ -168,8 +161,7 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
 
     encoder.endEncoding()
     commandBuffer.endCommandBuffer()
-    commandQueue.commit([commandBuffer])
-    commandQueue.signalEvent(sharedEvent, value: warmupFrame)
+    commandQueue.commit(commandBuffer, signaling: sharedEvent, value: warmupFrame)
     frameNumber = warmupFrame
 
     sharedEvent.wait(untilSignaledValue: warmupFrame, timeoutMS: 1000)

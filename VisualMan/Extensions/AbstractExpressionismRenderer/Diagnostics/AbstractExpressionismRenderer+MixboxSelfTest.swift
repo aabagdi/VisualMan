@@ -31,7 +31,7 @@ extension AbstractExpressionismRenderer {
                       options: .storageModeShared)
   }
 
-  func encodeMixboxSelfTest(encoder: any MTL4ComputeCommandEncoder, results: MTLBuffer) {
+  func encodeMixboxSelfTest(encoder: GPUComputeEncoder, results: MTLBuffer) {
     guard let lut = mixboxLUT else { return }
     var inputs = [SIMD4<Float>]()
     for c in Self.selfTestCases {
@@ -40,9 +40,9 @@ extension AbstractExpressionismRenderer {
       inputs.append(SIMD4(pb.x, pb.y, pb.z, 0))
     }
     encoder.setComputePipelineState(mixboxSelfTestPipeline)
-    argumentTable.setTexture(lut.gpuResourceID, index: 0)
+    argumentTable.setTexture(lut, index: 0)
     argumentTable.setAddress(writeUniformArray(inputs), index: 0)
-    argumentTable.setAddress(results.gpuAddress, index: 1)
+    argumentTable.setBuffer(results, index: 1)
     let n = Self.selfTestSlots
     encoder.dispatchThreads(threadsPerGrid: MTLSize(width: n, height: 1, depth: 1),
                             threadsPerThreadgroup: MTLSize(width: n, height: 1, depth: 1))

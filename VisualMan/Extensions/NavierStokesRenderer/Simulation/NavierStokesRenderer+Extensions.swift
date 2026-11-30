@@ -18,24 +18,24 @@ extension NavierStokesRenderer {
                         stepSinceReinit * confinement, 0)
   }
 
-  func tentFilter(encoder: any MTL4ComputeCommandEncoder,
+  func tentFilter(encoder: GPUComputeEncoder,
                   src: MTLTexture,
                   dst: MTLTexture,
                   tapStep: Float) {
     encoder.setComputePipelineState(pipelines.tentFilter)
-    argumentTable.setTexture(src.gpuResourceID, index: 0)
-    argumentTable.setTexture(dst.gpuResourceID, index: 1)
+    argumentTable.setTexture(src, index: 0)
+    argumentTable.setTexture(dst, index: 1)
     argumentTable.setAddress(writeUniform(tapStep), index: 0)
     dispatchGrid(encoder: encoder, width: dst.width, height: dst.height)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
-  func smoothDyeVelocity(encoder: any MTL4ComputeCommandEncoder) {
+  func smoothDyeVelocity(encoder: GPUComputeEncoder) {
     tentFilter(encoder: encoder, src: velocityA, dst: dyeVelocityA, tapStep: 2)
     tentFilter(encoder: encoder, src: dyeVelocityA, dst: dyeVelocityB, tapStep: Self.dyeVelocitySmoothing)
   }
 
-  func findVortices(encoder: any MTL4ComputeCommandEncoder) {
+  func findVortices(encoder: GPUComputeEncoder) {
     tentFilter(encoder: encoder, src: dyeVelocityB, dst: vortexFlowA, tapStep: 1)
     tentFilter(encoder: encoder, src: vortexFlowA, dst: vortexFlowB, tapStep: 1)
 
@@ -44,14 +44,14 @@ extension NavierStokesRenderer {
                                   cap: Self.vortexConfinementCap,
                                   swirlScale: Self.renderCloudVortexScale)
     encoder.setComputePipelineState(pipelines.vortexField)
-    argumentTable.setTexture(vortexFlowB.gpuResourceID, index: 0)
-    argumentTable.setTexture(vortexField.gpuResourceID, index: 1)
+    argumentTable.setTexture(vortexFlowB, index: 0)
+    argumentTable.setTexture(vortexField, index: 1)
     argumentTable.setAddress(writeUniform(uniforms), index: 0)
     dispatchGrid(encoder: encoder, width: vortexField.width, height: vortexField.height)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
-  func lightCloud(encoder: any MTL4ComputeCommandEncoder) {
+  func lightCloud(encoder: GPUComputeEncoder) {
     let uniforms = CloudUniforms(
       advectStep: dt * Self.advectionTimeScale,
       regrow: 1 - exp(-dt / Self.renderCloudBillowRegrowTime),
@@ -69,12 +69,12 @@ extension NavierStokesRenderer {
     let uniformsAddress = writeUniform(uniforms)
 
     encoder.setComputePipelineState(pipelines.cloudDensity)
-    argumentTable.setTexture(dyeA.gpuResourceID, index: 0)
-    argumentTable.setTexture(dyeVelocityB.gpuResourceID, index: 1)
-    argumentTable.setTexture(cloudBillowA.gpuResourceID, index: 2)
-    argumentTable.setTexture(cloudBillowB.gpuResourceID, index: 3)
-    argumentTable.setTexture(cloudDensity[0].gpuResourceID, index: 4)
-    argumentTable.setTexture(vortexField.gpuResourceID, index: 5)
+    argumentTable.setTexture(dyeA, index: 0)
+    argumentTable.setTexture(dyeVelocityB, index: 1)
+    argumentTable.setTexture(cloudBillowA, index: 2)
+    argumentTable.setTexture(cloudBillowB, index: 3)
+    argumentTable.setTexture(cloudDensity[0], index: 4)
+    argumentTable.setTexture(vortexField, index: 5)
     argumentTable.setAddress(uniformsAddress, index: 0)
     dispatchGrid(encoder: encoder, width: cloudDensity[0].width, height: cloudDensity[0].height)
     swap(&cloudBillowA, &cloudBillowB)
@@ -86,36 +86,36 @@ extension NavierStokesRenderer {
 
     encoder.setComputePipelineState(pipelines.cloudLight)
     for (index, texture) in cloudDensity.enumerated() {
-      argumentTable.setTexture(texture.gpuResourceID, index: index)
+      argumentTable.setTexture(texture, index: index)
     }
-    argumentTable.setTexture(cloudLight.gpuResourceID, index: cloudDensity.count)
+    argumentTable.setTexture(cloudLight, index: cloudDensity.count)
     argumentTable.setAddress(uniformsAddress, index: 0)
     dispatchGrid(encoder: encoder, width: cloudLight.width, height: cloudLight.height)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
-  func advectPsi(encoder: any MTL4ComputeCommandEncoder, stepFraction: Float = 1) {
+  func advectPsi(encoder: GPUComputeEncoder, stepFraction: Float = 1) {
     encoder.setComputePipelineState(pipelines.psiAdvect)
-    argumentTable.setTexture(velocityA.gpuResourceID, index: 0)
-    argumentTable.setTexture(psiA.gpuResourceID, index: 1)
-    argumentTable.setTexture(psiB.gpuResourceID, index: 2)
+    argumentTable.setTexture(velocityA, index: 0)
+    argumentTable.setTexture(psiA, index: 1)
+    argumentTable.setTexture(psiB, index: 2)
     argumentTable.setAddress(writeUniform(dt * Self.advectionTimeScale * stepFraction), index: 0)
     let traceLimits = SIMD2<Float>(Self.flowMapTraceStepCells, Self.flowMapTraceMaxSteps)
     argumentTable.setAddress(writeUniform(traceLimits), index: 1)
     dispatchGrid(encoder: encoder)
   }
 
-  func covectorPullback(encoder: any MTL4ComputeCommandEncoder,
+  func covectorPullback(encoder: GPUComputeEncoder,
                         psi: MTLTexture,
                         dissipation: Float,
-                        statsAddress: MTLGPUAddress,
+                        statsAddress: GPUBufferAddress,
                         forces: SIMD4<Float> = .zero) {
     encoder.setComputePipelineState(pipelines.covectorPullback)
-    argumentTable.setTexture(psi.gpuResourceID, index: 0)
-    argumentTable.setTexture(u0.gpuResourceID, index: 1)
-    argumentTable.setTexture(velocityB.gpuResourceID, index: 2)
-    argumentTable.setTexture(dyeA.gpuResourceID, index: 3)
-    argumentTable.setTexture(vortexField.gpuResourceID, index: 4)
+    argumentTable.setTexture(psi, index: 0)
+    argumentTable.setTexture(u0, index: 1)
+    argumentTable.setTexture(velocityB, index: 2)
+    argumentTable.setTexture(dyeA, index: 3)
+    argumentTable.setTexture(vortexField, index: 4)
     argumentTable.setAddress(writeUniform(dissipation), index: 0)
     argumentTable.setAddress(statsAddress, index: 1)
     argumentTable.setAddress(writeUniform(Self.flowMapStretchThreshold), index: 2)
@@ -124,7 +124,7 @@ extension NavierStokesRenderer {
     dispatchGrid(encoder: encoder)
   }
 
-  func predictMidStepVelocity(encoder: any MTL4ComputeCommandEncoder, dissipation: Float) {
+  func predictMidStepVelocity(encoder: GPUComputeEncoder, dissipation: Float) {
     advectPsi(encoder: encoder, stepFraction: 0.5)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
@@ -139,7 +139,7 @@ extension NavierStokesRenderer {
     gpuMark(encoder, .afterPredictorProjection)
   }
 
-  func projectPressure(encoder: any MTL4ComputeCommandEncoder, multigridCycles: Int) {
+  func projectPressure(encoder: GPUComputeEncoder, multigridCycles: Int) {
     switch solver {
     case .jacobi:
       project(encoder: encoder, jacobiIterations: jacobiIterations)
@@ -150,8 +150,8 @@ extension NavierStokesRenderer {
 
   var currentStretchStatsSlot: Int { Int(frameNumber % Self.maxFramesInFlight) }
 
-  var currentStretchStatsAddress: MTLGPUAddress {
-    stretchStatsBuffer.gpuAddress + MTLGPUAddress(currentStretchStatsSlot * Self.stretchStatsStride)
+  var currentStretchStatsAddress: GPUBufferAddress {
+    GPUBufferAddress(stretchStatsBuffer, offset: currentStretchStatsSlot * Self.stretchStatsStride)
   }
 
   func consumeStretchStats() {
@@ -187,24 +187,24 @@ extension NavierStokesRenderer {
     return lastStretchedFraction > Self.reinitStretchFraction
   }
 
-  func reinitFlowMap(encoder: any MTL4ComputeCommandEncoder) {
+  func reinitFlowMap(encoder: GPUComputeEncoder) {
     encoder.setComputePipelineState(pipelines.copyRG)
-    argumentTable.setTexture(velocityA.gpuResourceID, index: 0)
-    argumentTable.setTexture(u0.gpuResourceID, index: 1)
+    argumentTable.setTexture(velocityA, index: 0)
+    argumentTable.setTexture(u0, index: 1)
     dispatchGrid(encoder: encoder)
 
     encoder.setComputePipelineState(pipelines.psiInit)
-    argumentTable.setTexture(psiA.gpuResourceID, index: 0)
+    argumentTable.setTexture(psiA, index: 0)
     dispatchGrid(encoder: encoder)
   }
 
-  func project(encoder: any MTL4ComputeCommandEncoder, jacobiIterations: Int) {
+  func project(encoder: GPUComputeEncoder, jacobiIterations: Int) {
     computeDivergence(encoder: encoder)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
     encoder.setComputePipelineState(pipelines.jacobiMerged)
-    argumentTable.setTexture(pressure.gpuResourceID, index: 0)
-    argumentTable.setTexture(divergenceTexture.gpuResourceID, index: 1)
+    argumentTable.setTexture(pressure, index: 0)
+    argumentTable.setTexture(divergenceTexture, index: 1)
 
     let mergedIterations = max(jacobiIterations / 2, 2)
     for _ in 0..<mergedIterations {
@@ -215,39 +215,42 @@ extension NavierStokesRenderer {
     gradientSubtract(encoder: encoder, pressure: pressure)
   }
 
-  func computeDivergence(encoder: any MTL4ComputeCommandEncoder) {
+  func computeDivergence(encoder: GPUComputeEncoder) {
     encoder.setComputePipelineState(pipelines.divergence)
-    argumentTable.setTexture(velocityA.gpuResourceID, index: 0)
-    argumentTable.setTexture(divergenceTexture.gpuResourceID, index: 1)
+    argumentTable.setTexture(velocityA, index: 0)
+    argumentTable.setTexture(divergenceTexture, index: 1)
     
     dispatchGrid(encoder: encoder)
   }
   
-  func gradientSubtract(encoder: any MTL4ComputeCommandEncoder, pressure: MTLTexture) {
-    encoder.setComputePipelineState(pipelines.gradientSubtract)
-    argumentTable.setTexture(pressure.gpuResourceID, index: 0)
-    argumentTable.setTexture(velocityA.gpuResourceID, index: 1)
+  func gradientSubtract(encoder: GPUComputeEncoder, pressure: MTLTexture) {
+    let pass = velocityPass(pipelines.gradientSubtract, packed: pipelines.gradientSubtractPacked,
+                            velocity: velocityA)
+    encoder.setComputePipelineState(pass.pipeline)
+    argumentTable.setTexture(pressure, index: 0)
+    argumentTable.setTexture(pass.texture, index: 1)
     argumentTable.setAddress(writeUniform(Self.maxSpeed), index: 0)
 
     dispatchGrid(encoder: encoder)
   }
   
-  func render(encoder: any MTL4ComputeCommandEncoder,
+  func render(encoder: GPUComputeEncoder,
               historyIn: MTLTexture,
               historyOut: MTLTexture) {
-    guard let exposure = taaExposure else { return }
+    guard let exposure = taaExposure, let grainedFrame else { return }
     encoder.setComputePipelineState(pipelines.render)
-    argumentTable.setTexture(dyeA.gpuResourceID, index: 0)
-    argumentTable.setTexture(cloudLight.gpuResourceID, index: 1)
-    argumentTable.setTexture(bloomA.gpuResourceID, index: 2)
-    argumentTable.setTexture(bloomMidA.gpuResourceID, index: 3)
-    argumentTable.setTexture(bloomLoA.gpuResourceID, index: 4)
-    argumentTable.setTexture(historyIn.gpuResourceID, index: 5)
-    argumentTable.setTexture(historyOut.gpuResourceID, index: 6)
-    argumentTable.setTexture(technicolorLUT.gpuResourceID, index: 7)
-    argumentTable.setTexture(halationA.gpuResourceID, index: 8)
-    argumentTable.setTexture(technicolorGrain.gpuResourceID, index: 9)
-    argumentTable.setTexture(exposure.gpuResourceID, index: 10)
+    argumentTable.setTexture(dyeA, index: 0)
+    argumentTable.setTexture(cloudLight, index: 1)
+    argumentTable.setTexture(bloomA, index: 2)
+    argumentTable.setTexture(bloomMidA, index: 3)
+    argumentTable.setTexture(bloomLoA, index: 4)
+    argumentTable.setTexture(historyIn, index: 5)
+    argumentTable.setTexture(historyOut, index: 6)
+    argumentTable.setTexture(technicolorLUT, index: 7)
+    argumentTable.setTexture(halationA, index: 8)
+    argumentTable.setTexture(technicolorGrain, index: 9)
+    argumentTable.setTexture(exposure, index: 10)
+    argumentTable.setTexture(grainedFrame, index: 11)
     argumentTable.setAddress(frameUniformsAddress, index: 0)
 
     dispatchGrid(encoder: encoder, width: historyOut.width, height: historyOut.height)
@@ -279,14 +282,16 @@ extension NavierStokesRenderer {
       technicolorGateWeave: technicolorGateWeave,
       technicolorGateJump: SIMD4<Float>(lowHalf: gateJump, highHalf: gateStep),
       technicolorHalation: Self.technicolorHalation,
-      technicolorGrain: grainShift,
+      technicolorGrain: SIMD4<Float>(lowHalf: grainShift + gateJump, highHalf: .zero),
       technicolorDepth: SIMD4<Float>(Self.renderTechnicolorThinDepth,
                                      Self.renderTechnicolorDepthStart,
-                                     Self.renderTechnicolorDepthEnd, 0)
+                                     Self.renderTechnicolorDepthEnd, 0),
+      technicolorPrint: SIMD4<Float>(Self.renderTechnicolorPrintDensity,
+                                     0.5 * Self.renderTechnicolorSharpen, 0, 0)
     )
   }
 
-  func runSimulationPass(encoder: any MTL4ComputeCommandEncoder,
+  func runSimulationPass(encoder: GPUComputeEncoder,
                          bass: Float, mid: Float, high: Float,
                          historyIn: MTLTexture,
                          historyOut: MTLTexture) {
@@ -351,7 +356,7 @@ extension NavierStokesRenderer {
     gpuMark(encoder, .afterRender)
   }
 
-  func dispatchGrid(encoder: any MTL4ComputeCommandEncoder, width: Int? = nil, height: Int? = nil) {
+  func dispatchGrid(encoder: GPUComputeEncoder, width: Int? = nil, height: Int? = nil) {
     let w = width ?? gridWidth
     let h = height ?? gridHeight
     let threadGroupSize = MTLSize(width: 16, height: 16, depth: 1)

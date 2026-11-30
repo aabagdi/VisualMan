@@ -35,15 +35,11 @@ extension NavierStokesRenderer {
   }
 
   func advanceGrain() {
-    let shown = grainShift.lowHalf
-    var shift = shown
     let index = Int(projectorTime * Self.renderTechnicolorGrainRate)
-    if index != grainIndex {
-      grainIndex = index
-      shift = SIMD2<Float>(Float(Int.random(in: 0..<Self.technicolorGrainSize)),
-                           Float(Int.random(in: 0..<Self.technicolorGrainSize)))
-    }
-    grainShift = SIMD4<Float>(lowHalf: shift, highHalf: shown)
+    if index == grainIndex { return }
+    grainIndex = index
+    grainShift = SIMD2<Float>(Float(Int.random(in: 0..<Self.technicolorGrainSize)),
+                              Float(Int.random(in: 0..<Self.technicolorGrainSize)))
   }
 
   func makeGrainCoverage(fence: UInt64) -> MTLTexture? {
@@ -55,17 +51,17 @@ extension NavierStokesRenderer {
     return coverage
   }
 
-  func bakeGrain(encoder: any MTL4ComputeCommandEncoder, coverage: MTLTexture) {
+  func bakeGrain(encoder: GPUComputeEncoder, coverage: MTLTexture) {
     let size = Self.technicolorGrainSize
 
     encoder.setComputePipelineState(pipelines.technicolorBakeGrainCoverage)
-    argumentTable.setTexture(coverage.gpuResourceID, index: 0)
+    argumentTable.setTexture(coverage, index: 0)
     dispatchGrid(encoder: encoder, width: size, height: size)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
     encoder.setComputePipelineState(pipelines.technicolorBakeGrain)
-    argumentTable.setTexture(technicolorGrain.gpuResourceID, index: 0)
-    argumentTable.setTexture(coverage.gpuResourceID, index: 1)
+    argumentTable.setTexture(technicolorGrain, index: 0)
+    argumentTable.setTexture(coverage, index: 1)
     let strength = SIMD4<Float>(Self.renderTechnicolorGrain, Self.renderTechnicolorGrainCloud,
                                 Self.renderTechnicolorGrainCloudChroma, Self.renderTechnicolorGrainCloudSize)
     argumentTable.setAddress(writeUniform(strength), index: 0)
@@ -75,7 +71,7 @@ extension NavierStokesRenderer {
   static let technicolorHalation = SIMD4<Float>(
     renderTechnicolorHalation, renderTechnicolorHalationKnee, 0, 0)
 
-  func runHalationPasses(encoder: any MTL4ComputeCommandEncoder, history: MTLTexture) {
+  func runHalationPasses(encoder: GPUComputeEncoder, history: MTLTexture) {
     guard let exposure = taaExposure else { return }
     let width = (halationA.width + 15) & ~15
     let height = (halationA.height + 15) & ~15
@@ -83,8 +79,8 @@ extension NavierStokesRenderer {
                                 Float(history.height) / Float(4 * exposure.height))
 
     encoder.setComputePipelineState(pipelines.halationSource)
-    argumentTable.setTexture(exposure.gpuResourceID, index: 0)
-    argumentTable.setTexture(halationA.gpuResourceID, index: 1)
+    argumentTable.setTexture(exposure, index: 0)
+    argumentTable.setTexture(halationA, index: 1)
     argumentTable.setAddress(frameUniformsAddress, index: 0)
     argumentTable.setAddress(writeUniform(coverage), index: 1)
     dispatchGrid(encoder: encoder, width: width, height: height)
@@ -92,14 +88,14 @@ extension NavierStokesRenderer {
 
     for _ in 0..<3 {
       encoder.setComputePipelineState(pipelines.blurH)
-      argumentTable.setTexture(halationA.gpuResourceID, index: 0)
-      argumentTable.setTexture(halationB.gpuResourceID, index: 1)
+      argumentTable.setTexture(halationA, index: 0)
+      argumentTable.setTexture(halationB, index: 1)
       dispatchGrid(encoder: encoder, width: width, height: height)
       encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
       encoder.setComputePipelineState(pipelines.blurV)
-      argumentTable.setTexture(halationB.gpuResourceID, index: 0)
-      argumentTable.setTexture(halationA.gpuResourceID, index: 1)
+      argumentTable.setTexture(halationB, index: 0)
+      argumentTable.setTexture(halationA, index: 1)
       dispatchGrid(encoder: encoder, width: width, height: height)
       encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     }

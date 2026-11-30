@@ -14,7 +14,7 @@ nonisolated let audioLogger = Logger(subsystem: "com.VisualMan", category: "Audi
 
 @Observable
 @MainActor
-final class AudioEngineManager {
+final class AudioEngineManager: PlaybackEngine {
   enum PlaybackState {
     case idle
     case playing
@@ -114,8 +114,11 @@ final class AudioEngineManager {
   }
   
   private func setupAudioEngine() throws {
+    let session = AVAudioSession.sharedInstance()
     do {
-      try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+      if session.category != .playback || session.mode != .default {
+        try session.setCategory(.playback, mode: .default)
+      }
     } catch {
       throw VMError.invalidSession(underlying: error)
     }

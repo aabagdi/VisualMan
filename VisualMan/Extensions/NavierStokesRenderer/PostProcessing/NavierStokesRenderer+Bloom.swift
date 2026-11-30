@@ -9,7 +9,7 @@
 import Metal
 
 extension NavierStokesRenderer {
-  func runBloomPasses(encoder: any MTL4ComputeCommandEncoder,
+  func runBloomPasses(encoder: GPUComputeEncoder,
                       bass: Float,
                       mid: Float) {
     bloomThresholdBlurH(encoder: encoder, dst: bloomB, size: Self.bloomSize,
@@ -24,36 +24,36 @@ extension NavierStokesRenderer {
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
-  func bloomThresholdBlurH(encoder: any MTL4ComputeCommandEncoder,
+  func bloomThresholdBlurH(encoder: GPUComputeEncoder,
                            dst: MTLTexture,
                            size: Int,
                            bass: Float,
                            mid: Float) {
     encoder.setComputePipelineState(pipelines.bloomThresholdBlurH)
-    argumentTable.setTexture(dyeA.gpuResourceID, index: 0)
-    argumentTable.setTexture(dst.gpuResourceID, index: 1)
+    argumentTable.setTexture(dyeA, index: 0)
+    argumentTable.setTexture(dst, index: 1)
     let threshold: Float = max(0.50, 1.21 - bass * 0.57 - mid * 0.21)
     argumentTable.setAddress(writeUniform(threshold), index: 0)
     dispatchGrid(encoder: encoder, width: size, height: size)
   }
 
-  func blurBloomV(encoder: any MTL4ComputeCommandEncoder,
+  func blurBloomV(encoder: GPUComputeEncoder,
                   src: MTLTexture,
                   dst: MTLTexture,
                   size: Int) {
     encoder.setComputePipelineState(pipelines.blurV)
-    argumentTable.setTexture(src.gpuResourceID, index: 0)
-    argumentTable.setTexture(dst.gpuResourceID, index: 1)
+    argumentTable.setTexture(src, index: 0)
+    argumentTable.setTexture(dst, index: 1)
     dispatchGrid(encoder: encoder, width: size, height: size)
   }
 
-  func bloomDownsample(encoder: any MTL4ComputeCommandEncoder,
+  func bloomDownsample(encoder: GPUComputeEncoder,
                        src: MTLTexture,
                        dst: MTLTexture,
                        dstSize: Int) {
     encoder.setComputePipelineState(pipelines.bloomDownsample)
-    argumentTable.setTexture(src.gpuResourceID, index: 0)
-    argumentTable.setTexture(dst.gpuResourceID, index: 1)
+    argumentTable.setTexture(src, index: 0)
+    argumentTable.setTexture(dst, index: 1)
     dispatchGrid(encoder: encoder, width: dstSize, height: dstSize)
   }
 }

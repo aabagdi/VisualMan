@@ -89,36 +89,36 @@ extension LiquidLightRenderer {
     SIMD2<Float>(Float(simWidth), Float(simHeight))
   }
 
-  private func dispatch(_ encoder: any MTL4ComputeCommandEncoder, width: Int, height: Int) {
+  private func dispatch(_ encoder: GPUComputeEncoder, width: Int, height: Int) {
     let tg = MTLSize(width: 16, height: 16, depth: 1)
     let grid = MTLSize(width: width, height: height, depth: 1)
     encoder.dispatchThreads(threadsPerGrid: grid, threadsPerThreadgroup: tg)
   }
 
-  func seedPhase(encoder: any MTL4ComputeCommandEncoder, phaseOut: MTLTexture) {
+  func seedPhase(encoder: GPUComputeEncoder, phaseOut: MTLTexture) {
     encoder.setComputePipelineState(seedPipeline)
-    argumentTable.setTexture(phaseOut.gpuResourceID, index: 0)
+    argumentTable.setTexture(phaseOut, index: 0)
     let params = LiquidSeedParams(simSize: simSize, eps: Self.interfaceEps)
     argumentTable.setAddress(writeUniform(params), index: 0)
     dispatch(encoder, width: phaseOut.width, height: phaseOut.height)
   }
 
-  func resamplePhase(encoder: any MTL4ComputeCommandEncoder,
+  func resamplePhase(encoder: GPUComputeEncoder,
                      phaseIn: MTLTexture,
                      phaseOut: MTLTexture) {
     encoder.setComputePipelineState(resamplePipeline)
-    argumentTable.setTexture(phaseIn.gpuResourceID, index: 0)
-    argumentTable.setTexture(phaseOut.gpuResourceID, index: 1)
+    argumentTable.setTexture(phaseIn, index: 0)
+    argumentTable.setTexture(phaseOut, index: 1)
     dispatch(encoder, width: phaseOut.width, height: phaseOut.height)
   }
 
-  func advectPhase(encoder: any MTL4ComputeCommandEncoder,
+  func advectPhase(encoder: GPUComputeEncoder,
                    phaseIn: MTLTexture,
                    phaseOut: MTLTexture,
                    audio: SIMD3<Float>) {
     encoder.setComputePipelineState(advectPipeline)
-    argumentTable.setTexture(phaseIn.gpuResourceID, index: 0)
-    argumentTable.setTexture(phaseOut.gpuResourceID, index: 1)
+    argumentTable.setTexture(phaseIn, index: 0)
+    argumentTable.setTexture(phaseOut, index: 1)
 
     let energy = slowEnvelope.sum() / 3.0
     let axis = SIMD2<Float>(cos(tiltAxis), sin(tiltAxis))
@@ -145,7 +145,7 @@ extension LiquidLightRenderer {
     dispatch(encoder, width: phaseOut.width, height: phaseOut.height)
   }
 
-  func reduceMassMultiplier(encoder: any MTL4ComputeCommandEncoder, phase: MTLTexture) {
+  func reduceMassMultiplier(encoder: GPUComputeEncoder, phase: MTLTexture) {
     let tile = Self.reduceTileSize
     let tilesX = (phase.width + tile - 1) / tile
     let tilesY = (phase.height + tile - 1) / tile
@@ -156,8 +156,8 @@ extension LiquidLightRenderer {
     }
 
     encoder.setComputePipelineState(reduceTilesPipeline)
-    argumentTable.setTexture(phase.gpuResourceID, index: 0)
-    argumentTable.setAddress(reduceTilesBuffer.gpuAddress, index: 1)
+    argumentTable.setTexture(phase, index: 0)
+    argumentTable.setBuffer(reduceTilesBuffer, index: 1)
     encoder.dispatchThreadgroups(threadgroupsPerGrid: MTLSize(width: tilesX, height: tilesY, depth: 1),
                                  threadsPerThreadgroup: MTLSize(width: tile, height: tile, depth: 1))
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
@@ -166,33 +166,33 @@ extension LiquidLightRenderer {
     let params = LiquidReduceParams(tileCount: UInt32(tileCount),
                                     invCellCount: 1 / Float(phase.width * phase.height))
     argumentTable.setAddress(writeUniform(params), index: 0)
-    argumentTable.setAddress(lambdaBuffer.gpuAddress, index: 2)
+    argumentTable.setBuffer(lambdaBuffer, index: 2)
     encoder.dispatchThreadgroups(threadgroupsPerGrid: MTLSize(width: 1, height: 1, depth: 1),
                                  threadsPerThreadgroup: MTLSize(width: 256, height: 1, depth: 1))
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
-  func relaxPhase(encoder: any MTL4ComputeCommandEncoder,
+  func relaxPhase(encoder: GPUComputeEncoder,
                   phaseIn: MTLTexture,
                   phaseOut: MTLTexture) {
     encoder.setComputePipelineState(relaxPipeline)
-    argumentTable.setTexture(phaseIn.gpuResourceID, index: 0)
-    argumentTable.setTexture(phaseOut.gpuResourceID, index: 1)
+    argumentTable.setTexture(phaseIn, index: 0)
+    argumentTable.setTexture(phaseOut, index: 1)
     let params = LiquidRelaxParams(dt: Self.relaxStep, mobility: Self.mobility,
                                    eps2: Self.interfaceEps * Self.interfaceEps,
                                    acMobility: Self.acMobility)
     argumentTable.setAddress(writeUniform(params), index: 0)
-    argumentTable.setAddress(lambdaBuffer.gpuAddress, index: 1)
+    argumentTable.setBuffer(lambdaBuffer, index: 1)
     dispatch(encoder, width: phaseOut.width, height: phaseOut.height)
   }
 
-  func renderLiquidLight(encoder: any MTL4ComputeCommandEncoder,
+  func renderLiquidLight(encoder: GPUComputeEncoder,
                          output: MTLTexture,
                          phase: MTLTexture,
                          audio: SIMD3<Float>) {
     encoder.setComputePipelineState(renderPipeline)
-    argumentTable.setTexture(output.gpuResourceID, index: 0)
-    argumentTable.setTexture(phase.gpuResourceID, index: 1)
+    argumentTable.setTexture(output, index: 0)
+    argumentTable.setTexture(phase, index: 1)
 
     let params = LiquidLightParams(
       time: time, bass: audio.x, mid: audio.y, high: audio.z,
@@ -267,7 +267,7 @@ extension LiquidLightRenderer {
     return SIMD4<Float>(max(0.02, min(1, r)), max(0.02, min(1, g)), max(0.02, min(1, b)), c.w)
   }
 
-  func renderFeedback(encoder: any MTL4ComputeCommandEncoder,
+  func renderFeedback(encoder: GPUComputeEncoder,
                       render: MTLTexture,
                       historyIn: MTLTexture,
                       historyOut: MTLTexture,
@@ -275,9 +275,9 @@ extension LiquidLightRenderer {
                       historyValid: Bool) {
     encoder.setComputePipelineState(feedbackPipeline)
 
-    argumentTable.setTexture(render.gpuResourceID, index: 0)
-    argumentTable.setTexture(historyIn.gpuResourceID, index: 1)
-    argumentTable.setTexture(historyOut.gpuResourceID, index: 2)
+    argumentTable.setTexture(render, index: 0)
+    argumentTable.setTexture(historyIn, index: 1)
+    argumentTable.setTexture(historyOut, index: 2)
 
     let params = FeedbackParams(dt: dt, time: time, bass: audio.x,
                                 historyValid: historyValid ? 1 : 0)
@@ -285,14 +285,14 @@ extension LiquidLightRenderer {
     dispatch(encoder, width: historyOut.width, height: historyOut.height)
   }
 
-  func renderBlur(encoder: any MTL4ComputeCommandEncoder,
+  func renderBlur(encoder: GPUComputeEncoder,
                   input: MTLTexture,
                   output: MTLTexture,
                   audio: SIMD3<Float>) {
     encoder.setComputePipelineState(blurPipeline)
 
-    argumentTable.setTexture(input.gpuResourceID, index: 0)
-    argumentTable.setTexture(output.gpuResourceID, index: 1)
+    argumentTable.setTexture(input, index: 0)
+    argumentTable.setTexture(output, index: 1)
 
     let blurParams = BlurParams(
       innerRadius: 0.55 + audio.y * 0.05,

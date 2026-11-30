@@ -10,7 +10,7 @@ import Metal
 import os
 
 extension GameOfLifeRenderer {
-  nonisolated static func createPipelines(device: MTLDevice, compiler: any MTL4Compiler) -> Pipelines? {
+  nonisolated static func createPipelines(device: MTLDevice, compiler: GPUPipelineCompiler) -> Pipelines? {
     guard let library = device.makeDefaultLibrary() else {
       gameOfLifeLogger.error("Failed to create default Metal library")
       return nil
@@ -77,7 +77,7 @@ extension GameOfLifeRenderer {
     return WarmUpTextures(simA: dummySimA, simB: dummySimB, display: dummyDisplay)
   }
 
-  func encodeWarmUpPasses(encoder: some MTL4ComputeCommandEncoder, textures: WarmUpTextures) {
+  func encodeWarmUpPasses(encoder: GPUComputeEncoder, textures: WarmUpTextures) {
     let params = GameOfLifeParams(
       bass: 0, mid: 0,
       simWidth: 64, simHeight: 64,
@@ -85,8 +85,8 @@ extension GameOfLifeRenderer {
     )
 
     encoder.setComputePipelineState(stepPipeline)
-    argumentTable.setTexture(textures.simA.gpuResourceID, index: 0)
-    argumentTable.setTexture(textures.simB.gpuResourceID, index: 1)
+    argumentTable.setTexture(textures.simA, index: 0)
+    argumentTable.setTexture(textures.simB, index: 1)
     argumentTable.setAddress(writeUniform(params), index: 0)
     let simTG = MTLSize(width: 16, height: 16, depth: 1)
     let simGrid = MTLSize(width: textures.simA.width, height: textures.simA.height, depth: 1)
@@ -94,8 +94,8 @@ extension GameOfLifeRenderer {
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
     encoder.setComputePipelineState(renderPipeline)
-    argumentTable.setTexture(textures.simB.gpuResourceID, index: 0)
-    argumentTable.setTexture(textures.display.gpuResourceID, index: 1)
+    argumentTable.setTexture(textures.simB, index: 0)
+    argumentTable.setTexture(textures.display, index: 1)
     argumentTable.setAddress(writeUniform(params), index: 0)
     let renderTG = MTLSize(width: 16, height: 16, depth: 1)
     let renderGrid = MTLSize(width: textures.display.width, height: textures.display.height, depth: 1)

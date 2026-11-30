@@ -14,16 +14,16 @@ private nonisolated let rendererLogger = Logger(subsystem: "com.VisualMan", cate
 @MainActor
 protocol MetalVisualizerRenderer: AnyObject {
   var device: MTLDevice { get }
-  var commandQueue: any MTL4CommandQueue { get }
-  var commandBuffer: any MTL4CommandBuffer { get }
+  var commandQueue: GPUCommandQueue { get }
+  var commandBuffer: GPUCommandBuffer { get }
   var sharedEvent: MTLSharedEvent { get }
   var frameNumber: UInt64 { get set }
-  var commandAllocators: [any MTL4CommandAllocator] { get }
+  var commandAllocators: [GPUCommandAllocator] { get }
   var uniformBuffers: [MTLBuffer] { get }
   var currentUniformBuffer: MTLBuffer { get set }
   var uniformOffset: Int { get set }
-  var residencySet: MTLResidencySet { get }
-  var argumentTables: [any MTL4ArgumentTable] { get }
+  var residencySet: GPUResidencySet { get }
+  var argumentTables: [GPUArgumentTable] { get }
   
   static var maxFramesInFlight: UInt64 { get }
   static var uniformBufferSize: Int { get }
@@ -32,22 +32,24 @@ protocol MetalVisualizerRenderer: AnyObject {
   func commitCompute()
   func prepareForResume()
   func setDisplayHeadroom(_ headroom: Float)
+  func setSimulationDetail(_ detail: Float)
 }
 
 extension MetalVisualizerRenderer {
-  var argumentTable: any MTL4ArgumentTable {
+  var argumentTable: GPUArgumentTable {
     argumentTables[Int(frameNumber % Self.maxFramesInFlight)]
   }
   
   func prepareForResume() {}
   func setDisplayHeadroom(_ headroom: Float) {}
-  
+  func setSimulationDetail(_ detail: Float) {}
+
   static func createAllocatorsAndBuffers(device: MTLDevice)
-  -> (allocators: [any MTL4CommandAllocator], buffers: [MTLBuffer])? {
-    var allocators = [any MTL4CommandAllocator]()
+  -> (allocators: [GPUCommandAllocator], buffers: [MTLBuffer])? {
+    var allocators = [GPUCommandAllocator]()
     var buffers = [MTLBuffer]()
     for _ in 0..<maxFramesInFlight {
-      guard let allocator = device.makeCommandAllocator(),
+      guard let allocator = GPUCommandAllocator(device: device),
             let buffer = device.makeBuffer(length: uniformBufferSize, options: .storageModeShared) else {
         return nil
       }
@@ -58,15 +60,11 @@ extension MetalVisualizerRenderer {
   }
   
   nonisolated static func makePipeline(
-    _ name: String, library: MTLLibrary, compiler: any MTL4Compiler
+    _ name: String, library: MTLLibrary, compiler: GPUPipelineCompiler,
+    constants: MTLFunctionConstantValues? = nil
   ) -> MTLComputePipelineState? {
-    let functionDesc = MTL4LibraryFunctionDescriptor()
-    functionDesc.name = name
-    functionDesc.library = library
-    let pipelineDesc = MTL4ComputePipelineDescriptor()
-    pipelineDesc.computeFunctionDescriptor = functionDesc
     do {
-      return try compiler.makeComputePipelineState(descriptor: pipelineDesc)
+      return try compiler.makeComputePipelineState(name: name, library: library, constants: constants)
     } catch {
       rendererLogger.error("Failed to create pipeline '\(name)': \(error.localizedDescription)")
       return nil
@@ -101,7 +99,7 @@ extension MetalVisualizerRenderer {
     sharedEvent.signaledValue = target
   }
 
-  func writeUniform<T>(_ value: T) -> MTLGPUAddress {
+  func writeUniform<T>(_ value: T) -> GPUBufferAddress {
     let aligned = (uniformOffset + 15) & ~15
     let stride = MemoryLayout<T>.stride
     let end = aligned + stride
@@ -111,21 +109,21 @@ extension MetalVisualizerRenderer {
       let fallbackAligned = (0 + 15) & ~15
       (currentUniformBuffer.contents() + fallbackAligned).storeBytes(of: value, as: T.self)
       uniformOffset = fallbackAligned + stride
-      return currentUniformBuffer.gpuAddress + MTLGPUAddress(fallbackAligned)
+      return GPUBufferAddress(currentUniformBuffer, offset: fallbackAligned)
     }
     (currentUniformBuffer.contents() + aligned).storeBytes(of: value, as: T.self)
-    let addr = currentUniformBuffer.gpuAddress + MTLGPUAddress(aligned)
+    let addr = GPUBufferAddress(currentUniformBuffer, offset: aligned)
     uniformOffset = end
     return addr
   }
   
-  func writeUniformArray<T>(_ values: [T]) -> MTLGPUAddress {
+  func writeUniformArray<T>(_ values: [T]) -> GPUBufferAddress {
     values.withUnsafeBufferPointer { buf in
       writeUniformArray(buf)
     }
   }
   
-  func writeUniformArray<T>(_ values: UnsafeBufferPointer<T>) -> MTLGPUAddress {
+  func writeUniformArray<T>(_ values: UnsafeBufferPointer<T>) -> GPUBufferAddress {
     let aligned = (uniformOffset + 15) & ~15
     let size = MemoryLayout<T>.stride * values.count
     let end = aligned + size
@@ -137,18 +135,18 @@ extension MetalVisualizerRenderer {
         memcpy(currentUniformBuffer.contents(), baseAddress, clampedSize)
       }
       uniformOffset = clampedSize
-      return currentUniformBuffer.gpuAddress
+      return GPUBufferAddress(currentUniformBuffer)
     }
     let ptr = currentUniformBuffer.contents() + aligned
     if let baseAddress = values.baseAddress {
       memcpy(ptr, baseAddress, size)
     }
-    let addr = currentUniformBuffer.gpuAddress + MTLGPUAddress(aligned)
+    let addr = GPUBufferAddress(currentUniformBuffer, offset: aligned)
     uniformOffset = end
     return addr
   }
   
-  func beginFrame() -> (any MTL4ComputeCommandEncoder)? {
+  func beginFrame() -> GPUComputeEncoder? {
     let nextFrame = frameNumber + 1
     if nextFrame > Self.maxFramesInFlight {
       let waitValue = nextFrame - Self.maxFramesInFlight
@@ -157,8 +155,7 @@ extension MetalVisualizerRenderer {
         guard sharedEvent.signaledValue >= waitValue else { return nil }
       }
     }
-    frameNumber += 1
-    let frameIndex = Int(frameNumber % Self.maxFramesInFlight)
+    let frameIndex = Int(nextFrame % Self.maxFramesInFlight)
     let allocator = commandAllocators[frameIndex]
     currentUniformBuffer = uniformBuffers[frameIndex]
     allocator.reset()
@@ -166,15 +163,18 @@ extension MetalVisualizerRenderer {
     
     commandBuffer.beginCommandBuffer(allocator: allocator)
     commandBuffer.useResidencySet(residencySet)
-    guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return nil }
+    guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+      commandBuffer.endCommandBuffer()
+      return nil
+    }
+    frameNumber = nextFrame
     encoder.setArgumentTable(argumentTable)
     return encoder
   }
   
   func commitCompute() {
     commandBuffer.endCommandBuffer()
-    commandQueue.commit([commandBuffer])
-    commandQueue.signalEvent(sharedEvent, value: frameNumber)
+    commandQueue.commit(commandBuffer, signaling: sharedEvent, value: frameNumber)
   }
 
 }

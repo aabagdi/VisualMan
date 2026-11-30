@@ -47,7 +47,7 @@ extension NavierStokesRenderer {
     return levels
   }
 
-  func projectPressureMultigrid(encoder: any MTL4ComputeCommandEncoder, cycles: Int) {
+  func projectPressureMultigrid(encoder: GPUComputeEncoder, cycles: Int) {
     let coarsest = mgPressure.count - 1
     guard coarsest > 0 else {
       projectPressureDirect(encoder: encoder)
@@ -58,22 +58,22 @@ extension NavierStokesRenderer {
     for cycle in 0..<cycles {
       if cycle == 0 {
         encoder.setComputePipelineState(pipelines.mgDescendDivergence)
-        argumentTable.setTexture(velocityA.gpuResourceID, index: 0)
+        argumentTable.setTexture(velocityA, index: 0)
       } else {
         encoder.setComputePipelineState(pipelines.mgDescend)
-        argumentTable.setTexture(mgCorrected[0].gpuResourceID, index: 0)
+        argumentTable.setTexture(mgCorrected[0], index: 0)
       }
-      argumentTable.setTexture(mgRHS[0].gpuResourceID, index: 1)
-      argumentTable.setTexture(mgPressure[0].gpuResourceID, index: 2)
-      argumentTable.setTexture(mgRHS[1].gpuResourceID, index: 3)
+      argumentTable.setTexture(mgRHS[0], index: 1)
+      argumentTable.setTexture(mgPressure[0], index: 2)
+      argumentTable.setTexture(mgRHS[1], index: 3)
       dispatchTiles(encoder: encoder, level: 0)
       encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
       for level in 1..<coarsest {
         encoder.setComputePipelineState(pipelines.mgDescendZero)
-        argumentTable.setTexture(mgRHS[level].gpuResourceID, index: 0)
-        argumentTable.setTexture(mgPressure[level].gpuResourceID, index: 1)
-        argumentTable.setTexture(mgRHS[level + 1].gpuResourceID, index: 2)
+        argumentTable.setTexture(mgRHS[level], index: 0)
+        argumentTable.setTexture(mgPressure[level], index: 1)
+        argumentTable.setTexture(mgRHS[level + 1], index: 2)
         dispatchTiles(encoder: encoder, level: level)
         encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
       }
@@ -82,16 +82,18 @@ extension NavierStokesRenderer {
 
       for level in stride(from: coarsest - 1, through: 0, by: -1) {
         let isLast = level == 0 && cycle == cycles - 1
-        encoder.setComputePipelineState(isLast ? pipelines.mgAscendProject : pipelines.mgAscend)
-        argumentTable.setTexture(mgPressure[level].gpuResourceID, index: 0)
-        argumentTable.setTexture(mgCorrected[level + 1].gpuResourceID, index: 1)
-        argumentTable.setTexture(mgRHS[level].gpuResourceID, index: 2)
+        let project = velocityPass(pipelines.mgAscendProject, packed: pipelines.mgAscendProjectPacked,
+                                   velocity: velocityA)
+        encoder.setComputePipelineState(isLast ? project.pipeline : pipelines.mgAscend)
+        argumentTable.setTexture(mgPressure[level], index: 0)
+        argumentTable.setTexture(mgCorrected[level + 1], index: 1)
+        argumentTable.setTexture(mgRHS[level], index: 2)
         if isLast {
-          argumentTable.setTexture(velocityA.gpuResourceID, index: 3)
+          argumentTable.setTexture(project.texture, index: 3)
           argumentTable.setAddress(writeUniform(Self.maxSpeed), index: 0)
           dispatchTiles(encoder: encoder, level: level)
         } else {
-          argumentTable.setTexture(mgCorrected[level].gpuResourceID, index: 3)
+          argumentTable.setTexture(mgCorrected[level], index: 3)
           dispatchTiles(encoder: encoder, level: level)
           encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
         }
@@ -99,10 +101,10 @@ extension NavierStokesRenderer {
     }
   }
 
-  private func projectPressureDirect(encoder: any MTL4ComputeCommandEncoder) {
+  private func projectPressureDirect(encoder: GPUComputeEncoder) {
     encoder.setComputePipelineState(pipelines.divergenceRHS)
-    argumentTable.setTexture(velocityA.gpuResourceID, index: 0)
-    argumentTable.setTexture(mgRHS[0].gpuResourceID, index: 1)
+    argumentTable.setTexture(velocityA, index: 0)
+    argumentTable.setTexture(mgRHS[0], index: 1)
     dispatchGrid(encoder: encoder)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
@@ -111,19 +113,19 @@ extension NavierStokesRenderer {
     gradientSubtract(encoder: encoder, pressure: mgCorrected[0])
   }
 
-  private func dispatchTiles(encoder: any MTL4ComputeCommandEncoder, level: Int) {
+  private func dispatchTiles(encoder: GPUComputeEncoder, level: Int) {
     let pressure = mgPressure[level]
     let groups = MTLSize(width: (pressure.width + 15) / 16, height: (pressure.height + 15) / 16, depth: 1)
     let groupSize = MTLSize(width: 16, height: 16, depth: 1)
     encoder.dispatchThreadgroups(threadgroupsPerGrid: groups, threadsPerThreadgroup: groupSize)
   }
 
-  private func multigridCoarseSolve(encoder: any MTL4ComputeCommandEncoder,
+  private func multigridCoarseSolve(encoder: GPUComputeEncoder,
                                     level: Int) {
     let pipeline = pipelines.mgCoarseSolve
     encoder.setComputePipelineState(pipeline)
-    argumentTable.setTexture(mgRHS[level].gpuResourceID, index: 0)
-    argumentTable.setTexture(mgCorrected[level].gpuResourceID, index: 1)
+    argumentTable.setTexture(mgRHS[level], index: 0)
+    argumentTable.setTexture(mgCorrected[level], index: 1)
     argumentTable.setAddress(writeUniform(UInt32(Self.multigridCoarseSweeps)), index: 0)
     let threads = min(1024, pipeline.maxTotalThreadsPerThreadgroup)
     encoder.dispatchThreadgroups(threadgroupsPerGrid: MTLSize(width: 1, height: 1, depth: 1),

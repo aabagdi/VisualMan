@@ -23,7 +23,7 @@ extension LiquidLightRenderer {
     let blur: MTLComputePipelineState
   }
 
-  nonisolated static func createPipelines(device: MTLDevice, compiler: any MTL4Compiler) -> Pipelines? {
+  nonisolated static func createPipelines(device: MTLDevice, compiler: GPUPipelineCompiler) -> Pipelines? {
     guard let library = device.makeDefaultLibrary() else {
       logger.error("Failed to create default Metal library")
       return nil
@@ -52,20 +52,9 @@ extension LiquidLightRenderer {
                      feedback: feedbackPipeline, blur: blurPipeline)
   }
 
-  static func createArgumentTables(device: MTLDevice) -> [any MTL4ArgumentTable]? {
-    let desc = MTL4ArgumentTableDescriptor()
-    desc.maxTextureBindCount = 3
-    desc.maxBufferBindCount = 3
-    var tables = [any MTL4ArgumentTable]()
-    for _ in 0..<maxFramesInFlight {
-      do {
-        tables.append(try device.makeArgumentTable(descriptor: desc))
-      } catch {
-        logger.error("Failed to create argument table: \(error.localizedDescription)")
-        return nil
-      }
-    }
-    return tables
+  static func createArgumentTables(device: MTLDevice) -> [GPUArgumentTable]? {
+    GPUArgumentTable.makeTables(device: device, count: Int(maxFramesInFlight),
+                                maxTextureBindCount: 3, maxBufferBindCount: 3)
   }
 
   func configureResidencySet() {

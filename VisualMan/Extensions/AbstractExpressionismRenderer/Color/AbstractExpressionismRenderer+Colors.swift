@@ -167,7 +167,7 @@ extension AbstractExpressionismRenderer {
                       options: .storageModeShared)
   }
 
-  func encodePaletteMixes(encoder: any MTL4ComputeCommandEncoder, results: MTLBuffer) {
+  func encodePaletteMixes(encoder: GPUComputeEncoder, results: MTLBuffer) {
     guard let lut = mixboxLUT else { return }
     var inputs = [SIMD4<Float>]()
     inputs.reserveCapacity(Self.paletteMixCount * 2)
@@ -180,9 +180,9 @@ extension AbstractExpressionismRenderer {
       }
     }
     encoder.setComputePipelineState(paletteMixPipeline)
-    argumentTable.setTexture(lut.gpuResourceID, index: 0)
+    argumentTable.setTexture(lut, index: 0)
     argumentTable.setAddress(writeUniformArray(inputs), index: 0)
-    argumentTable.setAddress(results.gpuAddress, index: 1)
+    argumentTable.setBuffer(results, index: 1)
     encoder.dispatchThreads(threadsPerGrid: MTLSize(width: Self.paletteMixCount, height: 1, depth: 1),
                             threadsPerThreadgroup: MTLSize(width: 32, height: 1, depth: 1))
   }

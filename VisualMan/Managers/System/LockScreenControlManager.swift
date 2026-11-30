@@ -9,7 +9,7 @@ import MediaPlayer
 import Dependencies
 
 @MainActor
-final class LockScreenControlManager {
+final class LockScreenControlManager: NowPlayingControls {
   @Dependency(AudioEngineManager.self) private var audioManager
   private let placeholder = UIImage(resource: .artPlaceholder)
   

@@ -87,7 +87,9 @@ extension LiquidLightRenderer {
   }
 
   private func phaseUnder(_ pos: SIMD2<Float>) -> SIMD4<Float> {
-    let probes = probeBuffer.contents().bindMemory(to: SIMD4<Float>.self, capacity: Self.probeCount)
+    let slot = Int(sharedEvent.signaledValue % UInt64(Self.probeSlots))
+    let probes = (probeBuffer.contents() + slot * Self.probeSlotStride)
+      .bindMemory(to: SIMD4<Float>.self, capacity: Self.probeCount)
     let d = pos - pipettePos
     var index = 0
     if abs(d.x) > Self.dripScatter * 0.5 || abs(d.y) > Self.dripScatter * 0.5 {
@@ -95,6 +97,8 @@ extension LiquidLightRenderer {
     }
     return probes[index]
   }
+
+  static var probeSlotStride: Int { probeCount * MemoryLayout<SIMD4<Float>>.stride }
 
   func dropAge(_ i: Int) -> Float? {
     let birth = drops[i].z
@@ -121,14 +125,15 @@ extension LiquidLightRenderer {
     return LiquidLightDrops(d0: ripple(0), d1: ripple(1), d2: ripple(2), d3: ripple(3))
   }
 
-  func probePipette(encoder: any MTL4ComputeCommandEncoder, phase: MTLTexture) {
+  func probePipette(encoder: GPUComputeEncoder, phase: MTLTexture) {
     encoder.setComputePipelineState(probePipeline)
-    argumentTable.setTexture(phase.gpuResourceID, index: 0)
+    argumentTable.setTexture(phase, index: 0)
     let params = LiquidProbeParams(simSize: SIMD2<Float>(Float(simWidth), Float(simHeight)),
                                    center: pipettePos,
                                    offset: SIMD2<Float>(repeating: Self.dripScatter))
     argumentTable.setAddress(writeUniform(params), index: 0)
-    argumentTable.setAddress(probeBuffer.gpuAddress, index: 1)
+    let slot = Int(frameNumber % UInt64(Self.probeSlots))
+    argumentTable.setAddress(GPUBufferAddress(probeBuffer, offset: slot * Self.probeSlotStride), index: 1)
     encoder.dispatchThreads(threadsPerGrid: MTLSize(width: Self.probeCount, height: 1, depth: 1),
                             threadsPerThreadgroup: MTLSize(width: Self.probeCount, height: 1, depth: 1))
   }

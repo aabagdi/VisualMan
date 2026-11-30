@@ -64,14 +64,15 @@ extension LiquidLightRenderer {
     let stride = MemoryLayout<SIMD4<Float>>.stride
     guard let tiles = device.makeBuffer(length: maxReduceTiles * stride, options: .storageModePrivate),
           let lambda = device.makeBuffer(length: stride, options: .storageModePrivate),
-          let probe = device.makeBuffer(length: probeCount * stride, options: .storageModeShared) else {
+          let probe = device.makeBuffer(length: probeSlots * probeCount * stride,
+                                        options: .storageModeShared) else {
       return nil
     }
     tiles.label = "LiquidLight.reduceTiles"
     lambda.label = "LiquidLight.lambda"
     probe.label = "LiquidLight.probe"
     probe.contents().initializeMemory(as: SIMD4<Float>.self, repeating: SIMD4<Float>(repeating: -1),
-                                      count: probeCount)
+                                      count: probeSlots * probeCount)
     return ScratchBuffers(tiles: tiles, lambda: lambda, probe: probe)
   }
 
@@ -127,8 +128,7 @@ extension LiquidLightRenderer {
                        history: dummyHistory, phaseA: dummyPhaseA, phaseB: dummyPhaseB)
     encoder.endEncoding()
     commandBuffer.endCommandBuffer()
-    commandQueue.commit([commandBuffer])
-    commandQueue.signalEvent(sharedEvent, value: warmupFrame)
+    commandQueue.commit(commandBuffer, signaling: sharedEvent, value: warmupFrame)
     frameNumber = warmupFrame
 
     sharedEvent.wait(untilSignaledValue: warmupFrame, timeoutMS: 1000)
@@ -138,7 +138,7 @@ extension LiquidLightRenderer {
     simHeight = 0
   }
 
-  private func encodeWarmupPasses(encoder: any MTL4ComputeCommandEncoder,
+  private func encodeWarmupPasses(encoder: GPUComputeEncoder,
                                   color: MTLTexture, color2: MTLTexture,
                                   history: MTLTexture,
                                   phaseA: MTLTexture, phaseB: MTLTexture) {

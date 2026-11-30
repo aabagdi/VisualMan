@@ -18,5 +18,8 @@ An audio visualizer/music player app with fifteen built-in real-time audio visua
 - Accelerate and AVFoundation for real-time audio visualization
 - MediaPlayer for music library access
 
+## Architecture
+MV with a dependency-injected service layer and a protocol-based Metal rendering layer.
+
 ## Download
 [Download from App Store](https://apps.apple.com/us/app/visualman/id6752315563)

@@ -5,27 +5,36 @@
 
 #if !targetEnvironment(simulator)
 import Metal
+import os
 
 extension NavierStokesRenderer {
   struct Resources {
-    let commandQueue: any MTL4CommandQueue
-    let commandBuffer: any MTL4CommandBuffer
+    let commandQueue: GPUCommandQueue
+    let commandBuffer: GPUCommandBuffer
     let sharedEvent: MTLSharedEvent
-    let allocators: [any MTL4CommandAllocator]
+    let allocators: [GPUCommandAllocator]
     let uniformBuffers: [MTLBuffer]
     let firstUniformBuffer: MTLBuffer
-    let argumentTables: [any MTL4ArgumentTable]
+    let argumentTables: [GPUArgumentTable]
     let gridSize: Int
     let textures: Textures
-    let residencySet: MTLResidencySet
+    let residencySet: GPUResidencySet
     let technicolorLUT: MTLTexture
     let technicolorGrain: MTLTexture
     let stretchStatsBuffer: MTLBuffer
   }
 
+  static func createResidencySet(device: MTLDevice) -> GPUResidencySet? {
+    guard let residencySet = GPUResidencySet(device: device, initialCapacity: 40) else {
+      logger.error("Failed to create residency set")
+      return nil
+    }
+    return residencySet
+  }
+
   static func makeResources(device: MTLDevice) -> Resources? {
-    guard let commandQueue = device.makeMTL4CommandQueue(),
-          let commandBuffer = device.makeCommandBuffer(),
+    guard let commandQueue = GPUCommandQueue(device: device),
+          let commandBuffer = commandQueue.makeCommandBuffer(device: device),
           let sharedEvent = device.makeSharedEvent() else {
       return nil
     }

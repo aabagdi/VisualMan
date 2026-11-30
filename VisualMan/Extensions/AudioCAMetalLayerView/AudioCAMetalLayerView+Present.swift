@@ -24,7 +24,6 @@ extension AudioCAMetalLayerView.Coordinator {
                     drawable: CAMetalDrawable,
                     submitted: CFTimeInterval) {
     guard let presentCommandBuffer, let presentEvent else { return }
-    let queue = renderer.commandQueue
     let inFlight = R.maxFramesInFlight
 
     let nextPresent = presentCount + 1
@@ -53,24 +52,26 @@ extension AudioCAMetalLayerView.Coordinator {
     let firstFrameState = intermediateTex != nil ? firstFrameState : nil
     if firstFrameState != nil { self.firstFrameState = nil }
     let gate = PresentGate()
-    let commitOptions = MTL4CommitOptions()
-    commitOptions.addFeedbackHandler { @Sendable feedback in
+    let presentsWithCommandBuffer = renderer.commandQueue.presentsWithCommandBuffer
+    let completion: @Sendable ((any Error)?) -> Void = { error in
       if let firstFrameState {
         pointsOfInterest.endInterval("Time to First Frame", firstFrameState)
       }
-      if let error = feedback.error {
+      if let error {
         blitLogger.error("Present pass failed: \(error.localizedDescription, privacy: .public)")
       }
-      guard gate.markGPUCompleted(failed: feedback.error != nil) else { return }
+      if presentsWithCommandBuffer {
+        if error == nil { pacer?.frameCompleted(submitted: submitted) }
+        return
+      }
+      guard gate.markGPUCompleted(failed: error != nil) else { return }
       drawable.present()
       pacer?.frameCompleted(submitted: submitted)
     }
 
-    queue.waitForDrawable(drawable)
-    queue.commit([presentCommandBuffer], options: commitOptions)
-    queue.signalDrawable(drawable)
-    queue.signalEvent(presentEvent, value: presentCount)
-    guard gate.markDrawableSignaled() else { return }
+    Self.commitPresent(presentCommandBuffer, on: renderer.commandQueue, drawable: drawable,
+                       event: presentEvent, value: presentCount, completion: completion)
+    guard !presentsWithCommandBuffer, gate.markDrawableSignaled() else { return }
     drawable.present()
     pacer?.frameCompleted(submitted: submitted)
   }

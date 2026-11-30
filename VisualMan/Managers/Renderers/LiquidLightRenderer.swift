@@ -13,7 +13,7 @@ import QuartzCore
 @MainActor
 final class LiquidLightRenderer: MetalVisualizerRenderer {
   let device: MTLDevice
-  let commandQueue: any MTL4CommandQueue
+  let commandQueue: GPUCommandQueue
 
   var seedPipeline: MTLComputePipelineState
   var resamplePipeline: MTLComputePipelineState
@@ -52,15 +52,15 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var nextDropSlot: Int = 0
 
   static let maxFramesInFlight: UInt64 = 3
-  var commandAllocators = [any MTL4CommandAllocator]()
-  var commandBuffer: any MTL4CommandBuffer
-  var argumentTables: [any MTL4ArgumentTable]
+  var commandAllocators = [GPUCommandAllocator]()
+  var commandBuffer: GPUCommandBuffer
+  var argumentTables: [GPUArgumentTable]
   var uniformBuffers = [MTLBuffer]()
   var uniformOffset: Int = 0
   static let uniformBufferSize: Int = 4096
   let sharedEvent: MTLSharedEvent
   var frameNumber: UInt64 = 0
-  let residencySet: MTLResidencySet
+  let residencySet: GPUResidencySet
   nonisolated static let logger = Logger(subsystem: "com.VisualMan", category: "LiquidLightRenderer")
 
   var currentUniformBuffer: MTLBuffer
@@ -79,6 +79,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   let reduceTilesBuffer: MTLBuffer
   let lambdaBuffer: MTLBuffer
   static let probeCount = 5
+  static let probeSlots = Int(maxFramesInFlight) + 1
   let probeBuffer: MTLBuffer
 
   var frameTextures: FrameTextures?
@@ -109,15 +110,15 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
 
   @concurrent
   nonisolated private static func compilePipelines(device: MTLDevice) async -> Pipelines? {
-    guard let compiler = try? device.makeCompiler(descriptor: MTL4CompilerDescriptor()) else {
+    guard let compiler = GPUPipelineCompiler(device: device) else {
       return nil
     }
     return createPipelines(device: device, compiler: compiler)
   }
 
   private init?(device: MTLDevice, pipelines: Pipelines) {
-    guard let commandQueue = device.makeMTL4CommandQueue(),
-          let commandBuffer = device.makeCommandBuffer(),
+    guard let commandQueue = GPUCommandQueue(device: device),
+          let commandBuffer = commandQueue.makeCommandBuffer(device: device),
           let sharedEvent = device.makeSharedEvent() else {
       return nil
     }
@@ -130,9 +131,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
 
     guard let argumentTables = Self.createArgumentTables(device: device) else { return nil }
 
-    let setDesc = MTLResidencySetDescriptor()
-    setDesc.initialCapacity = 10
-    guard let residencySet = try? device.makeResidencySet(descriptor: setDesc) else {
+    guard let residencySet = GPUResidencySet(device: device, initialCapacity: 10) else {
       return nil
     }
 
@@ -219,7 +218,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     return textures
   }
 
-  private func encodeSimulation(encoder: any MTL4ComputeCommandEncoder,
+  private func encodeSimulation(encoder: GPUComputeEncoder,
                                 textures: FrameTextures,
                                 audio: SIMD3<Float>) -> MTLTexture {
     var src = textures.phase[0]

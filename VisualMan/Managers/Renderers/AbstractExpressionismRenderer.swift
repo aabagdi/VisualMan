@@ -41,7 +41,7 @@ struct AbExStroke {
 @MainActor
 final class AbstractExpressionismRenderer: MetalVisualizerRenderer {
   let device: MTLDevice
-  let commandQueue: any MTL4CommandQueue
+  let commandQueue: GPUCommandQueue
 
   var paintPipeline: MTLComputePipelineState
   var filmPipeline: MTLComputePipelineState
@@ -129,15 +129,15 @@ final class AbstractExpressionismRenderer: MetalVisualizerRenderer {
   static let maxStrokesPerFrame: Int = 9
   static let maxFramesInFlight: UInt64 = 3
 
-  var commandAllocators = [any MTL4CommandAllocator]()
-  var commandBuffer: any MTL4CommandBuffer
-  var argumentTables: [any MTL4ArgumentTable]
+  var commandAllocators = [GPUCommandAllocator]()
+  var commandBuffer: GPUCommandBuffer
+  var argumentTables: [GPUArgumentTable]
   var uniformBuffers = [MTLBuffer]()
   var uniformOffset: Int = 0
   static let uniformBufferSize: Int = 65536
   let sharedEvent: MTLSharedEvent
   var frameNumber: UInt64 = 0
-  let residencySet: MTLResidencySet
+  let residencySet: GPUResidencySet
   nonisolated static let logger = Logger(subsystem: "com.VisualMan",
                                          category: "AbstractExpressionismRenderer")
 
@@ -245,7 +245,7 @@ final class AbstractExpressionismRenderer: MetalVisualizerRenderer {
 
   @concurrent
   nonisolated private static func compilePipelines(device: MTLDevice) async -> Pipelines? {
-    guard let compiler = try? device.makeCompiler(descriptor: MTL4CompilerDescriptor()) else {
+    guard let compiler = GPUPipelineCompiler(device: device) else {
       return nil
     }
     return createPipelines(device: device, compiler: compiler)
@@ -259,8 +259,8 @@ final class AbstractExpressionismRenderer: MetalVisualizerRenderer {
   }
 
   private init?(device: MTLDevice, pipelines: Pipelines, textureData: CPUTextureData) {
-    guard let commandQueue = device.makeMTL4CommandQueue(),
-          let commandBuffer = device.makeCommandBuffer(),
+    guard let commandQueue = GPUCommandQueue(device: device),
+          let commandBuffer = commandQueue.makeCommandBuffer(device: device),
           let sharedEvent = device.makeSharedEvent() else { return nil }
     sharedEvent.signaledValue = 0
 
@@ -270,9 +270,7 @@ final class AbstractExpressionismRenderer: MetalVisualizerRenderer {
     guard let firstUniformBuffer = uniformBuffers.first else { return nil }
     guard let argumentTables = Self.createArgumentTables(device: device) else { return nil }
 
-    let setDesc = MTLResidencySetDescriptor()
-    setDesc.initialCapacity = 10
-    guard let residencySet = try? device.makeResidencySet(descriptor: setDesc) else { return nil }
+    guard let residencySet = GPUResidencySet(device: device, initialCapacity: 10) else { return nil }
 
     self.device = device
     self.commandQueue = commandQueue

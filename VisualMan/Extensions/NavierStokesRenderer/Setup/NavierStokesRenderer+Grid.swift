@@ -10,9 +10,10 @@ import Metal
 import os
 
 extension NavierStokesRenderer {
-  static func targetGridSize(drawableWidth: Int, drawableHeight: Int) -> (width: Int, height: Int) {
+  static func targetGridSize(drawableWidth: Int, drawableHeight: Int,
+                             detail: Float) -> (width: Int, height: Int) {
     let aspect = Double(max(drawableWidth, 1)) / Double(max(drawableHeight, 1))
-    let budget = Double(simulationCellBudget)
+    let budget = Double(simulationCellBudget) * Double(detail)
     let align = Double(gridAlignment)
     func fit(_ v: Double) -> Int {
       let aligned = (v / align).rounded() * align
@@ -23,10 +24,12 @@ extension NavierStokesRenderer {
 
   func ensureSimulationGrid(drawableWidth: Int, drawableHeight: Int) {
     let aspect = Float(max(drawableWidth, 1)) / Float(max(drawableHeight, 1))
-    if abs(aspect - gridAspect) < gridAspect * 0.02 { return }
+    if abs(aspect - gridAspect) < gridAspect * 0.02, simulationDetail == gridDetail { return }
     gridAspect = aspect
+    gridDetail = simulationDetail
 
-    let target = Self.targetGridSize(drawableWidth: drawableWidth, drawableHeight: drawableHeight)
+    let target = Self.targetGridSize(drawableWidth: drawableWidth, drawableHeight: drawableHeight,
+                                     detail: simulationDetail)
     if target.width == gridWidth && target.height == gridHeight { return }
     rebuildSimulationGrid(width: target.width, height: target.height)
   }
@@ -39,14 +42,14 @@ extension NavierStokesRenderer {
       return
     }
 
-    let oldTextures = allSimulationTextures
+    let oldTextures = residentSimulationTextures
     let oldDye = dyeA
     let oldVelocity = velocityA
 
     gridWidth = width
     gridHeight = height
     applyTextures(textures)
-    for tex in allSimulationTextures { residencySet.addAllocation(tex) }
+    for tex in residentSimulationTextures { residencySet.addAllocation(tex) }
     residencySet.commit()
 
     taaHistoryValid = false
@@ -91,6 +94,30 @@ extension NavierStokesRenderer {
     mgPressure = t.mgPressure
     mgCorrected = t.mgCorrected
     mgRHS = t.mgRHS
+    packedVelocityViews = Self.makePackedVelocityViews([t.velocityA, t.velocityB])
+  }
+
+  static let packedVelocityLabels: Set<String> = ["velocityA", "velocityB"]
+
+  static func makePackedVelocityViews(_ velocities: [MTLTexture]) -> [MTLTexture] {
+    velocities.compactMap { velocity in
+      guard velocity.usage.contains(.pixelFormatView) else { return nil }
+      let view = velocity.makeTextureView(pixelFormat: .r32Uint)
+      view?.label = velocity.label.map { "\($0).packed" }
+      return view
+    }
+  }
+
+  func velocityPass(_ standard: MTLComputePipelineState, packed: MTLComputePipelineState?,
+                    velocity: MTLTexture) -> (pipeline: MTLComputePipelineState, texture: MTLTexture) {
+    if let packed, let view = packedVelocityViews.first(where: { $0.parent === velocity }) {
+      return (packed, view)
+    }
+    return (standard, velocity)
+  }
+
+  var residentSimulationTextures: [MTLTexture] {
+    allSimulationTextures + packedVelocityViews
   }
 
   var allSimulationTextures: [MTLTexture] {
