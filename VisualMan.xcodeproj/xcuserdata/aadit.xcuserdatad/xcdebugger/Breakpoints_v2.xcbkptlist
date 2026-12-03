@@ -488,6 +488,24 @@
                   moduleName = "AccessibilityUIUtilities"
                   usesParentBreakpointCondition = "Yes">
                </Location>
+               <Location
+                  uuid = "BDE2D365-2ADF-4DE8-8FCE-4AE4895D3569 - dfe4c9d61f593fe3"
+                  shouldBeEnabled = "Yes"
+                  ignoreCount = "0"
+                  continueAfterRunningActions = "No"
+                  symbolName = "-[OSASubmitter abort]"
+                  moduleName = "OSAnalyticsPrivate"
+                  usesParentBreakpointCondition = "Yes">
+               </Location>
+               <Location
+                  uuid = "BDE2D365-2ADF-4DE8-8FCE-4AE4895D3569 - 5b7950e55e2d94f"
+                  shouldBeEnabled = "Yes"
+                  ignoreCount = "0"
+                  continueAfterRunningActions = "No"
+                  symbolName = "-[OSAHttpSubmitter abort]"
+                  moduleName = "OSAnalyticsPrivate"
+                  usesParentBreakpointCondition = "Yes">
+               </Location>
             </Locations>
          </BreakpointContent>
       </BreakpointProxy>

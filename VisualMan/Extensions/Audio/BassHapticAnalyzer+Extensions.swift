@@ -157,11 +157,12 @@ nonisolated extension BassHapticAnalyzer {
 
     return [
       BassPulse(
-        start: Double(open.start) / rate,
+        start: Double(signals.origin + open.start) / rate,
         duration: Double(length) / rate,
         sharpness: sharpness,
         transient: open.onset.flatMap { transient(for: $0, at: open.start, signals: signals) },
-        envelope: points
+        envelope: points,
+        reference: signals.reference
       )
     ]
   }
@@ -174,11 +175,12 @@ nonisolated extension BassHapticAnalyzer {
     let rise = vDSP.maximum(level[ahead]) - vDSP.minimum(level[behind])
     let range = Constants.attackRise
     let strength = min(1, max(0, (rise - range.lowerBound) / (range.upperBound - range.lowerBound)))
-    let value = strength * vDSP.maximum(signals.intensity[ahead])
-    guard value >= Constants.minimumTransientIntensity else { return nil }
+    let peak = vDSP.maximum(signals.intensity[ahead])
+    guard strength * min(peak, 1) >= Constants.minimumTransientIntensity else { return nil }
 
     return BassPulse.Transient(
-      intensity: value,
+      attack: strength,
+      peak: peak,
       sharpness: onset.hasClick ? Constants.clickSharpness : Constants.softSharpness
     )
   }

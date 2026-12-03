@@ -14,8 +14,11 @@ nonisolated struct BassPulse: Sendable {
   }
 
   struct Transient: Sendable {
-    var intensity: Float
+    var attack: Float
+    var peak: Float
     var sharpness: Float
+
+    var intensity: Float { attack * min(peak, 1) }
   }
 
   var start: TimeInterval
@@ -23,8 +26,24 @@ nonisolated struct BassPulse: Sendable {
   var sharpness: Float
   var transient: Transient?
   var envelope: [Point]
+  var reference: Float
 
   var end: TimeInterval { start + duration }
+
+  func rated(against newReference: Float?) -> BassPulse {
+    guard let newReference, newReference > 0, newReference != reference else { return self }
+    let constants = BassHapticAnalyzer.Constants.self
+    let shift = 20 * log10(reference / newReference) / (constants.headroomDecibels - constants.floorDecibels)
+    var pulse = self
+    pulse.envelope = envelope.map {
+      Point(time: $0.time, intensity: $0.intensity > 0 ? max(0, $0.intensity + shift) : 0)
+    }
+    if let transient {
+      pulse.transient?.peak = max(0, transient.peak + shift)
+    }
+    pulse.reference = newReference
+    return pulse
+  }
 
   func resumed(at time: TimeInterval, keepingTransientWithin tolerance: TimeInterval = 0) -> BassPulse? {
     let offset = time - start
@@ -42,13 +61,50 @@ nonisolated struct BassPulse: Sendable {
       duration: duration - offset,
       sharpness: sharpness,
       transient: offset <= tolerance ? transient : nil,
-      envelope: [entry] + remainder
+      envelope: [entry] + remainder,
+      reference: reference
     )
   }
 }
 
 nonisolated struct BassHapticTrack: Sendable {
-  var pulses: [BassPulse]
+  private static let coverageTolerance: TimeInterval = 1e-6
+
+  private(set) var pulses: [BassPulse] = []
+  private(set) var coverage: [Range<TimeInterval>] = []
+  var reference: Float?
+
+  func coveredEnd(at time: TimeInterval) -> TimeInterval? {
+    coverage.first { $0.contains(time) }?.upperBound
+  }
+
+  func coverageStart(after time: TimeInterval) -> TimeInterval {
+    coverage.first { $0.lowerBound > time }?.lowerBound ?? .infinity
+  }
+
+  mutating func insert(_ newPulses: [BassPulse], covering range: Range<TimeInterval>) {
+    if let first = newPulses.first {
+      pulses.insert(contentsOf: newPulses, at: firstIndex(startingAtOrAfter: first.start))
+    }
+    guard !range.isEmpty else { return }
+
+    var merged = range
+    coverage.removeAll { other in
+      guard other.lowerBound <= merged.upperBound + Self.coverageTolerance,
+            merged.lowerBound <= other.upperBound + Self.coverageTolerance else { return false }
+      merged = min(merged.lowerBound, other.lowerBound) ..< max(merged.upperBound, other.upperBound)
+      return true
+    }
+    coverage.insert(merged, at: coverage.firstIndex { $0.lowerBound > merged.lowerBound } ?? coverage.count)
+  }
+
+  mutating func discard(from cut: TimeInterval) {
+    pulses.removeSubrange(firstIndex(startingAtOrAfter: cut)...)
+    coverage = coverage.compactMap { range in
+      guard range.lowerBound < cut else { return nil }
+      return range.lowerBound ..< min(range.upperBound, cut)
+    }
+  }
 
   func pulses(startingIn range: Range<TimeInterval>) -> ArraySlice<BassPulse> {
     pulses[firstIndex(startingAtOrAfter: range.lowerBound) ..< firstIndex(startingAtOrAfter: range.upperBound)]

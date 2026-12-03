@@ -1084,9 +1084,10 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
   float3 grained = technicolorGrained(print, technicolorLUT, grainDensity,
                                       frame.technicolorLampGain, frame.technicolorPrint.xy);
   float printLight = dot(finalColor, float3(1.0)) / (dot(print.rgb, float3(1.0)) + 1e-4);
+  float3 keep = min(finalColor / (print.rgb * printLight + 1e-4), float3(1.0));
 
   historyOut.write(float4(finalColor, exposure), gid);
-  grainedOut.write(float4(max(finalColor + (grained - print.rgb) * printLight, float3(0.0)), 1.0), gid);
+  grainedOut.write(float4(max(finalColor + (grained - print.rgb) * printLight * keep, float3(0.0)), 1.0), gid);
 
   threadgroup float exposureTile[256];
   exposureTile[tid.y * 16 + tid.x] = exposure;

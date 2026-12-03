@@ -22,7 +22,9 @@ final class HapticsManager {
     static let playerLinger: TimeInterval = 0.5
     static let engineRetryDelay: TimeInterval = 1.0
     static let analysisRetryDelay: TimeInterval = 5.0
-    static let openingAnalysisDuration: TimeInterval = 10
+    static let analysisLookAhead: TimeInterval = 10
+    static let surveyLookAhead: TimeInterval = 3
+    static let seekLeadIn: TimeInterval = 1
     static let curvePointLimit = 16
     static let strengthRange: ClosedRange<Double> = 0.2...1.8
     nonisolated static let defaultStrength: Double = 1
@@ -51,10 +53,7 @@ final class HapticsManager {
         startAnalysis()
       } else {
         halt()
-        if track == nil {
-          analysisTask?.cancel()
-          analysisTask = nil
-        }
+        stopAnalysis()
       }
     }
   }
@@ -77,20 +76,22 @@ final class HapticsManager {
     set { isEnabled = newValue }
   }
 
-  @ObservationIgnored private let logger = Logger(subsystem: "com.VisualMan", category: "HapticsManager")
-  @ObservationIgnored private let engine: CHHapticEngine?
+  @ObservationIgnored let logger = Logger(subsystem: "com.VisualMan", category: "HapticsManager")
+  @ObservationIgnored let engine: CHHapticEngine?
 
   @ObservationIgnored private var engineState = EngineState.stopped
   @ObservationIgnored private var wantsEngine = false
   @ObservationIgnored private var isPrewarming = false
   @ObservationIgnored private var engineRetryTime: TimeInterval = 0
-  @ObservationIgnored private var track: BassHapticTrack?
-  @ObservationIgnored private var isTrackComplete = false
-  @ObservationIgnored private var trackURL: URL?
-  @ObservationIgnored private var analysisRetryTime: TimeInterval = 0
-  @ObservationIgnored private var analysisTask: Task<Void, Never>?
+  @ObservationIgnored var track: BassHapticTrack?
+  @ObservationIgnored var analysisStream: BassHapticStream?
+  @ObservationIgnored var isSurveyComplete = false
+  @ObservationIgnored var analysisTarget: TimeInterval = 0
+  @ObservationIgnored var analysisRetryTime: TimeInterval = 0
+  @ObservationIgnored var analysisTask: Task<Void, Never>?
+  @ObservationIgnored var analysisWake: AsyncStream<Void>.Continuation?
   @ObservationIgnored private var scheduledPlayers: [ScheduledPlayer] = []
-  @ObservationIgnored private var scheduledThrough: TimeInterval?
+  @ObservationIgnored var scheduledThrough: TimeInterval?
   @ObservationIgnored private var lastTick: (position: TimeInterval, time: TimeInterval)?
   @ObservationIgnored private var outputLatency: TimeInterval = 0
   @ObservationIgnored private var routeChangeObserver: (any NSObjectProtocol)?
@@ -127,19 +128,19 @@ final class HapticsManager {
   }
 
   isolated deinit {
-    analysisTask?.cancel()
+    stopAnalysis()
     if let routeChangeObserver {
       NotificationCenter.default.removeObserver(routeChangeObserver)
     }
   }
 
   func loadTrack(at url: URL) {
-    analysisTask?.cancel()
-    analysisTask = nil
+    stopAnalysis()
     cancelScheduledPlayers()
-    track = nil
-    isTrackComplete = false
-    trackURL = url
+    track = BassHapticTrack()
+    analysisStream = BassHapticStream(url: url)
+    isSurveyComplete = false
+    analysisTarget = 0
     analysisRetryTime = 0
     startAnalysis()
     if isEnabled {
@@ -148,24 +149,28 @@ final class HapticsManager {
     }
   }
 
-  func resync() {
+  func resync(at position: TimeInterval) {
     cancelScheduledPlayers()
+    analysisTarget = position
+    startAnalysis()
   }
 
   func advance(to position: TimeInterval, hostTime: UInt64) {
-    guard isEnabled, let engine else { return }
     let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+    let songNow = position + now - AVAudioTime.seconds(forHostTime: hostTime)
+    analysisTarget = songNow
+    guard isEnabled, let engine else { return }
     wantsEngine = true
     if engineState != .running {
       startEngine(at: now)
     }
-    guard let track else {
+    guard let track else { return }
+
+    if nextAnalysisRequest() != nil {
       startAnalysis(at: now)
-      return
     }
     guard engineState == .running else { return }
 
-    let songNow = position + now - AVAudioTime.seconds(forHostTime: hostTime)
     if let lastTick,
        abs(songNow - (lastTick.position + now - lastTick.time)) > Constants.discontinuityTolerance {
       cancelScheduledPlayers()
@@ -182,16 +187,18 @@ final class HapticsManager {
       outputLatency = AVAudioSession.sharedInstance().outputLatency
     }
     let chunkStart = scheduledThrough ?? earliestStart
-    guard chunkStart - songNow < Constants.scheduleAhead else { return }
+    guard chunkStart - songNow < Constants.scheduleAhead,
+          let coveredEnd = track.coveredEnd(at: chunkStart) else { return }
 
-    var pulses = Array(track.pulses(startingIn: chunkStart ..< chunkStart + Constants.chunkDuration))
+    let chunkEnd = min(chunkStart + Constants.chunkDuration, coveredEnd)
+    var pulses = track.pulses(startingIn: chunkStart ..< chunkEnd).map { $0.rated(against: track.reference) }
     if scheduledThrough == nil, let resumed = track.pulse(activeAt: chunkStart)?.resumed(
       at: chunkStart,
       keepingTransientWithin: Constants.lateTransientTolerance
     ) {
-      pulses.insert(resumed, at: 0)
+      pulses.insert(resumed.rated(against: track.reference), at: 0)
     }
-    scheduledThrough = chunkStart + Constants.chunkDuration
+    scheduledThrough = chunkEnd
     guard !pulses.isEmpty else { return }
 
     do {
@@ -228,6 +235,7 @@ final class HapticsManager {
     var curves: [CHHapticParameterCurve] = []
     var transients: [CHHapticEvent] = []
     var patternDuration: TimeInterval = 0
+    let gain = Float(max(strength, 1))
 
     for pulse in pulses {
       let offset = pulse.start - chunkStart
@@ -242,7 +250,7 @@ final class HapticsManager {
           duration: pulse.duration
         )
       )
-      curves.append(contentsOf: intensityCurves(for: pulse, at: offset, gain: Float(max(strength, 1))))
+      curves.append(contentsOf: pulse.intensityCurves(at: offset, gain: gain, pointLimit: Constants.curvePointLimit))
       if let transient = pulse.transient {
         transients.append(
           CHHapticEvent(
@@ -339,59 +347,5 @@ private extension HapticsManager {
     scheduledPlayers.removeAll()
     scheduledThrough = nil
     lastTick = nil
-  }
-
-  func startAnalysis(at now: TimeInterval = AVAudioTime.seconds(forHostTime: mach_absolute_time())) {
-    guard engine != nil, isEnabled, !isTrackComplete, analysisTask == nil, now >= analysisRetryTime,
-          let url = trackURL else { return }
-
-    analysisTask = Task(priority: .utility) { [weak self] in
-      let analysisState = pointsOfInterest.beginInterval("Bass Haptic Analysis")
-      defer { pointsOfInterest.endInterval("Bass Haptic Analysis", analysisState) }
-      do {
-        let opening = try await BassHapticAnalyzer.analyze(url: url, through: Constants.openingAnalysisDuration)
-        guard !Task.isCancelled else { return }
-        self?.track = opening
-        let track = try await BassHapticAnalyzer.analyze(url: url)
-        guard !Task.isCancelled, let self else { return }
-        self.track = track
-        self.isTrackComplete = true
-      } catch is CancellationError {
-        return
-      } catch {
-        guard !Task.isCancelled, let self else { return }
-        self.logger.error("Failed to analyze bass for haptics: \(error.localizedDescription)")
-        self.analysisTask = nil
-        self.analysisRetryTime = AVAudioTime.seconds(forHostTime: mach_absolute_time())
-          + Constants.analysisRetryDelay
-      }
-    }
-  }
-
-  func intensityCurves(for pulse: BassPulse, at offset: TimeInterval, gain: Float) -> [CHHapticParameterCurve] {
-    let points = pulse.envelope
-    var curves: [CHHapticParameterCurve] = []
-    var index = 0
-
-    while index < points.count - 1 {
-      let end = min(index + Constants.curvePointLimit, points.count)
-      let first = points[index]
-      let controlPoints = points[index ..< end].map {
-        CHHapticParameterCurve.ControlPoint(
-          relativeTime: $0.time - first.time,
-          value: min($0.intensity * gain, 1)
-        )
-      }
-      curves.append(
-        CHHapticParameterCurve(
-          parameterID: .hapticIntensityControl,
-          controlPoints: controlPoints,
-          relativeTime: offset + first.time
-        )
-      )
-      index = end - 1
-    }
-
-    return curves
   }
 }

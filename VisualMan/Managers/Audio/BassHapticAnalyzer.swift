@@ -57,12 +57,21 @@ nonisolated enum BassHapticAnalyzer {
     static let softSharpness: Float = 0.5
     static let pulseSharpness: ClosedRange<Float> = 0.1 ... 0.4
     static let sharpnessWindow: TimeInterval = 0.15
+
+    static let blockDuration: TimeInterval = 2
+    static let prerollDuration: TimeInterval = 2
+    static let finalityGuard: TimeInterval = 0.75
+    static let histogramFloorDecibels: Float = -100
+    static let histogramCeilingDecibels: Float = 20
+    static let histogramStepDecibels: Float = 0.05
+    static let surveySnippetBits = 6
+    static let surveyMargin: TimeInterval = 0.5
   }
 
-  struct Decimated {
-    var low: [Float]
-    var click: [Float]
-    var rate: Double
+  struct Envelope {
+    var envelope: [Float]
+    var bassPower: [Float]
+    var subPower: [Float]
   }
 
   struct Onset {
@@ -83,80 +92,11 @@ nonisolated enum BassHapticAnalyzer {
     var bassPower: [Float]
     var subPower: [Float]
     var rate: Double
+    var origin: Int
+    var reference: Float
   }
 
-  @concurrent
-  static func analyze(url: URL, through limit: TimeInterval? = nil) async throws -> BassHapticTrack {
-    let accessing = url.startAccessingSecurityScopedResource()
-    defer {
-      if accessing {
-        url.stopAccessingSecurityScopedResource()
-      }
-    }
-
-    let decimated = try decimate(url: url, through: limit)
-    try Task.checkCancellation()
-    return track(from: decimated)
-  }
-
-  private static func decimate(url: URL, through limit: TimeInterval?) throws -> Decimated {
-    let file = try AVAudioFile(forReading: url)
-    let format = file.processingFormat
-    let sampleRate = format.sampleRate
-    let length = limit.map { min(file.length, AVAudioFramePosition($0 * sampleRate)) } ?? file.length
-    let channelCount = Int(format.channelCount)
-    let factor = max(1, Int((sampleRate / Constants.analysisRate).rounded()))
-    let rate = sampleRate / Double(factor)
-
-    guard channelCount > 0,
-          let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: Constants.readFrames),
-          var highPass = vDSP.Biquad(
-            coefficients: highPassCoefficients(cutoff: Constants.clickCutoff, sampleRate: sampleRate),
-            channelCount: 1,
-            sectionCount: 1,
-            ofType: Float.self
-          ) else {
-      return Decimated(low: [], click: [], rate: rate)
-    }
-
-    let lowTaps = lowPassTaps(
-      count: oddCount(3.3 * sampleRate / Constants.decimationTransition),
-      cutoff: Constants.decimationCutoff,
-      sampleRate: sampleRate
-    )
-    let boxTaps = [Float](repeating: 1 / Float(factor), count: factor)
-    var lowPending = [Float](repeating: 0, count: lowTaps.count / 2)
-    var clickPending = [Float](repeating: 0, count: factor / 2)
-    var low: [Float] = []
-    var click: [Float] = []
-    low.reserveCapacity(Int(length) / factor + 2)
-    click.reserveCapacity(Int(length) / factor + 2)
-
-    while file.framePosition < length {
-      try Task.checkCancellation()
-      try file.read(into: buffer, frameCount: min(Constants.readFrames, AVAudioFrameCount(length - file.framePosition)))
-      let frames = Int(buffer.frameLength)
-      guard frames > 0, let channels = buffer.floatChannelData else { break }
-
-      let mono = monoSamples(from: channels, channelCount: channelCount, frames: frames)
-      clickPending.append(contentsOf: vDSP.square(highPass.apply(input: mono)))
-      lowPending.append(contentsOf: mono)
-      drain(&lowPending, through: lowTaps, factor: factor, into: &low)
-      drain(&clickPending, through: boxTaps, factor: factor, into: &click)
-    }
-
-    lowPending.append(contentsOf: repeatElement(0, count: lowTaps.count / 2))
-    clickPending.append(contentsOf: repeatElement(0, count: factor - 1))
-    drain(&lowPending, through: lowTaps, factor: factor, into: &low)
-    drain(&clickPending, through: boxTaps, factor: factor, into: &click)
-
-    let count = min(low.count, click.count)
-    low.removeLast(low.count - count)
-    click.removeLast(click.count - count)
-    return Decimated(low: low, click: click, rate: rate)
-  }
-
-  private static func monoSamples(
+  static func monoSamples(
     from channels: UnsafePointer<UnsafeMutablePointer<Float>>,
     channelCount: Int,
     frames: Int
@@ -169,7 +109,7 @@ nonisolated enum BassHapticAnalyzer {
     return vDSP.multiply(1 / Float(channelCount), mono)
   }
 
-  private static func drain(_ pending: inout [Float], through taps: [Float], factor: Int, into output: inout [Float]) {
+  static func drain(_ pending: inout [Float], through taps: [Float], factor: Int, into output: inout [Float]) {
     guard pending.count >= taps.count else { return }
     let count = (pending.count - taps.count) / factor + 1
     let consumed = (count - 1) * factor + taps.count
@@ -177,10 +117,9 @@ nonisolated enum BassHapticAnalyzer {
     pending.removeFirst(count * factor)
   }
 
-  private static func track(from decimated: Decimated) -> BassHapticTrack {
-    let rate = decimated.rate
+  static func envelope(of low: [Float], rate: Double) -> Envelope? {
     let bandCount = oddCount(Constants.bandFilterDuration * rate)
-    guard decimated.low.count > bandCount else { return BassHapticTrack(pulses: []) }
+    guard low.count > bandCount else { return nil }
 
     let lowCutTaps = lowPassTaps(count: bandCount, cutoff: Constants.bassLowCut, sampleRate: rate)
     let bassTaps = vDSP.subtract(
@@ -192,25 +131,29 @@ nonisolated enum BassHapticAnalyzer {
       lowCutTaps
     )
 
-    let bass = filtered(decimated.low, with: bassTaps)
+    let bass = filtered(low, with: bassTaps)
     let quadrature = filtered(bass, with: hilbertTaps(count: oddCount(Constants.hilbertDuration * rate)))
     let bassPower = vDSP.square(bass)
-    let subPower = vDSP.square(filtered(decimated.low, with: subTaps))
+    let subPower = vDSP.square(filtered(low, with: subTaps))
     let envelope = vForce.sqrt(
       filtered(
         vDSP.add(bassPower, vDSP.square(quadrature)),
         with: hannTaps(count: oddCount(Constants.smoothingDuration * rate))
       )
     )
+    return Envelope(envelope: envelope, bassPower: bassPower, subPower: subPower)
+  }
 
-    let peak = vDSP.maximum(envelope)
-    guard peak > Constants.silenceAmplitude else { return BassHapticTrack(pulses: []) }
-
-    let active = envelope.filter { $0 > peak * Constants.activeFraction }.sorted()
-    let reference = active[Int(Float(active.count - 1) * Constants.referencePercentile)]
+  static func pulses(
+    in envelope: Envelope,
+    click: [Float],
+    rate: Double,
+    origin: Int,
+    reference: Float
+  ) -> [BassPulse] {
     let floor = reference * pow(10, Constants.floorDecibels / 20)
     let level = vDSP.amplitudeToDecibels(
-      vDSP.clip(envelope, to: floor ... .greatestFiniteMagnitude),
+      vDSP.clip(envelope.envelope, to: floor ... .greatestFiniteMagnitude),
       zeroReference: reference
     )
     let intensity = vDSP.clip(
@@ -218,11 +161,19 @@ nonisolated enum BassHapticAnalyzer {
         1 / (Constants.headroomDecibels - Constants.floorDecibels),
         vDSP.add(-Constants.floorDecibels, level)
       ),
-      to: 0 ... 1
+      to: 0 ... .greatestFiniteMagnitude
     )
 
-    let onsets = detectOnsets(level: level, envelope: envelope, click: decimated.click, rate: rate)
-    let signals = Signals(level: level, intensity: intensity, bassPower: bassPower, subPower: subPower, rate: rate)
-    return BassHapticTrack(pulses: buildPulses(onsets: onsets, signals: signals))
+    let onsets = detectOnsets(level: level, envelope: envelope.envelope, click: click, rate: rate)
+    let signals = Signals(
+      level: level,
+      intensity: intensity,
+      bassPower: envelope.bassPower,
+      subPower: envelope.subPower,
+      rate: rate,
+      origin: origin,
+      reference: reference
+    )
+    return buildPulses(onsets: onsets, signals: signals)
   }
 }

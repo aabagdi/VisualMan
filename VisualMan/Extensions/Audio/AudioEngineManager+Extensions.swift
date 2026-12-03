@@ -322,7 +322,7 @@ extension AudioEngineManager {
     let clampedFrame = max(0, min(newFrame, audioFile.length))
     
     lastSeekFrame = clampedFrame
-    hapticsManager.resync()
+    hapticsManager.resync(at: Double(clampedFrame) / sampleRate)
     
     player.stop()
     
