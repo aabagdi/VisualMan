@@ -38,7 +38,7 @@ nonisolated final class Metal3CommandBuffer {
     let recorded = current
     current = nil
     guard let commandBuffer = recorded ?? queue.makeCommandBuffer() else { return }
-    if recorded != nil, let drawable {
+    if let drawable {
       commandBuffer.present(drawable)
     }
     commandBuffer.encodeSignalEvent(event, value: value)
@@ -154,12 +154,12 @@ nonisolated final class Metal3ArgumentTable {
 
   func setTexture(_ texture: any MTLTexture, index: Int) {
     textures[index] = TextureBinding(texture: texture)
-    pendingTextures.append(index)
+    if !pendingTextures.contains(index) { pendingTextures.append(index) }
   }
 
   func setAddress(_ address: GPUBufferAddress, index: Int) {
     buffers[index] = BufferBinding(buffer: address.buffer, offset: address.offset)
-    pendingBuffers.append(index)
+    if !pendingBuffers.contains(index) { pendingBuffers.append(index) }
   }
 
   func rebindAll() {

@@ -163,6 +163,12 @@ extension NavierStokesRenderer {
     let dyeStray = max(ptr.load(fromByteOffset: 16, as: UInt32.self),
                        ptr.load(fromByteOffset: 20, as: UInt32.self))
     ptr.storeBytes(of: 0, toByteOffset: 16, as: UInt64.self)
+    let light = ptr.load(fromByteOffset: 24, as: UInt32.self)
+    ptr.storeBytes(of: 0, toByteOffset: 24, as: UInt32.self)
+    if let history = taaHistoryA {
+      let tiles = ((history.width + 15) / 16) * ((history.height + 15) / 16)
+      pictureLight = Float(light) / (256 * Float(tiles) * Self.renderTechnicolorLampGain)
+    }
     let cells = Float(gridWidth * gridHeight)
     lastStretchedFraction = Float(stretched) / cells
     lastFastFraction = Float(fast) / cells
@@ -251,7 +257,9 @@ extension NavierStokesRenderer {
     argumentTable.setTexture(technicolorGrain, index: 9)
     argumentTable.setTexture(exposure, index: 10)
     argumentTable.setTexture(grainedFrame, index: 11)
+    argumentTable.setTexture(dyeSoft, index: 12)
     argumentTable.setAddress(frameUniformsAddress, index: 0)
+    argumentTable.setAddress(currentStretchStatsAddress + 24, index: 1)
 
     dispatchGrid(encoder: encoder, width: historyOut.width, height: historyOut.height)
   }
@@ -282,12 +290,17 @@ extension NavierStokesRenderer {
       technicolorGateWeave: technicolorGateWeave,
       technicolorGateJump: SIMD4<Float>(lowHalf: gateJump, highHalf: gateStep),
       technicolorHalation: Self.technicolorHalation,
-      technicolorGrain: SIMD4<Float>(lowHalf: grainShift + gateJump, highHalf: .zero),
+      technicolorGrain: SIMD4<Float>(lowHalf: grainShift + gateJump,
+                                     highHalf: SIMD2(Self.renderTechnicolorBreathGrain, 0)),
       technicolorDepth: SIMD4<Float>(Self.renderTechnicolorThinDepth,
                                      Self.renderTechnicolorDepthStart,
                                      Self.renderTechnicolorDepthEnd, 0),
       technicolorPrint: SIMD4<Float>(Self.renderTechnicolorPrintDensity,
-                                     0.5 * Self.renderTechnicolorSharpen, 0, 0)
+                                     0.5 * Self.renderTechnicolorSharpen, 0, 0),
+      technicolorSoftness: SIMD4<Float>(Self.renderTechnicolorCyanSoftness,
+                                        Self.renderTechnicolorYellowSoftness,
+                                        technicolorBreath,
+                                        Self.renderTechnicolorBreathEdge)
     )
   }
 
@@ -352,6 +365,7 @@ extension NavierStokesRenderer {
     lightCloud(encoder: encoder)
     gpuMark(encoder, .afterCloud)
 
+    softenDye(encoder: encoder)
     render(encoder: encoder, historyIn: historyIn, historyOut: historyOut)
     gpuMark(encoder, .afterRender)
   }

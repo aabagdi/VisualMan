@@ -68,6 +68,7 @@ struct FrameUniforms {
   var technicolorGrain: SIMD4<Float>
   var technicolorDepth: SIMD4<Float>
   var technicolorPrint: SIMD4<Float>
+  var technicolorSoftness: SIMD4<Float>
 }
 
 struct CloudUniforms {
@@ -115,6 +116,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
   var gridHeight: Int
   var gridAspect: Float = 1
   var gridDetail: Float = 1
+  var gridRebuildRetry = RetryBackoff()
   var simulationDetail: Float = 1
   var gridScale: Float { sqrt(Float(gridWidth * gridHeight)) }
 
@@ -131,6 +133,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
   var dyeB: MTLTexture
   var dyeC: MTLTexture
   var dye0: MTLTexture
+  var dyeSoft: MTLTexture
   var dyePsiA: MTLTexture
   var dyePsiB: MTLTexture
   var dyePhiA: MTLTexture
@@ -177,6 +180,11 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
   var gateJumpIndex = -1
   var grainShift = SIMD2<Float>(0, 0)
   var grainIndex = -1
+  var pictureLight: Float = 0
+  var breathLight: Float = 0
+  var breathFocus: Float = 0
+  var breathPop: Float = 0
+  var breathPopDue: Float = 0
   var dt: Float = 1.0 / 60.0
   private var lastFrameTime: CFTimeInterval = 0
   private var smoothedBass: Float = 0
@@ -238,6 +246,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
     guard let pipelines = await compilePipelines(device: device),
           let resources = makeResources(device: device) else { return nil }
     let renderer = NavierStokesRenderer(device: device, pipelines: pipelines, resources: resources)
+    renderer.configureResidencySet()
     renderer.gpuTiming = GPUTiming.makeIfRequested(device: device)
     renderer.warmUpGPU()
     return renderer
@@ -272,6 +281,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
     self.dyeB = textures.dyeB
     self.dyeC = textures.dyeC
     self.dye0 = textures.dye0
+    self.dyeSoft = textures.dyeSoft
     self.dyePsiA = textures.dyePsiA
     self.dyePsiB = textures.dyePsiB
     self.dyePhiA = textures.dyePhiA
@@ -301,8 +311,6 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
     self.technicolorGrain = resources.technicolorGrain
     self.stretchStatsBuffer = resources.stretchStatsBuffer
     self.residencySet = resources.residencySet
-
-    configureResidencySet()
   }
 
   func prepareForResume() {
@@ -364,6 +372,7 @@ final class NavierStokesRenderer: MetalVisualizerRenderer {
 
     advanceGateJump(outWidth: outWidth, outHeight: outHeight)
     advanceGrain()
+    advanceBreath()
 
     let writeB = (frameNumber & 1) == 0
     let historyIn = writeB ? historyA : historyB

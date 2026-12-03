@@ -11,7 +11,7 @@ VisualMan follows **MV (Model–View) with a dependency-injected service layer**
 | Services | `VisualMan/Managers/`, `VisualMan/Components/` | Long-lived `@Observable` managers: audio engine, playback, playlist, haptics, accessibility, usage stats |
 | Models and protocols | `VisualMan/Models/`, `VisualMan/Protocols/` | Value types and the seams between layers (`AudioSource`, `PlaybackEngine`, `NowPlayingControls`) |
 | Dependency wiring | `VisualMan/Dependencies/` | `DependencyKey` conformances and `@Shared` keys |
-| Rendering | `VisualMan/Managers/Renderers/`, `VisualMan/Extensions/<Renderer>/`, `VisualMan/Shaders/Compute/`, `VisualMan/Views/VisualizerViews/Compute/` | The four Metal 4 renderers, their shaders, the `MetalVisualizerRenderer` protocol and the `CAMetalLayer` host view |
+| Rendering | `VisualMan/Managers/Renderers/`, `VisualMan/Extensions/<Renderer>/`, `VisualMan/Shaders/Compute/`, `VisualMan/Views/VisualizerViews/Compute/` | The four Metal renderers (Metal 4, with a Metal 3 fallback), their shaders, the `MetalVisualizerRenderer` protocol and the `CAMetalLayer` host view |
 
 ## Rules
 
@@ -25,7 +25,7 @@ VisualMan follows **MV (Model–View) with a dependency-injected service layer**
 
 Each renderer conforms to `MetalVisualizerRenderer`: it encodes its compute passes into its own command buffer and returns an intermediate texture. `AudioMetalView` drives any renderer from a `CADisplayLink`, then blits and presents the result in a separate command buffer. Adding a visualizer means adding a renderer type and a small SwiftUI view in the app that wraps it in `MetalVisualizerContainerView`.
 
-Compute and stitchable shaders compile into the app's `default.metallib` and share `Shaders/Utilities/ShaderUtils.h`. The Metal 4 code is wrapped in `#if !targetEnvironment(simulator)`, because the Simulator SDK ships empty MTL4 headers.
+Compute and stitchable shaders compile into the app's `default.metallib` and share `Shaders/Utilities/ShaderUtils.h`. The renderers, the host view and the `GPU*` wrappers are wrapped in `#if !targetEnvironment(simulator)`, because the Simulator SDK ships empty MTL4 headers and the wrappers name MTL4 types on both backends.
 
 Renderers and the host view talk to the GPU through the `GPU*` enums in `VisualMan/Components/` (`GPUCommandQueue`, `GPUCommandBuffer`, `GPUComputeEncoder`, `GPUArgumentTable`, `GPUPipelineCompiler`). Each has a `.metal4` case that forwards to the `MTL4` object and a `.metal3` case backed by the classes in `Metal3Commands.swift`, so devices without Metal 4 (A13) run the same renderers and shaders. `GPUBackend(device:)` picks the backend once per device; the launch argument `-VisualizerForceMetal3 YES` forces the Metal 3 path on a Metal 4 device for testing.
 

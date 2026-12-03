@@ -142,7 +142,9 @@
       "product": "Products/VisualManTests.xctest",
       "product-type": "bundle.unit-test",
       "test-host-target": "VisualMan",
-      "dependencies": [ { "target": "VisualMan" } ],
+      "dependencies": [
+        "VisualMan",
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",

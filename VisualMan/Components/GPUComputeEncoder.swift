@@ -107,7 +107,7 @@ nonisolated enum GPUArgumentTable {
       do {
         self = .metal4(try device.makeArgumentTable(descriptor: descriptor))
       } catch {
-        encoderLogger.error("Failed to create argument table: \(error.localizedDescription)")
+        encoderLogger.error("Failed to create argument table: \(error.localizedDescription, privacy: .public)")
         return nil
       }
     case .metal3:

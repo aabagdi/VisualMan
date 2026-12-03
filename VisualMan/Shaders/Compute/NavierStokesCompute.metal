@@ -128,6 +128,7 @@ struct FrameUniforms {
   float4 technicolorGrain;
   float4 technicolorDepth;
   float4 technicolorPrint;
+  float4 technicolorSoftness;
 };
 
 inline float2 sampleFaceVelocity(texture2d<float, access::sample> velocity, sampler s,
@@ -931,6 +932,22 @@ inline float3 technicolorGrained(TechnicolorPrint print, texture3d<float, access
   return technicolorLookup(lut, hue);
 }
 
+constant float2 kDefocusHandoff = float2(1.2, 1.5);
+
+inline float4 sampleDefocused(texture2d<float, access::sample> dye,
+                              texture2d<float, access::sample> dyeSoft,
+                              sampler s, float2 uv, float2 dyeSize, float2 softSize, float soft) {
+  float wide = saturate((soft - kDefocusHandoff.x) / (kDefocusHandoff.y - kDefocusHandoff.x));
+  float4 result = float4(0.0);
+  if (wide < 1.0) {
+    result = (1.0 - wide) * sampleCubic5(dye, s, uv, dyeSize, soft);
+  }
+  if (wide > 0.0) {
+    result += wide * sampleCubic5(dyeSoft, s, uv, softSize, min(0.25 * soft - 0.1875, 1.5));
+  }
+  return result;
+}
+
 kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
                         texture2d<float, access::sample> cloudLight [[texture(1)]],
                         texture2d<float, access::sample> bloomHi [[texture(2)]],
@@ -943,7 +960,9 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
                         texture2d<float, access::read> grain [[texture(9)]],
                         texture2d<float, access::write> exposureOut [[texture(10)]],
                         texture2d<float, access::write> grainedOut [[texture(11)]],
+                        texture2d<float, access::sample> dyeSoft [[texture(12)]],
                         constant FrameUniforms &frame [[buffer(0)]],
+                        device atomic_uint *pictureLight [[buffer(1)]],
                         uint2 gid [[thread_position_in_grid]],
                         uint2 tid [[thread_position_in_threadgroup]]) {
   float bass = frame.bass;
@@ -988,9 +1007,13 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
                            + registerWarp.y * registerPos) * registerScale;
   float2 yellowUV = dyeUV + (frame.technicolorMisregistration.zw + registerWarp.z * registerTurn
                              + registerWarp.w * registerPos) * registerScale;
-  float3 cRGB = max(float3(sampleCatmullRom5(dye, bilinear, cyanUV, dyeSize).r,
-                           sampleCatmullRom5(dye, bilinear, dyeUV, dyeSize).g,
-                           sampleCatmullRom5(dye, bilinear, yellowUV, dyeSize).b),
+  float4 softness = frame.technicolorSoftness;
+  float2 bowPos = 2.0 * center - 1.0;
+  float bow = softness.z * max(1.0 - softness.w * 0.5 * dot(bowPos, bowPos), 0.0);
+  float2 softSize = float2(dyeSoft.get_width(), dyeSoft.get_height());
+  float3 cRGB = max(float3(sampleDefocused(dye, dyeSoft, bilinear, cyanUV, dyeSize, softSize, softness.x + bow).r,
+                           sampleDefocused(dye, dyeSoft, bilinear, dyeUV, dyeSize, softSize, bow).g,
+                           sampleDefocused(dye, dyeSoft, bilinear, yellowUV, dyeSize, softSize, softness.y + bow).b),
                     float3(0.0));
 
   float amount = dyeDensity(float4(cRGB, 0.0));
@@ -1056,7 +1079,8 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
   }
 
   int2 grainShift = int2(frame.technicolorGrain.xy);
-  float3 grainDensity = grain.read(uint2(int2(gid) + grainShift) & (kFilmGrainSize - 1)).rgb;
+  float3 grainDensity = grain.read(uint2(int2(gid) + grainShift) & (kFilmGrainSize - 1)).rgb
+                      / (1.0 + frame.technicolorGrain.z * bow);
   float3 grained = technicolorGrained(print, technicolorLUT, grainDensity,
                                       frame.technicolorLampGain, frame.technicolorPrint.xy);
   float printLight = dot(finalColor, float3(1.0)) / (dot(print.rgb, float3(1.0)) + 1e-4);
@@ -1076,7 +1100,11 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
       sum += exposureTile[(tid.y + y) * 16 + tid.x + x];
     }
   }
-  exposureOut.write(float4(sum / float(span.x * span.y)), gid >> 2);
+  float tileExposure = sum / float(span.x * span.y);
+  exposureOut.write(float4(tileExposure), gid >> 2);
+  if ((tid.x | tid.y) == 0u) {
+    atomic_fetch_add_explicit(pictureLight, uint(256.0 * min(tileExposure, 4.0)), memory_order_relaxed);
+  }
 }
 
 kernel void fluidPsiInit(texture2d<float, access::write> psiOut [[texture(0)]],

@@ -223,6 +223,7 @@ final class AudioEngineManager: PlaybackEngine {
       }
 
       duration = opened.duration
+      hapticsManager.loadTrack(at: url)
 
       let sessionState = pointsOfInterest.beginInterval("Activate Audio Session")
       do {
@@ -243,7 +244,6 @@ final class AudioEngineManager: PlaybackEngine {
         installAudioTap(on: engine)
         try player.playCatchingExceptions()
       }
-      hapticsManager.loadTrack(at: url)
 
       playbackState = .playing
       startDisplayLink()

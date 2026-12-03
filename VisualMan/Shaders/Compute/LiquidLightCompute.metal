@@ -339,13 +339,20 @@ inline float4 chemicalPotential(texture2d<float, access::read> t, int2 c, int2 m
   return phi * phi * phi - phi - eps2 * lap;
 }
 
-inline float4 simdSumFullGroup(float4 v) {
-  for (ushort offset = 16; offset > 0; offset >>= 1) {
-    v += simd_shuffle_xor(v, offset);
+constant uint reduceMaxGroupThreads = 256;
+
+inline float4 simdSumToLaneZero(float4 v, uint lane, uint simdIndex, uint simdWidth, uint groupThreads) {
+  uint lanes = min(simdWidth, groupThreads - simdIndex * simdWidth);
+  uint span = 1;
+  while (span < lanes) span <<= 1;
+  for (uint offset = span >> 1; offset > 0; offset >>= 1) {
+    float4 other = simd_shuffle_down(v, ushort(offset));
+    if (lane + offset < lanes) v += other;
   }
   return v;
 }
 
+[[max_total_threads_per_threadgroup(reduceMaxGroupThreads)]]
 kernel void liquidSimReduceTiles(texture2d<float, access::read> phase [[texture(0)]],
                                  device float4 *tiles                 [[buffer(1)]],
                                  uint2 gid       [[thread_position_in_grid]],
@@ -354,15 +361,17 @@ kernel void liquidSimReduceTiles(texture2d<float, access::read> phase [[texture(
                                  uint  tid       [[thread_index_in_threadgroup]],
                                  uint  simdLane  [[thread_index_in_simdgroup]],
                                  uint  simdIndex [[simdgroup_index_in_threadgroup]],
-                                 uint  simdCount [[simdgroups_per_threadgroup]]) {
-  threadgroup float4 partial[16];
+                                 uint  simdCount [[simdgroups_per_threadgroup]],
+                                 uint  simdWidth [[threads_per_simdgroup]],
+                                 uint2 groupSize [[threads_per_threadgroup]]) {
+  threadgroup float4 partial[reduceMaxGroupThreads];
   
   float4 v = float4(0.0);
   if (gid.x < phase.get_width() && gid.y < phase.get_height()) {
     float4 phi = phase.read(gid);
     v = phi * phi * phi - phi;
   }
-  v = simdSumFullGroup(v);
+  v = simdSumToLaneZero(v, simdLane, simdIndex, simdWidth, groupSize.x * groupSize.y);
   if (simdLane == 0) partial[simdIndex] = v;
   threadgroup_barrier(mem_flags::mem_threadgroup);
   
@@ -373,18 +382,21 @@ kernel void liquidSimReduceTiles(texture2d<float, access::read> phase [[texture(
   }
 }
 
+[[max_total_threads_per_threadgroup(reduceMaxGroupThreads)]]
 kernel void liquidSimReduceFinal(device const float4 *tiles  [[buffer(1)]],
                                  device float4 *lambda        [[buffer(2)]],
                                  constant ReduceParams &params [[buffer(0)]],
                                  uint tid       [[thread_index_in_threadgroup]],
                                  uint simdLane  [[thread_index_in_simdgroup]],
                                  uint simdIndex [[simdgroup_index_in_threadgroup]],
-                                 uint simdCount [[simdgroups_per_threadgroup]]) {
-  threadgroup float4 partial[16];
+                                 uint simdCount [[simdgroups_per_threadgroup]],
+                                 uint simdWidth [[threads_per_simdgroup]],
+                                 uint groupThreads [[threads_per_threadgroup]]) {
+  threadgroup float4 partial[reduceMaxGroupThreads];
   
   float4 s = float4(0.0);
-  for (uint i = tid; i < params.tileCount; i += 256u) s += tiles[i];
-  s = simdSumFullGroup(s);
+  for (uint i = tid; i < params.tileCount; i += groupThreads) s += tiles[i];
+  s = simdSumToLaneZero(s, simdLane, simdIndex, simdWidth, groupThreads);
   if (simdLane == 0) partial[simdIndex] = s;
   threadgroup_barrier(mem_flags::mem_threadgroup);
   

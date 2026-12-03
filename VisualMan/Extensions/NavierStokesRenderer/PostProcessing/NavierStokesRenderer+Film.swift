@@ -42,6 +42,40 @@ extension NavierStokesRenderer {
                               Float(Int.random(in: 0..<Self.technicolorGrainSize)))
   }
 
+  func advanceBreath() {
+    breathLight += (pictureLight - breathLight) * (1 - exp(-dt / Self.renderTechnicolorBreathHeatTime))
+    let settled = min(projectorTime / Self.renderTechnicolorBreathSettleTime, 1)
+    let refocusTime = max(Self.renderTechnicolorBreathRefocusTime * settled * settled,
+                          Self.renderTechnicolorBreathHeatTime)
+    breathFocus += (breathLight - breathFocus) * (1 - exp(-dt / refocusTime))
+    breathPop *= exp(-dt / Self.renderTechnicolorBreathPopTime)
+    if projectorTime >= breathPopDue {
+      breathPop = breathPopDue > 0 ? 1 : 0
+      breathPopDue = projectorTime + Float.random(in: Self.renderTechnicolorBreathPopGap)
+    }
+  }
+
+  var technicolorBreath: Float {
+    let t = projectorTime
+    let drift = 0.50 * sin(t * 0.71 + 2.9) + 0.30 * sin(t * 0.29 + 2.7) + 0.20 * sin(t * 0.13 + 0.7)
+    let bow = Self.renderTechnicolorBreathDrift * drift
+            + Self.renderTechnicolorBreathHeat * (breathFocus - breathLight)
+    let defocus = min(max(abs(bow) - Self.renderTechnicolorBreathDepthOfFocus, 0),
+                      Self.renderTechnicolorBreathLimit)
+    return Self.renderTechnicolorBreath * (defocus + Self.renderTechnicolorBreathPop * breathPop)
+  }
+
+  func softenDye(encoder: GPUComputeEncoder) {
+    let softest = technicolorBreath + max(Self.renderTechnicolorCyanSoftness, Self.renderTechnicolorYellowSoftness)
+    guard softest > Self.renderTechnicolorDefocusHandoff else { return }
+    encoder.setComputePipelineState(pipelines.resample)
+    argumentTable.setTexture(dyeA, index: 0)
+    argumentTable.setTexture(dyeSoft, index: 1)
+    argumentTable.setAddress(writeUniform(SIMD4<Float>(repeating: 1)), index: 0)
+    dispatchGrid(encoder: encoder, width: dyeSoft.width, height: dyeSoft.height)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+  }
+
   func makeGrainCoverage(fence: UInt64) -> MTLTexture? {
     guard let coverage = Self.createTechnicolorGrain(device: device) else { return nil }
     coverage.label = "Technicolor IV grain coverage"

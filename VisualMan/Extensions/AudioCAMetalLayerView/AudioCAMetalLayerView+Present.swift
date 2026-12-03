@@ -19,40 +19,50 @@ extension AudioCAMetalLayerView.Coordinator {
     }
   }
 
-  func presentFrame(pipeline: any MTLRenderPipelineState,
-                    intermediateTex: MTLTexture?,
-                    drawable: CAMetalDrawable,
-                    submitted: CFTimeInterval) {
-    guard let presentCommandBuffer, let presentEvent else { return }
+  private func beginPresent(event: any MTLSharedEvent) -> Int? {
     let inFlight = R.maxFramesInFlight
-
     let nextPresent = presentCount + 1
     if nextPresent > inFlight {
       let waitValue = nextPresent - inFlight
-      if presentEvent.signaledValue < waitValue {
-        presentEvent.wait(untilSignaledValue: waitValue, timeoutMS: 16)
-        guard presentEvent.signaledValue >= waitValue else { return }
+      if event.signaledValue < waitValue {
+        event.wait(untilSignaledValue: waitValue, timeoutMS: 16)
+        guard event.signaledValue >= waitValue else { return nil }
       }
     }
     presentCount = nextPresent
-    let slot = Int(presentCount % inFlight)
+    return Int(presentCount % inFlight)
+  }
+
+  func presentFrame(pipeline: any MTLRenderPipelineState,
+                    intermediateTex: MTLTexture?,
+                    drawable: CAMetalDrawable,
+                    submitted: CFTimeInterval) -> Bool {
+    guard let presentCommandBuffer, let presentEvent, let slot = beginPresent(event: presentEvent) else {
+      return false
+    }
     let allocator = presentAllocators[slot]
     allocator.reset()
+    let table = blitArgumentTables.flatMap { $0.isEmpty ? nil : $0[slot] }
 
-    Self.encodeBlitPass(into: presentCommandBuffer,
-                        allocator: allocator,
-                        target: drawable.texture,
-                        clearColor: clearColor,
-                        pipeline: pipeline,
-                        table: blitArgumentTables[slot],
-                        source: intermediateTex)
+    let drew = Self.encodeBlitPass(into: presentCommandBuffer,
+                                   allocator: allocator,
+                                   target: drawable.texture,
+                                   clearColor: clearColor,
+                                   pipeline: pipeline,
+                                   table: table,
+                                   source: intermediateTex)
+    guard drew else {
+      blitLogger.error("Present pass could not be encoded; dropping the drawable")
+      Self.commitPresent(presentCommandBuffer, on: renderer.commandQueue, drawable: nil,
+                         event: presentEvent, value: presentCount)
+      return false
+    }
 
     nonisolated(unsafe) let drawable = drawable
     let pacer = config.pacesFrameRate ? pacer : nil
     let firstFrameState = intermediateTex != nil ? firstFrameState : nil
     if firstFrameState != nil { self.firstFrameState = nil }
-    let gate = PresentGate()
-    let presentsWithCommandBuffer = renderer.commandQueue.presentsWithCommandBuffer
+    let gate = renderer.commandQueue.presentsWithCommandBuffer ? nil : PresentGate()
     let completion: @Sendable ((any Error)?) -> Void = { error in
       if let firstFrameState {
         pointsOfInterest.endInterval("Time to First Frame", firstFrameState)
@@ -60,7 +70,7 @@ extension AudioCAMetalLayerView.Coordinator {
       if let error {
         blitLogger.error("Present pass failed: \(error.localizedDescription, privacy: .public)")
       }
-      if presentsWithCommandBuffer {
+      guard let gate else {
         if error == nil { pacer?.frameCompleted(submitted: submitted) }
         return
       }
@@ -71,9 +81,11 @@ extension AudioCAMetalLayerView.Coordinator {
 
     Self.commitPresent(presentCommandBuffer, on: renderer.commandQueue, drawable: drawable,
                        event: presentEvent, value: presentCount, completion: completion)
-    guard !presentsWithCommandBuffer, gate.markDrawableSignaled() else { return }
-    drawable.present()
-    pacer?.frameCompleted(submitted: submitted)
+    if let gate, gate.markDrawableSignaled() {
+      drawable.present()
+      pacer?.frameCompleted(submitted: submitted)
+    }
+    return true
   }
 }
 

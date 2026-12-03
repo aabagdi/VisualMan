@@ -24,23 +24,49 @@ extension NavierStokesRenderer {
 
   func ensureSimulationGrid(drawableWidth: Int, drawableHeight: Int) {
     let aspect = Float(max(drawableWidth, 1)) / Float(max(drawableHeight, 1))
-    if abs(aspect - gridAspect) < gridAspect * 0.02, simulationDetail == gridDetail { return }
+    if abs(aspect - gridAspect) >= gridAspect * 0.02 || simulationDetail != gridDetail {
+      gridRebuildRetry.reset()
+    } else if !gridRebuildRetry.isDue() {
+      return
+    }
     gridAspect = aspect
     gridDetail = simulationDetail
 
     let target = Self.targetGridSize(drawableWidth: drawableWidth, drawableHeight: drawableHeight,
                                      detail: simulationDetail)
-    if target.width == gridWidth && target.height == gridHeight { return }
-    rebuildSimulationGrid(width: target.width, height: target.height)
-  }
-
-  private func rebuildSimulationGrid(width: Int, height: Int) {
-    sharedEvent.wait(untilSignaledValue: frameNumber, timeoutMS: 1000)
-
-    guard let textures = Self.createTextures(device: device, width: width, height: height) else {
-      Self.logger.error("Failed to rebuild simulation grid at \(width)x\(height); keeping current grid")
+    let isCurrent = target.width == gridWidth && target.height == gridHeight
+    let waitMS = gridRebuildRetry.isPending ? Self.gridRetryWaitMS : Self.gridFirstWaitMS
+    guard !isCurrent,
+          let failure = rebuildSimulationGrid(width: target.width, height: target.height, waitMS: waitMS) else {
+      if gridRebuildRetry.isPending {
+        Self.logger.info("Simulation grid rebuild recovered after \(self.gridRebuildRetry.failures) failures")
+      }
+      gridRebuildRetry.reset()
       return
     }
+    gridRebuildRetry.recordFailure()
+    if gridRebuildRetry.failures == 1 {
+      Self.logger.error("""
+        Simulation grid rebuild at \(target.width)x\(target.height) failed (\(failure, privacy: .public)); retrying
+        """)
+    } else if gridRebuildRetry.isExhausted {
+      Self.logger.error("""
+        Simulation grid rebuild failed \(self.gridRebuildRetry.failures) times (\(failure, privacy: .public)); \
+        keeping the current grid until the view size or detail changes
+        """)
+    }
+  }
+
+  static let gridFirstWaitMS: UInt64 = 1000
+  static let gridRetryWaitMS: UInt64 = 250
+
+  private func rebuildSimulationGrid(width: Int, height: Int, waitMS: UInt64) -> String? {
+    sharedEvent.wait(untilSignaledValue: frameNumber, timeoutMS: waitMS)
+    guard sharedEvent.signaledValue >= frameNumber else { return "GPU busy" }
+    guard let textures = Self.createTextures(device: device, width: width, height: height) else {
+      return "texture allocation failed"
+    }
+    guard let encoder = beginFrame() else { return "no command encoder" }
 
     let oldTextures = residentSimulationTextures
     let oldDye = dyeA
@@ -53,11 +79,12 @@ extension NavierStokesRenderer {
     residencySet.commit()
 
     taaHistoryValid = false
-    carryOverSimulation(dye: oldDye, velocity: oldVelocity)
+    carryOverSimulation(encoder: encoder, dye: oldDye, velocity: oldVelocity)
 
     for tex in oldTextures { residencySet.removeAllocation(tex) }
     residencySet.commit()
     Self.logger.info("Simulation grid rebuilt at \(width)x\(height)")
+    return nil
   }
 
   func applyTextures(_ t: Textures) {
@@ -69,6 +96,7 @@ extension NavierStokesRenderer {
     dyeB = t.dyeB
     dyeC = t.dyeC
     dye0 = t.dye0
+    dyeSoft = t.dyeSoft
     dyePsiA = t.dyePsiA
     dyePsiB = t.dyePsiB
     dyePhiA = t.dyePhiA
@@ -94,10 +122,10 @@ extension NavierStokesRenderer {
     mgPressure = t.mgPressure
     mgCorrected = t.mgCorrected
     mgRHS = t.mgRHS
-    packedVelocityViews = Self.makePackedVelocityViews([t.velocityA, t.velocityB])
+    packedVelocityViews = Self.makePackedVelocityViews([t.velocityA, t.velocityB, t.u0])
   }
 
-  static let packedVelocityLabels: Set<String> = ["velocityA", "velocityB"]
+  static let packedVelocityLabels: Set<String> = ["velocityA", "velocityB", "u0"]
 
   static func makePackedVelocityViews(_ velocities: [MTLTexture]) -> [MTLTexture] {
     velocities.compactMap { velocity in
@@ -122,7 +150,7 @@ extension NavierStokesRenderer {
 
   var allSimulationTextures: [MTLTexture] {
     [velocityA, velocityB, pressure, divergenceTexture,
-     dyeA, dyeB, dyeC, dye0, dyePsiA, dyePsiB, dyePhiA, dyePhiB,
+     dyeA, dyeB, dyeC, dye0, dyeSoft, dyePsiA, dyePsiB, dyePhiA, dyePhiB,
      bloomA, bloomB, bloomMidA, bloomLoA, halationA, halationB,
      psiA, psiB, u0,
      dyeVelocityA, dyeVelocityB, vortexFlowA, vortexFlowB, vortexField,

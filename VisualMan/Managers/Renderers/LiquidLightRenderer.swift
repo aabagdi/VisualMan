@@ -74,7 +74,8 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   static let acMobility: Float = 0.8
   static let relaxStep: Float = 0.02
 
-  static let reduceTileSize = 16
+  nonisolated static let reduceTileSize = 16
+  nonisolated static let reduceGroupThreads = reduceTileSize * reduceTileSize
   static let maxReduceTiles = 4096
   let reduceTilesBuffer: MTLBuffer
   let lambdaBuffer: MTLBuffer

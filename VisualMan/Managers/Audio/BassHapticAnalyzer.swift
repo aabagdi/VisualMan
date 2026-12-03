@@ -86,7 +86,7 @@ nonisolated enum BassHapticAnalyzer {
   }
 
   @concurrent
-  static func analyze(url: URL) async throws -> BassHapticTrack {
+  static func analyze(url: URL, through limit: TimeInterval? = nil) async throws -> BassHapticTrack {
     let accessing = url.startAccessingSecurityScopedResource()
     defer {
       if accessing {
@@ -94,15 +94,16 @@ nonisolated enum BassHapticAnalyzer {
       }
     }
 
-    let decimated = try decimate(url: url)
+    let decimated = try decimate(url: url, through: limit)
     try Task.checkCancellation()
     return track(from: decimated)
   }
 
-  private static func decimate(url: URL) throws -> Decimated {
+  private static func decimate(url: URL, through limit: TimeInterval?) throws -> Decimated {
     let file = try AVAudioFile(forReading: url)
     let format = file.processingFormat
     let sampleRate = format.sampleRate
+    let length = limit.map { min(file.length, AVAudioFramePosition($0 * sampleRate)) } ?? file.length
     let channelCount = Int(format.channelCount)
     let factor = max(1, Int((sampleRate / Constants.analysisRate).rounded()))
     let rate = sampleRate / Double(factor)
@@ -128,12 +129,12 @@ nonisolated enum BassHapticAnalyzer {
     var clickPending = [Float](repeating: 0, count: factor / 2)
     var low: [Float] = []
     var click: [Float] = []
-    low.reserveCapacity(Int(file.length) / factor + 2)
-    click.reserveCapacity(Int(file.length) / factor + 2)
+    low.reserveCapacity(Int(length) / factor + 2)
+    click.reserveCapacity(Int(length) / factor + 2)
 
-    while file.framePosition < file.length {
+    while file.framePosition < length {
       try Task.checkCancellation()
-      try file.read(into: buffer)
+      try file.read(into: buffer, frameCount: min(Constants.readFrames, AVAudioFrameCount(length - file.framePosition)))
       let frames = Int(buffer.frameLength)
       guard frames > 0, let channels = buffer.floatChannelData else { break }
 

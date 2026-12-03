@@ -17,57 +17,19 @@ nonisolated final class FramePacer: Sendable {
   static let blockedDrawableLoad = 0.5
   static let offGridPeriod = 0.9
 
-  struct TickStats {
-    static let shortSpacing: CFTimeInterval = 0.0104
-    static let slowWait: CFTimeInterval = 0.002
-
-    var count = 0
-    var short = 0
-    var skipped = 0
-    var slowWaits = 0
-    var longestWait: CFTimeInterval = 0
-    var first: CFTimeInterval = 0
-    var last: CFTimeInterval = 0
-
-    var meanSpacing: CFTimeInterval {
-      count > 1 ? (last - first) / Double(count - 1) : 0
-    }
-
-    mutating func note(_ timestamp: CFTimeInterval) {
-      if count == 0 {
-        first = timestamp
-      } else if timestamp - last < Self.shortSpacing {
-        short += 1
-      }
-      last = timestamp
-      count += 1
-    }
-
-    mutating func noteWait(_ wait: CFTimeInterval) {
-      if wait > Self.slowWait { slowWaits += 1 }
-      longestWait = max(longestWait, wait)
-    }
-  }
-
   private struct State {
     var lastCompletion: CFTimeInterval = 0
     var costs: [CFTimeInterval] = []
     var skipsNextFrame = false
-    var drawableWait: CFTimeInterval = 0
   }
 
   private let state = OSAllocatedUnfairLock(initialState: State())
-
-  var lastDrawableWait: CFTimeInterval {
-    state.withLock { $0.drawableWait }
-  }
 
   func acquireDrawable<Drawable>(skipsAfterWait limit: CFTimeInterval?, _ acquire: () -> Drawable?) -> Drawable? {
     let start = CACurrentMediaTime()
     let drawable = acquire()
     let waited = CACurrentMediaTime() - start
     state.withLock { state in
-      state.drawableWait = waited
       state.skipsNextFrame = limit.map { waited > $0 } ?? false
     }
     return drawable
@@ -128,10 +90,7 @@ nonisolated final class FramePacer: Sendable {
     }
 
     mutating func restart() {
-      isSettling = true
-      raised = false
-      overloaded = 0
-      calm = 0
+      self = Governor(rate: rate)
     }
 
     mutating func update(cost: CFTimeInterval, displayPeriod: CFTimeInterval, isOffGrid: Bool) -> Int {

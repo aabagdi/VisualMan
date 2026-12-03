@@ -96,7 +96,15 @@
          </CommandLineArgument>
          <CommandLineArgument
             argument = "-NavierStokesGPUTiming YES"
-            isEnabled = "YES">
+            isEnabled = "NO">
+         </CommandLineArgument>
+         <CommandLineArgument
+            argument = "-VisualizerForceMetal3 YES"
+            isEnabled = "NO">
+         </CommandLineArgument>
+         <CommandLineArgument
+            argument = "-VisualizerForceShaderFallbacks YES"
+            isEnabled = "NO">
          </CommandLineArgument>
       </CommandLineArguments>
    </LaunchAction>

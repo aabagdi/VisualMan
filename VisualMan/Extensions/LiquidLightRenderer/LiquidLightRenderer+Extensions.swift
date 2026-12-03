@@ -45,6 +45,12 @@ extension LiquidLightRenderer {
           let blurPipeline = makePipeline("liquidGlassBlur") else {
       return nil
     }
+    let reduceLimit = min(reduceTilesPipeline.maxTotalThreadsPerThreadgroup,
+                          reduceFinalPipeline.maxTotalThreadsPerThreadgroup)
+    guard reduceGroupThreads <= reduceLimit else {
+      logger.error("Reduction needs \(reduceGroupThreads) threads per group, pipelines allow \(reduceLimit)")
+      return nil
+    }
 
     return Pipelines(seed: seedPipeline, resample: resamplePipeline, advect: advectPipeline,
                      reduceTiles: reduceTilesPipeline, reduceFinal: reduceFinalPipeline,

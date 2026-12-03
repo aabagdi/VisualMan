@@ -168,7 +168,7 @@ extension LiquidLightRenderer {
     argumentTable.setAddress(writeUniform(params), index: 0)
     argumentTable.setBuffer(lambdaBuffer, index: 2)
     encoder.dispatchThreadgroups(threadgroupsPerGrid: MTLSize(width: 1, height: 1, depth: 1),
-                                 threadsPerThreadgroup: MTLSize(width: 256, height: 1, depth: 1))
+                                 threadsPerThreadgroup: MTLSize(width: Self.reduceGroupThreads, height: 1, depth: 1))
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 

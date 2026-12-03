@@ -88,6 +88,42 @@ source code from the authors' reference implementation is included.
 
 ===============================================================================
 
+PROJECTOR FOCUS BREATHING AND RECORD SHARPNESS
+The focus breathing in the Navier-Stokes visualizer (the picture going
+soft as the film bows in the projector gate under the lamp's heat) and
+the softer cyan record of its Technicolor print are informed by the
+following sources.
+
+Film flutter and buckle in the projector gate:
+
+  Roger A. Morton, Christopher L. DuMont, Kenneth J. Repich, and Alan T.
+  Brewen. System for compensating for film flutter in a motion picture
+  projector. U.S. Patent 6,588,904 B2, July 8, 2003. Eastman Kodak
+  Company. https://patents.google.com/patent/US6588904B2/en
+
+  Andrew F. Kurtz, Joshua M. Cobb, and Kenneth J. Repich. Motion picture
+  film projector illumination system for minimizing film buckle. U.S.
+  Patent 6,501,530 B2, December 31, 2002. Eastman Kodak Company.
+  https://patents.google.com/patent/US6501530B2/en
+
+  E. K. Carver, R. H. Talbot, and H. A. Loomis. Effect of High-Intensity
+  Arcs upon 35-mm Film Projection. Journal of the Society of Motion
+  Picture Engineers, vol. 41, no. 1, pp. 69–87, July 1943.
+  https://ieeexplore.ieee.org/document/7251056
+
+Definition of the three colour records:
+
+  J. A. Ball. The Technicolor Process of Three Color Cinematography.
+  Academy of Motion Picture Arts and Sciences, Technicians Branch,
+  Technical Bulletin, May 31, 1935.
+  https://www.eastman.org/sites/default/files/technicolor/pdfs/Three-ColorCamera_TheThreeColorProcess.pdf
+
+These sources informed a simplified, real-time approximation written
+for this project; no source code or data from their authors is
+included.
+
+===============================================================================
+
 PAINT SURFACE MODEL
 The paint surface in the Abstract Expressionism visualizer (levelling,
 canvas tooth, sag, bristle texture, gloss, cracks, highlight

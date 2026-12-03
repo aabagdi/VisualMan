@@ -117,6 +117,7 @@ extension NavierStokesRenderer {
     let dyeB: MTLTexture
     let dyeC: MTLTexture
     let dye0: MTLTexture
+    let dyeSoft: MTLTexture
     let dyePsiA: MTLTexture
     let dyePsiB: MTLTexture
     let dyePhiA: MTLTexture
@@ -161,6 +162,7 @@ extension NavierStokesRenderer {
       dyeB = try load(.rgba16Float, "dyeB")
       dyeC = try load(.rgba16Float, "dyeC")
       dye0 = try load(.rgba16Float, "dye0")
+      dyeSoft = try load(.rgba16Float, "dyeSoft", width / 2, height / 2)
       dyePsiA = try load(.rg32Float, "dyePsiA", dyeMapWidth, dyeMapHeight)
       dyePsiB = try load(.rg32Float, "dyePsiB", dyeMapWidth, dyeMapHeight)
       dyePhiA = try load(.rg32Float, "dyePhiA", dyeMapWidth, dyeMapHeight)
@@ -210,7 +212,7 @@ extension NavierStokesRenderer {
 
   static func createArgumentTables(device: MTLDevice) -> [GPUArgumentTable]? {
     GPUArgumentTable.makeTables(device: device, count: Int(maxFramesInFlight),
-                                maxTextureBindCount: 12, maxBufferBindCount: 5)
+                                maxTextureBindCount: 13, maxBufferBindCount: 5)
   }
 
   static let technicolorLUTSize: Int = 41
@@ -378,7 +380,7 @@ extension NavierStokesRenderer {
   }
 
   func configureResidencySet() {
-    packedVelocityViews = Self.makePackedVelocityViews([velocityA, velocityB])
+    packedVelocityViews = Self.makePackedVelocityViews([velocityA, velocityB, u0])
     for tex in residentSimulationTextures { residencySet.addAllocation(tex) }
     residencySet.addAllocation(technicolorLUT)
     residencySet.addAllocation(technicolorGrain)

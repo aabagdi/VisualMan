@@ -204,18 +204,18 @@ inline float4 sampleCatmullRom(texture2d<float, access::sample> tex, sampler s,
   return result;
 }
 
-inline float4 sampleCatmullRom5(texture2d<float, access::sample> tex, sampler s,
-                                float2 uv, float2 texSize) {
+inline float4 sampleCubic5(texture2d<float, access::sample> tex, sampler s,
+                           float2 uv, float2 texSize, float soft) {
   float2 samplePos = uv * texSize;
   float2 texPos1 = floor(samplePos - 0.5) + 0.5;
   float2 f = samplePos - texPos1;
+  float third = soft * (1.0 / 3.0);
 
-  float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-  float2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-  float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-  float2 w3 = f * f * (-0.5 + 0.5 * f);
-  float2 w12 = w1 + w2;
-  float2 offset12 = w2 / w12;
+  float2 w0 = 0.5 * third + f * (-0.5 + f * ((1.0 - 0.5 * soft) + f * (third - 0.5)));
+  float2 w1 = (1.0 - third) + f * f * ((1.5 * soft - 2.5) + f * (1.5 - soft));
+  float2 w3 = f * f * ((0.5 * soft - 0.5) + f * (0.5 - third));
+  float2 w12 = 1.0 - w0 - w3;
+  float2 offset12 = (w12 - w1) / w12;
 
   float2 texPos0  = (texPos1 - 1.0) / texSize;
   float2 texPos3  = (texPos1 + 2.0) / texSize;

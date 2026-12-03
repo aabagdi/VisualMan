@@ -26,7 +26,7 @@ nonisolated struct BassPulse: Sendable {
 
   var end: TimeInterval { start + duration }
 
-  func resumed(at time: TimeInterval) -> BassPulse? {
+  func resumed(at time: TimeInterval, keepingTransientWithin tolerance: TimeInterval = 0) -> BassPulse? {
     let offset = time - start
     guard offset > 0, offset < duration,
           let next = envelope.firstIndex(where: { $0.time > offset }), next > 0 else { return nil }
@@ -41,7 +41,7 @@ nonisolated struct BassPulse: Sendable {
       start: time,
       duration: duration - offset,
       sharpness: sharpness,
-      transient: nil,
+      transient: offset <= tolerance ? transient : nil,
       envelope: [entry] + remainder
     )
   }

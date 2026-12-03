@@ -52,6 +52,22 @@ extension NavierStokesRenderer {
   static let renderTechnicolorGrainCloudChroma: Float = 0.3
   static let renderTechnicolorGrainCloudSize: Float = 1.7
   static let renderTechnicolorGrainRate: Float = 24
+  static let renderTechnicolorCyanSoftness: Float = 0.7
+  static let renderTechnicolorYellowSoftness: Float = 0.3
+  static let renderTechnicolorDefocusHandoff: Float = 1.2
+  static let renderTechnicolorBreath: Float = 0.6
+  static let renderTechnicolorBreathDrift: Float = 2.0
+  static let renderTechnicolorBreathHeat: Float = 20
+  static let renderTechnicolorBreathHeatTime: Float = 0.5
+  static let renderTechnicolorBreathRefocusTime: Float = 12
+  static let renderTechnicolorBreathSettleTime: Float = 10
+  static let renderTechnicolorBreathDepthOfFocus: Float = 0.6
+  static let renderTechnicolorBreathLimit: Float = 2.5
+  static let renderTechnicolorBreathEdge: Float = 0.75
+  static let renderTechnicolorBreathPop: Float = 5.5
+  static let renderTechnicolorBreathPopTime: Float = 0.3
+  static let renderTechnicolorBreathPopGap: ClosedRange<Float> = 20...60
+  static let renderTechnicolorBreathGrain: Float = 0.5
 
   static let dyeVelocitySmoothing: Float = 1.0
   static let dyeDiffusionBase: Float = 0.0225

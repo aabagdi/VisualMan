@@ -18,9 +18,11 @@ final class HapticsManager {
     static let scheduleAhead: TimeInterval = 0.75
     static let startLead: TimeInterval = 0.05
     static let discontinuityTolerance: TimeInterval = 0.04
+    static let lateTransientTolerance: TimeInterval = 0.06
     static let playerLinger: TimeInterval = 0.5
     static let engineRetryDelay: TimeInterval = 1.0
     static let analysisRetryDelay: TimeInterval = 5.0
+    static let openingAnalysisDuration: TimeInterval = 10
     static let curvePointLimit = 16
     static let strengthRange: ClosedRange<Double> = 0.2...1.8
     nonisolated static let defaultStrength: Double = 1
@@ -80,8 +82,10 @@ final class HapticsManager {
 
   @ObservationIgnored private var engineState = EngineState.stopped
   @ObservationIgnored private var wantsEngine = false
+  @ObservationIgnored private var isPrewarming = false
   @ObservationIgnored private var engineRetryTime: TimeInterval = 0
   @ObservationIgnored private var track: BassHapticTrack?
+  @ObservationIgnored private var isTrackComplete = false
   @ObservationIgnored private var trackURL: URL?
   @ObservationIgnored private var analysisRetryTime: TimeInterval = 0
   @ObservationIgnored private var analysisTask: Task<Void, Never>?
@@ -134,10 +138,14 @@ final class HapticsManager {
     analysisTask = nil
     cancelScheduledPlayers()
     track = nil
+    isTrackComplete = false
     trackURL = url
     analysisRetryTime = 0
-    outputLatency = AVAudioSession.sharedInstance().outputLatency
     startAnalysis()
+    if isEnabled {
+      wantsEngine = true
+      startEngine(at: AVAudioTime.seconds(forHostTime: mach_absolute_time()))
+    }
   }
 
   func resync() {
@@ -147,16 +155,15 @@ final class HapticsManager {
   func advance(to position: TimeInterval, hostTime: UInt64) {
     guard isEnabled, let engine else { return }
     let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+    wantsEngine = true
+    if engineState != .running {
+      startEngine(at: now)
+    }
     guard let track else {
       startAnalysis(at: now)
       return
     }
-
-    wantsEngine = true
-    guard engineState == .running else {
-      startEngine(at: now)
-      return
-    }
+    guard engineState == .running else { return }
 
     let songNow = position + now - AVAudioTime.seconds(forHostTime: hostTime)
     if let lastTick,
@@ -171,11 +178,17 @@ final class HapticsManager {
       cancelScheduledPlayers()
     }
 
+    if scheduledThrough == nil {
+      outputLatency = AVAudioSession.sharedInstance().outputLatency
+    }
     let chunkStart = scheduledThrough ?? earliestStart
     guard chunkStart - songNow < Constants.scheduleAhead else { return }
 
     var pulses = Array(track.pulses(startingIn: chunkStart ..< chunkStart + Constants.chunkDuration))
-    if scheduledThrough == nil, let resumed = track.pulse(activeAt: chunkStart)?.resumed(at: chunkStart) {
+    if scheduledThrough == nil, let resumed = track.pulse(activeAt: chunkStart)?.resumed(
+      at: chunkStart,
+      keepingTransientWithin: Constants.lateTransientTolerance
+    ) {
       pulses.insert(resumed, at: 0)
     }
     scheduledThrough = chunkStart + Constants.chunkDuration
@@ -188,6 +201,12 @@ final class HapticsManager {
       handleEngineStopped()
       engineRetryTime = now + Constants.engineRetryDelay
     }
+  }
+
+  func prewarm() {
+    guard isEnabled, engine != nil else { return }
+    isPrewarming = true
+    startEngine(at: AVAudioTime.seconds(forHostTime: mach_absolute_time()))
   }
 
   func halt() {
@@ -254,8 +273,10 @@ final class HapticsManager {
     try transientPlayer.start(atTime: startTime)
     scheduledPlayers.append(ScheduledPlayer(player: transientPlayer, endTime: endTime))
   }
+}
 
-  private func startEngine(at now: TimeInterval) {
+private extension HapticsManager {
+  func startEngine(at now: TimeInterval) {
     guard let engine, engineState == .stopped, now >= engineRetryTime else { return }
     engineState = .starting
     engine.start { @Sendable [weak self] error in
@@ -265,8 +286,10 @@ final class HapticsManager {
     }
   }
 
-  private func handleEngineStarted(error: (any Error)?) {
+  func handleEngineStarted(error: (any Error)?) {
     guard engineState == .starting else { return }
+    let wasPrewarming = isPrewarming
+    isPrewarming = false
 
     if let error {
       logger.error("Failed to start haptic engine: \(error.localizedDescription)")
@@ -275,20 +298,35 @@ final class HapticsManager {
     } else if wantsEngine {
       engineState = .running
     } else {
+      if wasPrewarming {
+        playSilentTransient()
+      }
       engineState = .stopped
       engine?.stop(completionHandler: nil)
     }
   }
 
-  private func handleEngineStopped() {
+  func playSilentTransient() {
+    guard let engine else { return }
+    let event = CHHapticEvent(
+      eventType: .hapticTransient,
+      parameters: [CHHapticEventParameter(parameterID: .hapticIntensity, value: 0)],
+      relativeTime: 0
+    )
+    do {
+      try engine.makePlayer(with: CHHapticPattern(events: [event], parameters: [])).start(atTime: CHHapticTimeImmediate)
+    } catch {
+      logger.error("Failed to prewarm haptics: \(error.localizedDescription)")
+    }
+  }
+
+  func handleEngineStopped() {
     engineState = .stopped
     scheduledPlayers.removeAll()
     scheduledThrough = nil
     lastTick = nil
   }
-}
 
-private extension HapticsManager {
   func handleRouteChange() {
     outputLatency = AVAudioSession.sharedInstance().outputLatency
     cancelScheduledPlayers()
@@ -304,16 +342,20 @@ private extension HapticsManager {
   }
 
   func startAnalysis(at now: TimeInterval = AVAudioTime.seconds(forHostTime: mach_absolute_time())) {
-    guard engine != nil, isEnabled, track == nil, analysisTask == nil, now >= analysisRetryTime,
+    guard engine != nil, isEnabled, !isTrackComplete, analysisTask == nil, now >= analysisRetryTime,
           let url = trackURL else { return }
 
     analysisTask = Task(priority: .utility) { [weak self] in
       let analysisState = pointsOfInterest.beginInterval("Bass Haptic Analysis")
       defer { pointsOfInterest.endInterval("Bass Haptic Analysis", analysisState) }
       do {
-        let track = try await BassHapticAnalyzer.analyze(url: url)
+        let opening = try await BassHapticAnalyzer.analyze(url: url, through: Constants.openingAnalysisDuration)
         guard !Task.isCancelled else { return }
-        self?.track = track
+        self?.track = opening
+        let track = try await BassHapticAnalyzer.analyze(url: url)
+        guard !Task.isCancelled, let self else { return }
+        self.track = track
+        self.isTrackComplete = true
       } catch is CancellationError {
         return
       } catch {

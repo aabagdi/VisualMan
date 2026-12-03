@@ -65,6 +65,8 @@ struct CreditsView: View {
             """
         )
 
+        FilmProjectionCredits()
+
         CreditRow(
           title: "spectral_film_lut",
           role: "Technicolor No. IV dye spectra, digitized by Jan Lohse",

@@ -16,24 +16,32 @@ struct VisualManApp: App {
 
   @Dependency(MusicLibraryAccessManager.self) private var musicLibraryManager
   @Dependency(VisualizerRendererCache.self) private var rendererCache
+  @Dependency(HapticsManager.self) private var hapticsManager
 
   var body: some Scene {
     WindowGroup {
-      HomeScreenView()
-        .task {
-          await musicLibraryManager.requestMusicLibraryAccess()
-        }
-        .task { await powerStateChanged() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
-          rendererCache.purge()
-        }
-        .alert("Low Power Mode Enabled", isPresented: $showLowPowerAlert) {
-          Button("OK") { }
-        } message: {
-          Text("VisualMan performs best with Low Power Mode turned off.")
-        }
-        .environment(rendererCache)
+      if !isTesting {
+        rootView
+      }
     }
+  }
+
+  private var rootView: some View {
+    HomeScreenView()
+      .task {
+        await musicLibraryManager.requestMusicLibraryAccess()
+      }
+      .task { await powerStateChanged() }
+      .task { hapticsManager.prewarm() }
+      .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+        rendererCache.purge()
+      }
+      .alert("Low Power Mode Enabled", isPresented: $showLowPowerAlert) {
+        Button("OK") { }
+      } message: {
+        Text("VisualMan performs best with Low Power Mode turned off.")
+      }
+      .environment(rendererCache)
   }
 
   private func powerStateChanged() async {

@@ -37,9 +37,8 @@ nonisolated struct GPUShaderFeatures: Sendable {
   let readWritesRG16Float: Bool
 
   init(device: any MTLDevice) {
-    let isApple9 = device.supportsFamily(.apple9) && !Self.forcesFallbacks
-    filtersFloat32 = isApple9
-    readWritesRG16Float = isApple9
+    filtersFloat32 = device.supports32BitFloatFiltering && !Self.forcesFallbacks
+    readWritesRG16Float = device.supportsFamily(.apple9) && !Self.forcesFallbacks
   }
 
   var constantValues: MTLFunctionConstantValues {

@@ -68,11 +68,11 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     private var lastFrameTime: CFTimeInterval = 0
     let config: MetalViewConfig
     private var tracksDisplayHeadroom = false
-    private var blitPipeline: (any MTLRenderPipelineState)?
-    let blitArgumentTables: [GPUArgumentTable]
-    let presentCommandBuffer: GPUCommandBuffer?
-    let presentAllocators: [GPUCommandAllocator]
-    let presentEvent: MTLSharedEvent?
+    var blitPipeline: (any MTLRenderPipelineState)?
+    var blitArgumentTables: [GPUArgumentTable]?
+    var presentCommandBuffer: GPUCommandBuffer?
+    var presentAllocators: [GPUCommandAllocator]
+    var presentEvent: MTLSharedEvent?
     var presentCount: UInt64 = 0
     var firstFrameState: OSSignpostIntervalState?
 
@@ -87,7 +87,6 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     private var targetFPS: Int = 120
     let pacer = FramePacer()
     private var pacedFPS: Int = 120
-    private var tickStats = FramePacer.TickStats()
     private var governor = FramePacer.Governor(rate: FramePacer.startRate)
     var maxFPS: Int = 120 {
       didSet {
@@ -99,6 +98,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     private var gpuRampedUp = false
     private let rampUpFrameThreshold = 30
     private var hasEverPresented = false
+    var presentResourceRetry = RetryBackoff()
     private var consecutiveSkippedFrames = 0
     private let stalledGPUFrameThreshold = 120
 
@@ -108,9 +108,8 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       if config.pacesFrameRate { pacedFPS = FramePacer.startRate }
 
       let device = renderer.device
-      let blit = Self.makeBlitResources(device: device, pixelFormat: config.pixelFormat)
-      self.blitPipeline = blit.pipeline
-      self.blitArgumentTables = blit.tables
+      self.blitPipeline = Self.makeBlitPipeline(device: device, pixelFormat: config.pixelFormat)
+      self.blitArgumentTables = Self.makeBlitArgumentTables(device: device)
       self.presentAllocators = Self.makePresentAllocators(device: device)
       self.presentCommandBuffer = renderer.commandQueue.makeCommandBuffer(device: device)
       self.presentEvent = device.makeSharedEvent()
@@ -185,9 +184,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       let extended = config.wantsExtendedDynamicRange && (screen.map { $0.potentialEDRHeadroom > 1 } ?? true)
       let fallsBack = config.wantsExtendedDynamicRange && !extended
       let pixelFormat = fallsBack ? config.standardRangePixelFormat : config.pixelFormat
-      if pixelFormat != layer.pixelFormat {
-        blitPipeline = Self.makeBlitResources(device: renderer.device, pixelFormat: pixelFormat).pipeline
-      }
+      configurePresentResources(pixelFormat: pixelFormat, rebuildsPipeline: pixelFormat != layer.pixelFormat)
       layer.pixelFormat = pixelFormat
       layer.colorspace = fallsBack ? config.standardRangeColorSpace : config.colorSpace
       layer.wantsExtendedDynamicRangeContent = extended
@@ -217,6 +214,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
 
     private func startDisplayLinkIfNeeded() {
       guard displayLink == nil else { return }
+      syncQuality()
       let scene = hostView?.window?.windowScene
       let externalScreen = scene?.session.role == .windowExternalDisplayNonInteractive ? scene?.screen : nil
       let link = externalScreen?.displayLink(withTarget: self, selector: #selector(onDisplayLink))
@@ -234,11 +232,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
 
     private func drawFrame() {
       guard let view = hostView, !isInBackground else { return }
-      if config.pacesFrameRate, let link = displayLink { tickStats.note(link.timestamp) }
-      guard !pacer.takeFrameSkip() else {
-        tickStats.skipped += 1
-        return
-      }
+      guard !pacer.takeFrameSkip() else { return }
 
       framesRendered += 1
       if !gpuRampedUp && framesRendered >= rampUpFrameThreshold {
@@ -257,11 +251,8 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       }
       lastFrameTime = now
 
-      guard let blitPipeline,
-            !blitArgumentTables.isEmpty,
-            !presentAllocators.isEmpty,
-            presentCommandBuffer != nil,
-            presentEvent != nil else { return }
+      guard hasPresentResources || recoverPresentResources(pixelFormat: view.metalLayer.pixelFormat),
+            let blitPipeline else { return }
 
       if tracksDisplayHeadroom, let screen = view.window?.windowScene?.screen {
         renderer.setDisplayHeadroom(Float(screen.currentEDRHeadroom))
@@ -284,13 +275,13 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       guard intermediateTex != nil || !hasEverPresented,
             let drawable = pacer.acquireDrawable(skipsAfterWait: blockedDrawableWait,
                                                  view.metalLayer.nextDrawable) else { return }
-      tickStats.noteWait(pacer.lastDrawableWait)
 
-      presentFrame(pipeline: blitPipeline,
-                   intermediateTex: intermediateTex,
-                   drawable: drawable,
-                   submitted: submitted)
-      hasEverPresented = true
+      if presentFrame(pipeline: blitPipeline,
+                      intermediateTex: intermediateTex,
+                      drawable: drawable,
+                      submitted: submitted) {
+        hasEverPresented = true
+      }
     }
   }
 }
@@ -314,13 +305,18 @@ extension AudioCAMetalLayerView.Coordinator {
   }
 
   private func updateResolutionScale() -> CGFloat {
+    drawableScaleFactor * CGFloat(syncQuality().resolutionScale)
+  }
+
+  @discardableResult
+  private func syncQuality() -> VisualizerQuality {
     let level = qualityManager.level
     if level != quality {
       quality = level
       renderer.setSimulationDetail(level.simulationDetail)
       displayLink?.preferredFrameRateRange = makeFrameRateRange()
     }
-    return drawableScaleFactor * CGFloat(level.resolutionScale)
+    return level
   }
 
   private func commitOrTrackSkippedFrame(encoded: Bool) {
@@ -369,21 +365,11 @@ extension AudioCAMetalLayerView.Coordinator {
     guard config.pacesFrameRate, let link = displayLink, let cost = pacer.takeFrameCost() else { return }
     let linkPeriod = link.targetTimestamp - link.timestamp
     let requestedPeriod = 1 / Double(requestedFPS)
-    let state = governor.isSettling ? "settling" : governor.isProbing ? "probing" : "steady"
     let isOffGrid = linkPeriod < requestedPeriod * FramePacer.offGridPeriod
     let rate = governor.update(cost: cost, displayPeriod: max(linkPeriod, requestedPeriod), isOffGrid: isOffGrid)
+    guard rate != pacedFPS else { return }
     let costMS = cost * 1000
     let periodMS = linkPeriod * 1000
-    let stats = tickStats
-    tickStats = FramePacer.TickStats()
-    blitLogger.info("""
-      Pacing at \(self.pacedFPS) Hz (\(state)): \(stats.count) ticks, \(stats.short) short, \(stats.skipped) skipped, \
-      spacing \(stats.meanSpacing * 1000, format: .fixed(precision: 2)) ms, \
-      link period \(periodMS, format: .fixed(precision: 2)) ms, cost \(costMS, format: .fixed(precision: 2)) ms, \
-      thermal \(self.currentThermalState.rawValue), scale \(self.drawableScaleFactor, format: .fixed(precision: 2)), \
-      \(stats.slowWaits) drawable waits over 2 ms, longest \(stats.longestWait * 1000, format: .fixed(precision: 2)) ms
-      """)
-    guard rate != pacedFPS else { return }
     blitLogger.info("""
       Display rate \(self.pacedFPS) -> \(rate) Hz, frames cost \(costMS, format: .fixed(precision: 2)) ms, \
       link period \(periodMS, format: .fixed(precision: 2)) ms
