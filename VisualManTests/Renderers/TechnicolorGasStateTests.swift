@@ -42,6 +42,32 @@ extension BaseSuite {
       #expect(zero.width == zero.height)
     }
 
+    @Test func busyGPUFailsTheGridRebuildWhichRetriesAfterItsBackoff() async throws {
+      let harness = try await TechnicolorGasRendererHarness()
+      let renderer = harness.renderer
+      let size = TechnicolorGasRendererHarness.drawableSize
+      let target = TechnicolorGasRenderer.targetGridSize(drawableWidth: size, drawableHeight: size * 2,
+                                                         detail: TechnicolorGasRendererHarness.detail)
+      try #require(target.height != TechnicolorGasRendererHarness.gridSize)
+
+      renderer.frameNumber += 1
+      renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
+      #expect(renderer.gridRebuildRetry.failures == 1)
+      #expect(renderer.gridWidth == TechnicolorGasRendererHarness.gridSize)
+      #expect(renderer.gridHeight == TechnicolorGasRendererHarness.gridSize)
+
+      renderer.frameNumber -= 1
+      for _ in 0..<RetryBackoff.firstWait {
+        renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
+      }
+      #expect(renderer.gridRebuildRetry.failures == 1)
+      #expect(renderer.gridHeight == TechnicolorGasRendererHarness.gridSize)
+
+      renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
+      #expect(!renderer.gridRebuildRetry.isPending)
+      #expect(renderer.gridWidth == target.width && renderer.gridHeight == target.height)
+    }
+
     @Test func overlappingSplatsShareOneClusterAndDistantOnesDoNot() async throws {
       let renderer = try await TechnicolorGasRendererHarness().renderer
       let splats = [

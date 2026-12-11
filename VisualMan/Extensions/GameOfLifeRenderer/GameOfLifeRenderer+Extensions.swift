@@ -222,6 +222,7 @@ extension GameOfLifeRenderer {
     argumentTable.setTexture(textures.bendCoarse, index: 0)
     argumentTable.setTexture(textures.bendDelta, index: 1)
     argumentTable.setAddress(rippleAddress, index: 0)
+    argumentTable.setAddress(writeUniformArray(bendKernel.weights), index: 1)
     encoder.dispatchThreads(threadsPerGrid: simGrid, threadsPerThreadgroup: simTG)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 

@@ -22,6 +22,7 @@ final class MusicPlayerViewModel {
 
   @ObservationIgnored private var screenshotToastGeneration = 0
   @ObservationIgnored private var recordingToastGeneration = 0
+  @ObservationIgnored private var isOnScreen = false
 
   @ObservationIgnored @Dependency(AudioEngineManager.self) var audioManager
   @ObservationIgnored @Dependency(\.playbackEngine) private var engine
@@ -45,8 +46,19 @@ final class MusicPlayerViewModel {
   }
 
   func onAppear() {
-    recorder.automaticStopHandler = { [weak self] saved in
-      Task { await self?.showRecordingToast(saved ? .saved : .failed) }
+    isOnScreen = true
+    recorder.automaticStopHandler = { [weak self] result in
+      Task { await self?.showRecordingToast(result.toast) }
+    }
+    recorder.lateSaveHandler = { [weak self, recordingNotice] saved in
+      Task {
+        let toast: RecordingToast = saved ? .saved : .failed
+        if let self, self.isOnScreen {
+          await self.showRecordingToast(toast)
+        } else {
+          await recordingNotice.show(toast)
+        }
+      }
     }
     playback.playerAppeared()
     playback.start(audioSources: audioSources, startingIndex: startingIndex)
@@ -54,9 +66,10 @@ final class MusicPlayerViewModel {
 
   func onDisappear() {
     playback.playerDisappeared()
+    isOnScreen = false
     if recorder.isRecording {
       Task { [recorder, recordingNotice] in
-        await recordingNotice.show(await recorder.stop() ? .saved : .failed)
+        await recordingNotice.show(await recorder.stop().toast)
       }
     }
   }
@@ -121,7 +134,7 @@ final class MusicPlayerViewModel {
 
   func recordButtonTapped() async {
     if recorder.isRecording {
-      await showRecordingToast(await recorder.stop() ? .saved : .failed)
+      await showRecordingToast(await recorder.stop().toast)
     } else if recorder.start() {
       var announcement = AttributedString(localized: "Recording Started")
       announcement.accessibilitySpeechAnnouncementPriority = .high

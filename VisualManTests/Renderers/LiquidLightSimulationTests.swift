@@ -134,6 +134,42 @@ extension BaseSuite {
       #expect(renderer.pendingTextureReleases.isEmpty)
     }
 
+    @Test func resampleCarriesEachLayerToANewSizeWithoutChangingItsOil() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let (small, scratch) = try harness.makePhaseTextures(width: 64, height: 96)
+      try harness.seed(small)
+      let settled = try harness.relax(from: small, scratch: scratch, steps: 30)
+      let before = try harness.layerMeans(settled)
+
+      let (large, _) = try harness.makePhaseTextures(width: 80, height: 120)
+      try harness.frame { harness.renderer.resamplePhase(encoder: $0, phaseIn: settled, phaseOut: large) }
+      let values = try harness.transfer.floats(of: large)
+      #expect(values.allSatisfy { $0.isFinite && abs($0) <= 1.0001 })
+      let after = try harness.layerMeans(large)
+      for layer in 0..<4 {
+        #expect(abs(after[layer] - before[layer]) < 0.02, "layer \(layer): \(before[layer]) -> \(after[layer])")
+      }
+    }
+
+    @Test func resizedFrameResamplesTheCarriedPhaseAndKeepsRendering() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let renderer = harness.renderer
+      _ = try harness.renderFrames(3)
+      let oldPhase = try #require(renderer.frameTextures?.phase[0])
+      let before = try harness.layerMeans(oldPhase)
+
+      let output = try harness.renderFrames(1, width: 150, height: 225)
+      #expect(renderer.phaseCarryOver == nil && renderer.simValid)
+      #expect(renderer.simWidth < 48 && renderer.simHeight < 72)
+      #expect(try harness.transfer.floats(of: output).allSatisfy { $0.isFinite })
+      let phases = try #require(renderer.frameTextures?.phase)
+      for phase in phases {
+        #expect(phase.width == renderer.simWidth && phase.height == renderer.simHeight)
+      }
+      let carried = try phases.map { try harness.layerMeans($0) }
+      #expect(carried.contains { means in (0..<4).allSatisfy { abs(means[$0] - before[$0]) < 0.05 } })
+    }
+
     @Test func largeUpscaleReseedsInsteadOfStretching() async throws {
       let harness = try await LiquidLightRendererHarness()
       let renderer = harness.renderer

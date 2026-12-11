@@ -7,7 +7,6 @@
 
 #if !targetEnvironment(simulator)
 import Metal
-import QuartzCore
 import Testing
 @testable import VisualMan
 
@@ -153,34 +152,40 @@ extension BaseSuite {
       #expect(emitted.prefix(Renderer.maxAnimatingStrokes).allSatisfy { $0.type == .knife })
     }
 
-    @Test func frameTimeIsClampedAndLongGapsResetTheEnvelope() async throws {
-      let renderer = try await Harness().renderer
-      renderer.lastFrameTime = CACurrentMediaTime() - 0.1
+    @Test func longGapsZeroTheFrameTimeAndRestartTheAudioFade() async throws {
+      let harness = try await Harness()
+      let renderer = harness.renderer
+      harness.elapse(0.1)
       _ = renderer.processAudio(bass: 1, mid: 1, high: 1)
       #expect(abs(renderer.dt - 1.0 / 30.0) < 1e-6)
       #expect(renderer.envelope.x > 0)
 
-      renderer.lastFrameTime = CACurrentMediaTime() - 0.0005
+      harness.elapse(1.0 / 90.0)
+      _ = renderer.processAudio(bass: 1, mid: 1, high: 1)
+      #expect(renderer.dt == Float(harness.clock.lastGap))
+
+      harness.elapse(0.0005)
       _ = renderer.processAudio(bass: 1, mid: 1, high: 1)
       #expect(abs(renderer.dt - 1.0 / 240.0) < 1e-6)
 
-      renderer.lastFrameTime = CACurrentMediaTime() - 0.5
+      harness.elapse(0.5)
       let afterGap = renderer.processAudio(bass: 1, mid: 1, high: 1)
       #expect(renderer.dt == 0 && afterGap == .zero)
       #expect(renderer.resumeSuppressionRemaining == Renderer.resumeFadeDuration)
       #expect(renderer.resumeFadeIn == 1)
 
-      renderer.lastFrameTime = CACurrentMediaTime() - 3
+      harness.elapse(3)
       _ = renderer.processAudio(bass: 1, mid: 1, high: 1)
       #expect(renderer.resumeFadeIn == 0)
     }
 
     @Test func outputCeilingEasesTowardTheClampedHeadroom() async throws {
-      let renderer = try await Harness().renderer
+      let harness = try await Harness()
+      let renderer = harness.renderer
       renderer.setDisplayHeadroom(10)
       var peak: Float = 0
       for _ in 0..<240 {
-        renderer.lastFrameTime = CACurrentMediaTime() - 1.0 / 30.0
+        harness.elapse(1.0 / 30.0)
         _ = renderer.processAudio(bass: 0, mid: 0, high: 0)
         peak = max(peak, renderer.outputCeiling)
       }
@@ -188,17 +193,18 @@ extension BaseSuite {
 
       renderer.setDisplayHeadroom(0.5)
       for _ in 0..<240 {
-        renderer.lastFrameTime = CACurrentMediaTime() - 1.0 / 30.0
+        harness.elapse(1.0 / 30.0)
         _ = renderer.processAudio(bass: 0, mid: 0, high: 0)
       }
       #expect(abs(renderer.outputCeiling - 1) < 0.01)
     }
 
     @Test func resumeFadesAudioInAndHoldsNewStrokes() async throws {
-      let renderer = try await Harness().renderer
+      let harness = try await Harness()
+      let renderer = harness.renderer
       renderer.prepareForResume()
       #expect(renderer.processAudio(bass: 1, mid: 1, high: 1) == .zero)
-      renderer.lastFrameTime = CACurrentMediaTime() - 1.0 / 60.0
+      harness.elapse(1.0 / 60.0)
       let smoothed = renderer.processAudio(bass: 1, mid: 1, high: 1)
       #expect(renderer.resumeSuppressionRemaining > 0)
       #expect(renderer.generateStrokes(audio: SIMD3(repeating: 1)).isEmpty)

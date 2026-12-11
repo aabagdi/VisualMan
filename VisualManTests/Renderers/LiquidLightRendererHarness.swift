@@ -7,7 +7,6 @@
 
 #if !targetEnvironment(simulator)
 import Metal
-import QuartzCore
 import Testing
 @testable import VisualMan
 
@@ -16,13 +15,22 @@ struct LiquidLightRendererHarness {
   static let drawableWidth = 160
   static let drawableHeight = 240
 
+  private static var compiled: (device: MTLDevice, pipelines: LiquidLightRenderer.Pipelines)?
+
   let renderer: LiquidLightRenderer
-  let transfer: GPUTextureTransfer
+  let transfer: GPUTextureTransfer<LiquidLightRenderer>
+  let clock = TestFrameClock()
 
   init() async throws {
-    let device = try #require(MTLCreateSystemDefaultDevice())
-    renderer = try #require(await LiquidLightRenderer.create(device: device))
-    transfer = try GPUTextureTransfer(device: device)
+    if Self.compiled == nil, let device = MTLCreateSystemDefaultDevice(),
+       let pipelines = await LiquidLightRenderer.compilePipelines(device: device) {
+      Self.compiled = (device, pipelines)
+    }
+    let compiled = try #require(Self.compiled)
+    renderer = try #require(await LiquidLightRenderer.create(device: compiled.device,
+                            pipelines: compiled.pipelines))
+    renderer.frameClock = { [clock] in clock.time }
+    transfer = GPUTextureTransfer(renderer: renderer)
   }
 
   func makePhaseTextures(width: Int, height: Int,
@@ -81,8 +89,13 @@ struct LiquidLightRendererHarness {
     return (0..<4).map { mean(channel(values, $0, of: 4)) }
   }
 
+  func elapse(_ dt: Double) {
+    if renderer.lastFrameTime == 0 { renderer.lastFrameTime = clock.time }
+    clock.advance(by: dt)
+  }
+
   func step(audio: SIMD3<Float> = .zero, dt: Double = 1.0 / 60.0) -> SIMD3<Float> {
-    renderer.lastFrameTime = CACurrentMediaTime() - dt
+    elapse(dt)
     return renderer.processAudio(bass: audio.x, mid: audio.y, high: audio.z)
   }
 
@@ -90,7 +103,7 @@ struct LiquidLightRendererHarness {
                     width: Int = drawableWidth, height: Int = drawableHeight) throws -> MTLTexture {
     var output: MTLTexture?
     for _ in 0..<count {
-      renderer.lastFrameTime = CACurrentMediaTime() - 1.0 / 60.0
+      elapse(1.0 / 60.0)
       guard let texture = renderer.encodeFrame(bass: audio.x, mid: audio.y, high: audio.z,
                                                drawableWidth: width, drawableHeight: height) else { continue }
       renderer.commitCompute()

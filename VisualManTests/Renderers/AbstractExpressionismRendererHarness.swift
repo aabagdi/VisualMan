@@ -7,7 +7,6 @@
 
 #if !targetEnvironment(simulator)
 import Metal
-import QuartzCore
 import Testing
 @testable import VisualMan
 
@@ -16,14 +15,28 @@ struct AbstractExpressionismRendererHarness {
   static let drawableWidth = 200
   static let drawableHeight = 360
 
+  private static var compiled: (device: MTLDevice, pipelines: AbstractExpressionismRenderer.Pipelines)?
+
   let renderer: AbstractExpressionismRenderer
-  let transfer: GPUTextureTransfer
+  let transfer: GPUTextureTransfer<AbstractExpressionismRenderer>
+  let clock = TestFrameClock()
 
   init() async throws {
-    let device = try #require(MTLCreateSystemDefaultDevice())
-    renderer = try #require(await AbstractExpressionismRenderer.create(device: device))
-    transfer = try GPUTextureTransfer(device: device)
+    if Self.compiled == nil, let device = MTLCreateSystemDefaultDevice(),
+       let pipelines = await AbstractExpressionismRenderer.compilePipelines(device: device) {
+      Self.compiled = (device, pipelines)
+    }
+    let compiled = try #require(Self.compiled)
+    renderer = try #require(await AbstractExpressionismRenderer.create(device: compiled.device,
+                            pipelines: compiled.pipelines))
+    renderer.frameClock = { [clock] in clock.time }
+    transfer = GPUTextureTransfer(renderer: renderer)
     renderer.beginSong(key: "VisualManTests")
+  }
+
+  func elapse(_ dt: Double) {
+    if renderer.lastFrameTime == 0 { renderer.lastFrameTime = clock.time }
+    clock.advance(by: dt)
   }
 
   @discardableResult
@@ -32,7 +45,7 @@ struct AbstractExpressionismRendererHarness {
              dt: Double = 1.0 / 60.0) throws -> MTLTexture {
     var output: MTLTexture?
     for _ in 0..<300 where output == nil {
-      renderer.lastFrameTime = CACurrentMediaTime() - dt
+      elapse(dt)
       output = renderer.encodeFrame(bass: bass, mid: mid, high: high,
                                     drawableWidth: width, drawableHeight: height)
     }

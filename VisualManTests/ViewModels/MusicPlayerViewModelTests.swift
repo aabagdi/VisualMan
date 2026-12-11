@@ -168,11 +168,12 @@ extension BaseSuite {
       #expect(model.recordingToast == nil)
     }
 
-    @Test(arguments: [(true, RecordingToast.saved), (false, .failed)])
-    func stoppingARecordingShowsWhetherItWasSaved(saved: Bool, toast: RecordingToast) async {
+    @Test(arguments: [(RecordingStopResult.saved, RecordingToast.saved), (.failed, .failed),
+                      (.savingLate, .stillSaving)])
+    func stoppingARecordingShowsWhetherItWasSaved(result: RecordingStopResult, toast: RecordingToast) async {
       let clock = TestClock()
       recorder.startOverride = { true }
-      recorder.stopOverride = { saved }
+      recorder.stopOverride = { result }
 
       await withDependencies {
         $0.continuousClock = clock
@@ -197,7 +198,7 @@ extension BaseSuite {
         $0.continuousClock = clock
       } operation: {
         model.onAppear()
-        recorder.automaticStopHandler?(false)
+        recorder.automaticStopHandler?(.failed)
         #expect(await waitUntil { model.recordingToast == .failed })
 
         await clock.advance(by: .seconds(2))
@@ -206,11 +207,45 @@ extension BaseSuite {
       }
     }
 
+    @Test func aLateSaveShowsItsResultInThePlayerWhileItIsOnScreen() async {
+      let clock = TestClock()
+
+      await withDependencies {
+        $0.continuousClock = clock
+      } operation: {
+        model.onAppear()
+        recorder.lateSaveHandler?(true)
+        #expect(await waitUntil { model.recordingToast == .saved })
+        #expect(notice.toast == nil)
+
+        await clock.advance(by: .seconds(2))
+        #expect(await waitUntil { model.recordingToast == nil })
+        model.onDisappear()
+      }
+    }
+
+    @Test func aLateSaveShowsItsResultOutsideThePlayerOnceItHasDisappeared() async {
+      let clock = TestClock()
+
+      await withDependencies {
+        $0.continuousClock = clock
+      } operation: {
+        model.onAppear()
+        model.onDisappear()
+        recorder.lateSaveHandler?(false)
+        #expect(await waitUntil { notice.toast == .failed })
+        #expect(model.recordingToast == nil)
+
+        await clock.advance(by: .seconds(2))
+        #expect(await waitUntil { notice.toast == nil })
+      }
+    }
+
     @Test func aSecondRecordingToastStaysForTwoSecondsFromItsOwnStart() async {
       let clock = TestClock()
       var canStart = true
       recorder.startOverride = { canStart }
-      recorder.stopOverride = { true }
+      recorder.stopOverride = { .saved }
 
       await withDependencies {
         $0.continuousClock = clock
@@ -241,7 +276,7 @@ extension BaseSuite {
       recorder.startOverride = { true }
       recorder.stopOverride = {
         stops += 1
-        return saved
+        return saved ? .saved : .failed
       }
 
       await withDependencies {

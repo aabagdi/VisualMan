@@ -187,6 +187,7 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   var breathPopDue: Float = 0
   var dt: Float = 1.0 / 60.0
   private var lastFrameTime: CFTimeInterval = 0
+  var frameClock: () -> CFTimeInterval = { CACurrentMediaTime() }
   private var smoothedBass: Float = 0
   private var smoothedMid: Float = 0
   var bassEnvelope: Float = 0
@@ -242,8 +243,9 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   
   var currentUniformBuffer: MTLBuffer
   
-  static func create(device: MTLDevice) async -> TechnicolorGasRenderer? {
-    guard let pipelines = await compilePipelines(device: device),
+  static func create(device: MTLDevice, pipelines compiled: Pipelines? = nil) async -> TechnicolorGasRenderer? {
+    let fresh = compiled == nil ? await compilePipelines(device: device) : nil
+    guard let pipelines = compiled ?? fresh,
           let resources = makeResources(device: device) else { return nil }
     let renderer = TechnicolorGasRenderer(device: device, pipelines: pipelines, resources: resources)
     renderer.configureResidencySet()
@@ -253,7 +255,7 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   }
 
   @concurrent
-  nonisolated private static func compilePipelines(device: MTLDevice) async -> Pipelines? {
+  nonisolated static func compilePipelines(device: MTLDevice) async -> Pipelines? {
     guard let compiler = GPUPipelineCompiler(device: device) else {
       return nil
     }
@@ -339,7 +341,7 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
     ensureTAAHistory(width: outWidth, height: outHeight)
     guard taaHistoryA != nil, taaHistoryB != nil else { return nil }
 
-    let now = CACurrentMediaTime()
+    let now = frameClock()
     if lastFrameTime == 0 {
       dt = 0
     } else {

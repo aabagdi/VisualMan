@@ -86,6 +86,18 @@ nonisolated enum GPUComputeEncoder {
     }
   }
 
+  func copy(sourceBuffer: any MTLBuffer, sourceOffset: Int,
+            destinationBuffer: any MTLBuffer, destinationOffset: Int, size: Int) {
+    switch self {
+    case .metal4(let encoder):
+      encoder.copy(sourceBuffer: sourceBuffer, sourceOffset: sourceOffset,
+                   destinationBuffer: destinationBuffer, destinationOffset: destinationOffset, size: size)
+    case .metal3(let encoder):
+      encoder.copy(sourceBuffer: sourceBuffer, sourceOffset: sourceOffset,
+                   destinationBuffer: destinationBuffer, destinationOffset: destinationOffset, size: size)
+    }
+  }
+
   func endEncoding() {
     switch self {
     case .metal4(let encoder): encoder.endEncoding()

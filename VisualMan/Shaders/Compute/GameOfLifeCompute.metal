@@ -6,6 +6,7 @@
 //
 
 #include <metal_stdlib>
+#include "../Utilities/GameOfLifeShared.h"
 using namespace metal;
 
 struct GameOfLifeParams {
@@ -22,6 +23,8 @@ struct GameOfLifeParams {
   float lineBlend;
   float lengthScale;
   float2 tilt;
+  float2 cellSize;
+  float2 cellOrigin;
 };
 
 struct GameOfLifeRippleParams {
@@ -32,7 +35,6 @@ struct GameOfLifeRippleParams {
   uint gridHeight;
   float settleRate;
   float lengthScale;
-  float bendKernel[225];
 };
 
 constant float LCD_CHARGE_PER_STEP = 1.0 / 32.0;
@@ -122,9 +124,9 @@ constant float LCD_BULGE_FADE_FULL = 0.17;
 constant float LCD_TILT_EYE_DISTANCE = 2.3;
 constant float LCD_VIEW_STRENGTH = 1.3;
 constant float LCD_VIEW_RANGE = 0.85;
-constant float LCD_VIEW_GAPS = 49.0;
-constant float LCD_VIEW_DIRECTIONS = 17.0;
-constant int RIPPLE_BEND_RADIUS = 14;
+constant float LCD_VIEW_GAPS = GAME_OF_LIFE_VIEW_GAPS;
+constant float LCD_VIEW_DIRECTIONS = GAME_OF_LIFE_VIEW_DIRECTIONS;
+constant int RIPPLE_BEND_RADIUS = GAME_OF_LIFE_BEND_RADIUS;
 constant float LCD_WARMTH_HEAT_SECONDS = 1.5;
 constant float LCD_WARMTH_COOL_SECONDS = 5.0;
 constant float LCD_WARMTH_DIFFUSION = 0.02;
@@ -139,7 +141,6 @@ constant float LCD_SPACER_SQUEEZE_START = 0.1;
 constant float LCD_SPACER_SQUEEZE_FULL = 0.32;
 constant float LCD_SPACER_SQUEEZE_RAMP = 0.08;
 constant float LCD_SPACER_STRENGTH = 0.55;
-constant float LCD_CELL_MAX_STRETCH = 1.04;
 
 inline float hash(uint2 p, uint seed) {
   uint h = p.x * 374761393u + p.y * 668265263u + seed * 1013904223u;
@@ -510,6 +511,7 @@ kernel void gameOfLifeBendGather(texture2d<float, access::read>  gap     [[textu
 kernel void gameOfLifeBendFilter(texture2d<float, access::read>  coarse  [[texture(0)]],
                                  texture2d<float, access::write> delta   [[texture(1)]],
                                  constant GameOfLifeRippleParams &params [[buffer(0)]],
+                                 constant float *bendKernel              [[buffer(1)]],
                                  uint2 gid [[thread_position_in_grid]]) {
   const uint w = params.gridWidth / 4u;
   const uint h = params.gridHeight / 4u;
@@ -521,7 +523,7 @@ kernel void gameOfLifeBendFilter(texture2d<float, access::read>  coarse  [[textu
     uint y = rippleMirror(int(gid.y) + dy, h);
     for (int dx = -RIPPLE_BEND_RADIUS; dx <= RIPPLE_BEND_RADIUS; dx++) {
       uint x = rippleMirror(int(gid.x) + dx, w);
-      float weight = params.bendKernel[abs(dy) * (RIPPLE_BEND_RADIUS + 1) + abs(dx)];
+      float weight = bendKernel[abs(dy) * (RIPPLE_BEND_RADIUS + 1) + abs(dx)];
       change += weight * (coarse.read(uint2(x, y)).x - centre);
     }
   }
@@ -600,9 +602,8 @@ kernel void gameOfLifeRender(texture2d<half, access::read>  sim     [[texture(0)
   uint mapW = landscape ? params.simHeight : params.simWidth;
   uint mapH = landscape ? params.simWidth  : params.simHeight;
 
-  float2 fit = float2(float(outW) / float(mapW), float(outH) / float(mapH));
-  float2 cellSize = max(max(fit, max(fit.x, fit.y) / LCD_CELL_MAX_STRETCH), 1.0);
-  float2 origin = 0.5 * (float2(float(outW), float(outH)) - cellSize * float2(float(mapW), float(mapH)));
+  float2 cellSize = max(params.cellSize, 1.0);
+  float2 origin = params.cellOrigin;
 
   const float3 backlight   = float3(0.605, 0.680, 0.295);
   const float3 pixelDark   = float3(0.180, 0.210, 0.110);

@@ -13,12 +13,14 @@ import Observation
 enum RecordingToast: Equatable {
   case saved
   case failed
+  case stillSaving
   case couldNotStart
 
   var message: LocalizedStringResource {
     switch self {
     case .saved: "Recording Saved"
     case .failed: "Recording Couldn't Be Saved"
+    case .stillSaving: "Recording Is Still Saving"
     case .couldNotStart: "Recording Couldn't Start"
     }
   }
@@ -28,6 +30,20 @@ enum RecordingToast: Equatable {
     var announcement = AttributedString(localized: message)
     announcement.accessibilitySpeechAnnouncementPriority = .high
     AccessibilityNotification.Announcement(announcement).post()
+  }
+}
+
+enum RecordingStopResult: Equatable, Sendable {
+  case saved
+  case failed
+  case savingLate
+
+  var toast: RecordingToast {
+    switch self {
+    case .saved: .saved
+    case .failed: .failed
+    case .savingLate: .stillSaving
+    }
   }
 }
 

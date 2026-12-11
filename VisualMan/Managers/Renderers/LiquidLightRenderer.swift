@@ -29,6 +29,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var time: Float = 0
   var dt: Float = 1.0 / 60.0
   var lastFrameTime: CFTimeInterval = 0
+  var frameClock: () -> CFTimeInterval = { CACurrentMediaTime() }
   var wallClock: Float = 0
   var smoothedSpeed: Float = 0.25
 
@@ -102,15 +103,16 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
 
   var pendingTextureReleases: [(frame: UInt64, texture: MTLTexture)] = []
 
-  static func create(device: MTLDevice) async -> LiquidLightRenderer? {
-    guard let pipelines = await compilePipelines(device: device) else { return nil }
+  static func create(device: MTLDevice, pipelines compiled: Pipelines? = nil) async -> LiquidLightRenderer? {
+    let fresh = compiled == nil ? await compilePipelines(device: device) : nil
+    guard let pipelines = compiled ?? fresh else { return nil }
     guard let renderer = LiquidLightRenderer(device: device, pipelines: pipelines) else { return nil }
     renderer.warmUpGPU()
     return renderer
   }
 
   @concurrent
-  nonisolated private static func compilePipelines(device: MTLDevice) async -> Pipelines? {
+  nonisolated static func compilePipelines(device: MTLDevice) async -> Pipelines? {
     guard let compiler = GPUPipelineCompiler(device: device) else {
       return nil
     }

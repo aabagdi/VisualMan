@@ -27,10 +27,12 @@ final class VisualizerRecorder {
   @ObservationIgnored private var stopObservers: [any NSObjectProtocol] = []
   @ObservationIgnored private var recoveryObserver: (any NSObjectProtocol)?
   @ObservationIgnored private var hasStartedRecovery = false
-  @ObservationIgnored var automaticStopHandler: (@MainActor (Bool) -> Void)?
+  @ObservationIgnored var automaticStopHandler: (@MainActor (RecordingStopResult) -> Void)?
+  @ObservationIgnored var lateSaveHandler: (@MainActor (Bool) -> Void)?
+  @ObservationIgnored var lateSaves: [URL: Task<Void, Never>] = [:]
   #if DEBUG
   @ObservationIgnored var startOverride: (@MainActor () -> Bool)?
-  @ObservationIgnored var stopOverride: (@MainActor () async -> Bool)?
+  @ObservationIgnored var stopOverride: (@MainActor () async -> RecordingStopResult)?
   #endif
 
   #if !targetEnvironment(simulator)
@@ -140,18 +142,18 @@ final class VisualizerRecorder {
     #endif
   }
 
-  func stop() async -> Bool {
+  func stop() async -> RecordingStopResult {
     #if DEBUG
     if let stopOverride {
-      guard isRecording else { return false }
+      guard isRecording else { return .failed }
       isRecording = false
       return await stopOverride()
     }
     #endif
     #if targetEnvironment(simulator)
-    return false
+    return .failed
     #else
-    guard let session = detachSession() else { return false }
+    guard let session = detachSession() else { return .failed }
     let url = session.writer.url
     let writer = session.writer
     let finishing = Task.detached { await writer.finish() }
@@ -159,12 +161,12 @@ final class VisualizerRecorder {
     case let finished?:
       let saved = finished ? await Self.saveToPhotos(url) : await Self.saveFragments(of: url)
       if saved { try? FileManager.default.removeItem(at: url) }
-      return saved
+      return saved ? .saved : .failed
     case nil:
       recordingLogger.info("Writer did not finish in time; saving the written fragments")
       guard await Self.saveFragments(of: url) else {
-        Task.detached { await Self.saveLateFinish(of: finishing, url: url) }
-        return false
+        saveLate(finishing, url: url)
+        return .savingLate
       }
       let abandoned = url.appendingPathExtension(Self.abandonedExtension)
       try? FileManager.default.moveItem(at: url, to: abandoned)
@@ -172,7 +174,7 @@ final class VisualizerRecorder {
         _ = await finishing.value
         try? FileManager.default.removeItem(at: abandoned)
       }
-      return true
+      return .saved
     }
     #endif
   }
@@ -265,8 +267,8 @@ final class VisualizerRecorder {
     let application = UIApplication.shared
     let taskID = application.beginBackgroundTask(withName: "Finish Recording", expirationHandler: nil)
     Task {
-      let saved = await stop()
-      automaticStopHandler?(saved)
+      let result = await stop()
+      automaticStopHandler?(result)
       application.endBackgroundTask(taskID)
     }
   }

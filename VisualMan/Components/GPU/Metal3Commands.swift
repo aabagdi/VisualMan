@@ -94,6 +94,12 @@ nonisolated final class Metal3ComputeEncoder {
                         destinationLevel: destinationLevel, destinationOrigin: destinationOrigin)
   }
 
+  func copy(sourceBuffer: any MTLBuffer, sourceOffset: Int,
+            destinationBuffer: any MTLBuffer, destinationOffset: Int, size: Int) {
+    blitEncoder()?.copy(from: sourceBuffer, sourceOffset: sourceOffset,
+                        to: destinationBuffer, destinationOffset: destinationOffset, size: size)
+  }
+
   func endEncoding() {
     endPass()
     hasEnded = true

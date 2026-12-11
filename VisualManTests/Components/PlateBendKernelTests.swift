@@ -36,6 +36,12 @@ extension BaseSuite {
       #expect(abs(total - 1) < 1e-5)
     }
 
+    @Test func kernelCoversOneQuadrantOfTheShaderFootprint() {
+      #expect(PlateBendKernel.side == PlateBendKernel.radius + 1)
+      #expect(PlateBendKernel.reference.count == PlateBendKernel.side * PlateBendKernel.side)
+      #expect(PlateBendKernel.weights(lengthScale: 0.5).count == PlateBendKernel.reference.count)
+    }
+
     @Test func referenceScaleKeepsTheTunedKernel() {
       let weights = PlateBendKernel.reference
       #expect(abs(weights[0] - 0.3010) < 1e-3)

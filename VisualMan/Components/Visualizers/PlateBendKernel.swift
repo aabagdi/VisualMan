@@ -8,7 +8,7 @@
 import Foundation
 
 enum PlateBendKernel {
-  nonisolated static let radius = 14
+  nonisolated static let radius = Int(GAME_OF_LIFE_BEND_RADIUS)
   nonisolated static let side = radius + 1
   nonisolated static let referenceStrength: Double = 0.07803250
   nonisolated static let taperStart = 0.5
@@ -25,7 +25,12 @@ enum PlateBendKernel {
     return 1 / (1 + strength(lengthScale: lengthScale) * eigenvalue * eigenvalue * eigenvalue)
   }
 
-  nonisolated static func weights(lengthScale: Float) -> InlineArray<225, Float> {
+  @concurrent
+  nonisolated static func backgroundWeights(lengthScale: Float) async -> [Float] {
+    weights(lengthScale: lengthScale)
+  }
+
+  nonisolated static func weights(lengthScale: Float) -> [Float] {
     let cosines = (0..<side).map { index in
       (0..<gridSize).map { cos(Double(index) * 2 * .pi * Double($0) / Double(gridSize)) }
     }
@@ -48,14 +53,10 @@ enum PlateBendKernel {
       }
     }
 
-    var result = InlineArray<225, Float>(repeating: 0)
-    for index in 0..<(side * side) {
-      result[index] = Float(tapered[index] / total)
-    }
-    return result
+    return tapered.map { Float($0 / total) }
   }
 
-  nonisolated static func response(_ weights: InlineArray<225, Float>, angleX: Double, angleY: Double) -> Double {
+  nonisolated static func response(_ weights: [Float], angleX: Double, angleY: Double) -> Double {
     var result = 1.0
     for row in 0..<side {
       for column in 0..<side where row != 0 || column != 0 {

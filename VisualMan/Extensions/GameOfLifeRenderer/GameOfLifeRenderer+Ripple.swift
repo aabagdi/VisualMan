@@ -17,7 +17,6 @@ struct GameOfLifeRippleParams {
   var gridHeight: UInt32 = 0
   var settleRate: Float = 0
   var lengthScale: Float = 1
-  var bendKernel = PlateBendKernel.reference
 }
 
 struct GameOfLifeRippleTouch {
@@ -70,6 +69,18 @@ extension GameOfLifeRenderer {
   static let rippleReferenceCellCentimetres: Float = 0.31
   static let rippleLengthScaleRange: ClosedRange<Float> = 0.4...1.4
   static let cellMaxStretch: Float = 1.04
+
+  static func gridCells(drawableWidth: Int, drawableHeight: Int) -> (short: Int, long: Int)? {
+    let longScreen = max(drawableWidth, drawableHeight)
+    let shortScreen = min(drawableWidth, drawableHeight)
+    guard longScreen > 0 else { return nil }
+    let aspect = Float(shortScreen) / Float(longScreen)
+    let short = Int((Float(longAxisCells) * aspect).rounded())
+    guard short < minShortAxisCells else { return (short, longAxisCells) }
+    let long = aspect > 0 ? min((Float(minShortAxisCells) / aspect).rounded(), Float(maxLongAxisCells))
+                          : Float(maxLongAxisCells)
+    return (minShortAxisCells, max(Int(long), longAxisCells))
+  }
 
   static func cellLayout(drawableWidth: Int, drawableHeight: Int,
                          simWidth: Int, simHeight: Int) -> GameOfLifeCellLayout? {
@@ -202,11 +213,13 @@ extension GameOfLifeRenderer {
     rippleTouches.removeAll { !$0.isDown && $0.load < 0.002 }
   }
 
-  func bendKernel(for lengthScale: Float) -> InlineArray<225, Float> {
-    if abs(lengthScale - bendKernel.lengthScale) > 1e-3 {
-      bendKernel = (lengthScale, PlateBendKernel.weights(lengthScale: lengthScale))
+  func refreshBendKernel(for lengthScale: Float) {
+    guard bendKernelTask == nil, abs(lengthScale - bendKernel.lengthScale) > 1e-3 else { return }
+    bendKernelTask = Task { [weak self] in
+      let weights = await PlateBendKernel.backgroundWeights(lengthScale: lengthScale)
+      self?.bendKernel = (lengthScale, weights)
+      self?.bendKernelTask = nil
     }
-    return bendKernel.weights
   }
 
   func updateRipple() -> (steps: Int, params: GameOfLifeRippleParams) {
@@ -229,9 +242,9 @@ extension GameOfLifeRenderer {
     }
     params.touchCount = UInt32(rippleTouches.count)
     params.lengthScale = displayLengthScale
-    params.bendKernel = bendKernel(for: displayLengthScale)
+    refreshBendKernel(for: displayLengthScale)
 
-    let now = CACurrentMediaTime()
+    let now = frameClock()
     if !rippleTouches.isEmpty {
       rippleActiveUntil = now + Self.rippleSettleSeconds + Self.rippleFadeSeconds
     }
@@ -254,7 +267,7 @@ extension GameOfLifeRenderer {
   }
 
   func updateWarmth(ripple: GameOfLifeRippleParams) -> GameOfLifeRippleParams? {
-    let now = CACurrentMediaTime()
+    let now = frameClock()
     if !rippleTouches.isEmpty {
       warmthActiveUntil = now + Self.warmthHoldSeconds + Self.rippleFadeSeconds
     }
@@ -290,6 +303,7 @@ extension GameOfLifeRenderer {
     encoder.dispatchThreads(threadsPerGrid: grid, threadsPerThreadgroup: threadgroup)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
+    var kernel: GPUBufferAddress?
     encoder.setComputePipelineState(gapStepPipeline)
     for _ in 0..<steps {
       guard let source = gapA, let target = gapB else { return }
@@ -304,13 +318,16 @@ extension GameOfLifeRenderer {
       bendStepCount += 1
       if bendStepCount >= Self.rippleStepsPerBend {
         bendStepCount = 0
-        encodeBend(encoder: encoder, press: press, address: address, grid: grid)
+        let kernelAddress = kernel ?? writeUniformArray(bendKernel.weights)
+        kernel = kernelAddress
+        encodeBend(encoder: encoder, press: press, address: address, kernel: kernelAddress, grid: grid)
         encoder.setComputePipelineState(gapStepPipeline)
       }
     }
   }
 
-  func encodeBend(encoder: GPUComputeEncoder, press: MTLTexture, address: GPUBufferAddress, grid: MTLSize) {
+  func encodeBend(encoder: GPUComputeEncoder, press: MTLTexture, address: GPUBufferAddress,
+                  kernel: GPUBufferAddress, grid: MTLSize) {
     guard let source = gapA, let target = gapB, let coarse = bendCoarse, let delta = bendDelta else { return }
     let threadgroup = MTLSize(width: 16, height: 16, depth: 1)
     let coarseGrid = MTLSize(width: coarse.width, height: coarse.height, depth: 1)
@@ -327,6 +344,7 @@ extension GameOfLifeRenderer {
     argumentTable.setTexture(coarse, index: 0)
     argumentTable.setTexture(delta, index: 1)
     argumentTable.setAddress(address, index: 0)
+    argumentTable.setAddress(kernel, index: 1)
     encoder.dispatchThreads(threadsPerGrid: coarseGrid, threadsPerThreadgroup: threadgroup)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 

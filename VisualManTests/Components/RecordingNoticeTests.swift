@@ -42,8 +42,24 @@ extension BaseSuite {
       let url = FileManager.default.temporaryDirectory.appending(path: "late-finish-\(UUID().uuidString).mov")
       try Data([0]).write(to: url)
       defer { try? FileManager.default.removeItem(at: url) }
-      await VisualizerRecorder.saveLateFinish(of: Task { false }, url: url)
+      #expect(await VisualizerRecorder.saveLateFinish(of: Task { false }, url: url) == false)
       #expect(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test func lateSaveIsTrackedUntilItReportsItsResult() async throws {
+      let url = FileManager.default.temporaryDirectory.appending(path: "late-save-\(UUID().uuidString).mov")
+      try Data([0]).write(to: url)
+      defer { try? FileManager.default.removeItem(at: url) }
+      let recorder = VisualizerRecorder(observesAppEvents: false)
+      var results = [Bool]()
+      recorder.lateSaveHandler = { results.append($0) }
+
+      recorder.saveLate(Task { false }, url: url)
+      let save = try #require(recorder.lateSaves[url])
+      await save.value
+
+      #expect(results == [false])
+      #expect(recorder.lateSaves.isEmpty)
     }
   }
 }

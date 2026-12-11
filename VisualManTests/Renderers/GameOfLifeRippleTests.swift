@@ -7,7 +7,6 @@
 
 #if !targetEnvironment(simulator)
 import Metal
-import QuartzCore
 import Testing
 @testable import VisualMan
 

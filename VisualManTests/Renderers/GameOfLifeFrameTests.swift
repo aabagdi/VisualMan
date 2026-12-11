@@ -72,6 +72,7 @@ extension BaseSuite {
       let params = harness.rippleParams(pressed: false)
       try harness.frame {
         renderer.encodeBend(encoder: $0, press: press, address: renderer.writeUniform(params),
+                            kernel: renderer.writeUniformArray(renderer.bendKernel.weights),
                             grid: MTLSize(width: harness.gridWidth, height: harness.gridHeight, depth: 1))
       }
       try harness.finish()
@@ -84,10 +85,8 @@ extension BaseSuite {
     @Test func frameRendersAtTheDrawableSize() async throws {
       let harness = try await GameOfLifeRendererHarness()
       let renderer = harness.renderer
-      let texture = try #require(renderer.encodeFrame(bass: 0, mid: 0, high: 0,
-                                                      drawableWidth: Self.drawableWidth,
-                                                      drawableHeight: Self.drawableHeight))
-      renderer.commitCompute()
+      let texture = try #require(harness.encodeFrame(drawableWidth: Self.drawableWidth,
+                                                     drawableHeight: Self.drawableHeight))
       try harness.finish()
       #expect(texture.width == Self.drawableWidth && texture.height == Self.drawableHeight)
       #expect(renderer.sharedEvent.signaledValue == renderer.frameNumber)
@@ -98,11 +97,13 @@ extension BaseSuite {
       let renderer = harness.renderer
       let marker = TouchMarker()
       renderer.setTouches([touch(marker)])
-      for _ in 0..<90 {
-        guard renderer.encodeFrame(bass: 0, mid: 0, high: 0, drawableWidth: Self.drawableWidth,
-                                   drawableHeight: Self.drawableHeight) != nil else { continue }
-        renderer.commitCompute()
+      var encoded = 0
+      for _ in 0..<600 where encoded < 90 {
+        guard harness.encodeFrame(drawableWidth: Self.drawableWidth,
+                                  drawableHeight: Self.drawableHeight) != nil else { continue }
+        encoded += 1
       }
+      #expect(encoded == 90)
       try harness.finish()
       let gap = try harness.gaps()
       #expect(harness.value(gap, cellX: 11, cellY: 14.4) < -0.01)
@@ -160,12 +161,82 @@ extension BaseSuite {
       #expect(abs(pad.origin.x) < 1e-2 && abs(pad.origin.y) < 1e-2)
     }
 
-    @Test func narrowWindowsCropInsteadOfStretchingPastTheLimit() throws {
-      let layout = try #require(GameOfLifeRenderer.cellLayout(drawableWidth: 400, drawableHeight: 2400,
-                                                              simWidth: 12, simHeight: 48))
-      #expect(abs(layout.size.y - 50) < 1e-3)
-      #expect(abs(layout.size.x - 50 / GameOfLifeRenderer.cellMaxStretch) < 1e-3)
-      #expect(layout.origin.x < -80 && abs(layout.origin.y) < 1e-2)
+    @Test func narrowWindowsGrowTheLongAxisSoTheBoardStillFits() throws {
+      let phone = try #require(GameOfLifeRenderer.gridCells(drawableWidth: 1206, drawableHeight: 2622))
+      #expect(phone.short == 22 && phone.long == GameOfLifeRenderer.longAxisCells)
+
+      for (width, height) in [(400, 2400), (2400, 400), (320, 1366), (300, 3000)] {
+        let cells = try #require(GameOfLifeRenderer.gridCells(drawableWidth: width, drawableHeight: height))
+        #expect(cells.short == GameOfLifeRenderer.minShortAxisCells)
+        #expect(cells.long > GameOfLifeRenderer.longAxisCells)
+        let layout = try #require(GameOfLifeRenderer.cellLayout(drawableWidth: width, drawableHeight: height,
+                                                                simWidth: cells.short, simHeight: cells.long))
+        #expect(layout.origin.x > -0.01 && layout.origin.y > -0.01, "\(width)x\(height) overflows")
+        #expect(max(layout.size.x, layout.size.y) / min(layout.size.x, layout.size.y)
+                <= GameOfLifeRenderer.cellMaxStretch + 1e-4)
+      }
+    }
+
+    @Test func narrowWindowRebuildsTheBoardWithMoreRows() async throws {
+      let renderer = try await GameOfLifeRendererHarness().renderer
+      renderer.ensureSimTextures(drawableWidth: 400, drawableHeight: 2400)
+      #expect(renderer.simWidth == 12 && renderer.simHeight == 72)
+      #expect(renderer.gapA?.height == 72 * GameOfLifeRenderer.rippleTexelsPerCell)
+      #expect(renderer.lineLoadTexture?.width == 72)
+    }
+
+    @Test func stripsPastTheLongestBoardCropInsteadOfStretchingPastTheLimit() throws {
+      #expect(GameOfLifeRenderer.gridCells(drawableWidth: 0, drawableHeight: 0) == nil)
+      let empty = try #require(GameOfLifeRenderer.gridCells(drawableWidth: 0, drawableHeight: 100))
+      #expect(empty.long == GameOfLifeRenderer.maxLongAxisCells)
+
+      let cells = try #require(GameOfLifeRenderer.gridCells(drawableWidth: 100, drawableHeight: 10_000))
+      #expect(cells.short == 12 && cells.long == GameOfLifeRenderer.maxLongAxisCells)
+      let layout = try #require(GameOfLifeRenderer.cellLayout(drawableWidth: 100, drawableHeight: 10_000,
+                                                              simWidth: cells.short, simHeight: cells.long))
+      let fit = Float(10_000) / Float(cells.long)
+      #expect(abs(layout.size.y - fit) < 1e-3)
+      #expect(abs(layout.size.x - fit / GameOfLifeRenderer.cellMaxStretch) < 1e-3)
+      #expect(layout.origin.x < -100 && abs(layout.origin.y) < 1e-2)
+    }
+
+    @Test func bendKernelIsRebuiltInTheBackgroundAndOneAtATime() async throws {
+      let renderer = try await GameOfLifeRendererHarness().renderer
+      renderer.refreshBendKernel(for: 1)
+      #expect(renderer.bendKernelTask == nil)
+
+      renderer.refreshBendKernel(for: 0.6)
+      let rebuild = try #require(renderer.bendKernelTask)
+      #expect(renderer.bendKernel.lengthScale == 1)
+      renderer.refreshBendKernel(for: 0.8)
+      await rebuild.value
+      #expect(renderer.bendKernelTask == nil)
+      #expect(renderer.bendKernel.lengthScale == 0.6)
+      #expect(renderer.bendKernel.weights == PlateBendKernel.weights(lengthScale: 0.6))
+    }
+
+    @Test func renderedPictureShowsExactlyTheBoardAndIsRepeatable() async throws {
+      let harness = try await GameOfLifeRendererHarness()
+      let isLive: (Int, Int) -> Bool = { x, y in (x * 7 + y * 3) % 5 == 0 || (x == 3 && y > 30) }
+      try harness.fillSim(isLive)
+      _ = try harness.runLineLoad()
+      let board = try harness.render()
+      #expect(try harness.render().pixels == board.pixels)
+
+      func luma(_ x: Int, _ y: Int) -> Float {
+        let colour = board.colour(cellX: x, cellY: y)
+        return 0.2126 * colour.x + 0.7152 * colour.y + 0.0722 * colour.z
+      }
+      var compared = 0
+      for y in 0..<GameOfLifeRendererHarness.cellsHigh {
+        for x in 0..<(GameOfLifeRendererHarness.cellsWide - 1) where isLive(x, y) != isLive(x + 1, y) {
+          let live = isLive(x, y) ? luma(x, y) : luma(x + 1, y)
+          let dead = isLive(x, y) ? luma(x + 1, y) : luma(x, y)
+          #expect(live < dead * 0.7, "cells (\(x), \(y)) and (\(x + 1), \(y)): live \(live), dead \(dead)")
+          compared += 1
+        }
+      }
+      #expect(compared > 300)
     }
 
     @Test func idleRippleRestartsTheBendCadence() async throws {

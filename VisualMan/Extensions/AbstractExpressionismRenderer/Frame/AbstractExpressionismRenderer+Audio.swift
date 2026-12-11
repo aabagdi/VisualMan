@@ -27,7 +27,7 @@ extension AbstractExpressionismRenderer {
   }
 
   func processAudio(bass: Float, mid: Float, high: Float) -> SIMD3<Float> {
-    let now = CACurrentMediaTime()
+    let now = frameClock()
     let gap = lastFrameTime == 0 ? 0 : (now - lastFrameTime)
     handleResumeState(gap: gap)
     lastFrameTime = now

@@ -18,14 +18,23 @@ struct GameOfLifeRendererHarness {
   static let stepsPerFrame = 8
   static let pressCell = SIMD2<Float>(11, 14)
 
+  private static var compiled: (device: MTLDevice, pipelines: GameOfLifeRenderer.Pipelines)?
+
   let renderer: GameOfLifeRenderer
+  let clock = TestFrameClock()
 
   var gridWidth: Int { Self.cellsWide * GameOfLifeRenderer.rippleTexelsPerCell }
   var gridHeight: Int { Self.cellsHigh * GameOfLifeRenderer.rippleTexelsPerCell }
 
   init() async throws {
-    let device = try #require(MTLCreateSystemDefaultDevice())
-    renderer = try #require(await GameOfLifeRenderer.create(device: device))
+    if Self.compiled == nil, let device = MTLCreateSystemDefaultDevice(),
+       let pipelines = await GameOfLifeRenderer.compilePipelines(device: device) {
+      Self.compiled = (device, pipelines)
+    }
+    let compiled = try #require(Self.compiled)
+    renderer = try #require(await GameOfLifeRenderer.create(device: compiled.device,
+                            pipelines: compiled.pipelines))
+    renderer.frameClock = { [clock] in clock.time }
     renderer.ensureSimTextures(drawableWidth: Self.cellsWide * Self.cellPixels,
                                drawableHeight: Self.cellsHigh * Self.cellPixels)
     try #require(renderer.simWidth == Self.cellsWide && renderer.simHeight == Self.cellsHigh)
@@ -35,7 +44,7 @@ struct GameOfLifeRendererHarness {
     var params = GameOfLifeRippleParams(dt: dt ?? GameOfLifeRenderer.rippleStepSeconds,
                                         gridWidth: UInt32(gridWidth), gridHeight: UInt32(gridHeight))
     params.lengthScale = lengthScale
-    params.bendKernel = PlateBendKernel.weights(lengthScale: lengthScale)
+    renderer.bendKernel = (lengthScale, PlateBendKernel.weights(lengthScale: lengthScale))
     if pressed {
       params.touches[0] = SIMD4(Self.pressCell.x, Self.pressCell.y, 1.6 * lengthScale,
                                 GameOfLifeRenderer.rippleDentDepth)
@@ -131,8 +140,23 @@ struct GameOfLifeRendererHarness {
   }
 
   func lifeParams() -> GameOfLifeParams {
-    GameOfLifeParams(bass: 0, mid: 0, simWidth: UInt32(Self.cellsWide), simHeight: UInt32(Self.cellsHigh),
-                     frameCount: 0, spawnRate: 0)
+    var params = GameOfLifeParams(bass: 0, mid: 0, simWidth: UInt32(Self.cellsWide),
+                                  simHeight: UInt32(Self.cellsHigh), frameCount: 0, spawnRate: 0)
+    if let layout = GameOfLifeRenderer.cellLayout(drawableWidth: Self.cellsWide * Self.cellPixels,
+                                                  drawableHeight: Self.cellsHigh * Self.cellPixels,
+                                                  simWidth: Self.cellsWide, simHeight: Self.cellsHigh) {
+      params.cellSize = layout.size
+      params.cellOrigin = layout.origin
+    }
+    return params
+  }
+
+  func encodeFrame(drawableWidth: Int, drawableHeight: Int, dt: Double = 1.0 / 60.0) -> MTLTexture? {
+    clock.advance(by: dt)
+    guard let texture = renderer.encodeFrame(bass: 0, mid: 0, high: 0, drawableWidth: drawableWidth,
+                                             drawableHeight: drawableHeight) else { return nil }
+    renderer.commitCompute()
+    return texture
   }
 
   func liveCells(of texture: MTLTexture) -> Set<SIMD2<Int>> {

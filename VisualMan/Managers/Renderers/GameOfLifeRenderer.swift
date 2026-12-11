@@ -24,6 +24,8 @@ struct GameOfLifeParams {
   var lineBlend: Float = 1
   var lengthScale: Float = 1
   var tilt: SIMD2<Float> = .zero
+  var cellSize = SIMD2<Float>(repeating: 1)
+  var cellOrigin: SIMD2<Float> = .zero
 }
 
 nonisolated let gameOfLifeLogger = Logger(subsystem: "com.VisualMan", category: "GameOfLifeRenderer")
@@ -45,6 +47,7 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
 
   static let longAxisCells: Int = 48
   static let minShortAxisCells: Int = 12
+  static let maxLongAxisCells: Int = 192
   var simWidth: Int = 0
   var simHeight: Int = 0
 
@@ -62,6 +65,7 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
   var bendDelta: MTLTexture?
   var bendStepCount = 0
   var bendKernel = (lengthScale: Float(1), weights: PlateBendKernel.reference)
+  var bendKernelTask: Task<Void, Never>?
   let viewTables: GameOfLifeViewTables
   var tilt: SIMD2<Float> = .zero
   var pixelsPerCentimetre: Float = 0
@@ -76,6 +80,7 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
 
   var dt: Float = 1.0 / 60.0
   var lastFrameTime: CFTimeInterval = 0
+  var frameClock: () -> CFTimeInterval = { CACurrentMediaTime() }
 
   var smoothedBass: Float = 0
   var smoothedMid: Float = 0
@@ -103,15 +108,16 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
 
   private static var logger: Logger { gameOfLifeLogger }
 
-  static func create(device: MTLDevice) async -> GameOfLifeRenderer? {
-    guard let pipelines = await compilePipelines(device: device) else { return nil }
+  static func create(device: MTLDevice, pipelines compiled: Pipelines? = nil) async -> GameOfLifeRenderer? {
+    let fresh = compiled == nil ? await compilePipelines(device: device) : nil
+    guard let pipelines = compiled ?? fresh else { return nil }
     guard let renderer = GameOfLifeRenderer(device: device, pipelines: pipelines) else { return nil }
     renderer.warmUpGPU()
     return renderer
   }
 
   @concurrent
-  nonisolated private static func compilePipelines(device: MTLDevice) async -> Pipelines? {
+  nonisolated static func compilePipelines(device: MTLDevice) async -> Pipelines? {
     guard let compiler = GPUPipelineCompiler(device: device) else {
       return nil
     }
@@ -139,7 +145,7 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     guard let firstBuffer = buffers.first else { return nil }
 
     guard let argumentTables = GPUArgumentTable.makeTables(
-      device: device, count: Int(Self.maxFramesInFlight), maxTextureBindCount: 7, maxBufferBindCount: 1
+      device: device, count: Int(Self.maxFramesInFlight), maxTextureBindCount: 7, maxBufferBindCount: 2
     ) else {
       return nil
     }
@@ -177,14 +183,10 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
   }
 
   func ensureSimTextures(drawableWidth: Int, drawableHeight: Int) {
-    let longScreen = max(drawableWidth, drawableHeight)
-    let shortScreen = min(drawableWidth, drawableHeight)
-    guard longScreen > 0 else { return }
-    let aspect = Float(shortScreen) / Float(longScreen)
-    let shortAxis = max(Self.minShortAxisCells,
-                        Int((Float(Self.longAxisCells) * aspect).rounded()))
+    guard let (shortAxis, longAxis) = Self.gridCells(drawableWidth: drawableWidth,
+                                                     drawableHeight: drawableHeight) else { return }
 
-    if simA != nil, simB != nil, simWidth == shortAxis, simHeight == Self.longAxisCells { return }
+    if simA != nil, simB != nil, simWidth == shortAxis, simHeight == longAxis { return }
 
     if let old = simA { pendingTextureReleases.append((frame: frameNumber, texture: old)) }
     if let old = simB { pendingTextureReleases.append((frame: frameNumber, texture: old)) }
@@ -192,7 +194,7 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     simB = nil
 
     simWidth = shortAxis
-    simHeight = Self.longAxisCells
+    simHeight = longAxis
 
     guard let textures = Self.createSimTextures(device: device, width: simWidth, height: simHeight) else {
       Self.logger.error("Failed to create adaptive sim textures")

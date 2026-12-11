@@ -17,8 +17,8 @@ struct GameOfLifeViewTables {
 }
 
 extension GameOfLifeRenderer {
-  static let viewTableGaps = 49
-  static let viewTableDirections = 17
+  static let viewTableGaps = Int(GAME_OF_LIFE_VIEW_GAPS)
+  static let viewTableDirections = Int(GAME_OF_LIFE_VIEW_DIRECTIONS)
 
   static func makeViewTables(device: MTLDevice) -> GameOfLifeViewTables? {
     let tables = makeViewTables(device: device, data: NSDataAsset(name: "stn_view_table")?.data)

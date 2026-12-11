@@ -62,6 +62,7 @@ final class AbstractExpressionismRenderer: MetalVisualizerRenderer {
   var time: Float = 0
   var dt: Float = 1.0 / 60.0
   var lastFrameTime: CFTimeInterval = 0
+  var frameClock: () -> CFTimeInterval = { CACurrentMediaTime() }
   var wallClock: Float = 0
 
   var envelope: SIMD3<Float> = .zero
@@ -229,10 +230,12 @@ final class AbstractExpressionismRenderer: MetalVisualizerRenderer {
     let crack: [UInt8]
   }
 
-  static func create(device: MTLDevice) async -> AbstractExpressionismRenderer? {
-    async let pipelines = compilePipelines(device: device)
+  static func create(device: MTLDevice, pipelines compiled: Pipelines? = nil) async -> AbstractExpressionismRenderer? {
+    let needsCompile = compiled == nil
+    async let fresh = needsCompile ? await compilePipelines(device: device) : nil
     async let textureData = makeCPUTextureData()
-    guard let pipelines = await pipelines,
+    let freshPipelines = await fresh
+    guard let pipelines = compiled ?? freshPipelines,
           let textureData = await textureData else { return nil }
     guard let renderer = AbstractExpressionismRenderer(
       device: device, pipelines: pipelines, textureData: textureData
@@ -244,7 +247,7 @@ final class AbstractExpressionismRenderer: MetalVisualizerRenderer {
   }
 
   @concurrent
-  nonisolated private static func compilePipelines(device: MTLDevice) async -> Pipelines? {
+  nonisolated static func compilePipelines(device: MTLDevice) async -> Pipelines? {
     guard let compiler = GPUPipelineCompiler(device: device) else {
       return nil
     }

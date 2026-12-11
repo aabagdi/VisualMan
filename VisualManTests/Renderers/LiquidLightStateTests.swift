@@ -53,6 +53,8 @@ extension BaseSuite {
       #expect(abs(renderer.dt - 1.0 / 30.0) < 1e-6)
       _ = harness.step(dt: 0.001)
       #expect(abs(renderer.dt - 1.0 / 240.0) < 1e-6)
+      _ = harness.step(dt: 1.0 / 90.0)
+      #expect(renderer.dt == Float(harness.clock.lastGap))
 
       for _ in 0..<30 { _ = harness.step(audio: SIMD3(0.9, 0.9, 0.9)) }
       #expect(renderer.envelope.x > 0.5)

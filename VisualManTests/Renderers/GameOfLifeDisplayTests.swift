@@ -7,7 +7,6 @@
 
 #if !targetEnvironment(simulator)
 import Metal
-import QuartzCore
 import Testing
 @testable import VisualMan
 
@@ -35,14 +34,15 @@ extension BaseSuite {
     }
 
     @Test func warmthKeepsSteppingAfterTheTouchThenFadesAndStops() async throws {
-      let renderer = try await GameOfLifeRendererHarness().renderer
+      let harness = try await GameOfLifeRendererHarness()
+      let renderer = harness.renderer
       let ripple = GameOfLifeRippleParams()
       #expect(renderer.updateWarmth(ripple: ripple) == nil)
 
-      renderer.warmthActiveUntil = CACurrentMediaTime() + GameOfLifeRenderer.rippleFadeSeconds + 5
+      renderer.warmthActiveUntil = harness.clock.time + GameOfLifeRenderer.rippleFadeSeconds + 5
       #expect(renderer.updateWarmth(ripple: ripple)?.settleRate == 0)
 
-      renderer.warmthActiveUntil = CACurrentMediaTime() + GameOfLifeRenderer.rippleFadeSeconds / 2
+      renderer.warmthActiveUntil = harness.clock.time + GameOfLifeRenderer.rippleFadeSeconds / 2
       #expect(renderer.updateWarmth(ripple: ripple)?.settleRate == GameOfLifeRenderer.rippleFadeRate)
     }
 

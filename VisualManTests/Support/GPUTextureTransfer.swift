@@ -11,16 +11,10 @@ import Testing
 @testable import VisualMan
 
 @MainActor
-struct GPUTextureTransfer {
-  let device: MTLDevice
-  let queue: MTLCommandQueue
+struct GPUTextureTransfer<Renderer: MetalVisualizerRenderer> {
+  let renderer: Renderer
 
-  init(device: MTLDevice) throws {
-    self.device = device
-    queue = try #require(device.makeCommandQueue())
-  }
-
-  static func waitForFrames<R: MetalVisualizerRenderer>(of renderer: R) throws {
+  static func waitForFrames(of renderer: Renderer) throws {
     let target = renderer.frameNumber
     if renderer.sharedEvent.signaledValue < target {
       renderer.sharedEvent.wait(untilSignaledValue: target, timeoutMS: 5000)
@@ -28,23 +22,48 @@ struct GPUTextureTransfer {
     try #require(renderer.sharedEvent.signaledValue >= target)
   }
 
+  private func transfer(using staging: any MTLAllocation, _ encode: (GPUComputeEncoder) -> Void) throws {
+    renderer.residencySet.addAllocation(staging)
+    renderer.residencySet.commit()
+    defer {
+      renderer.residencySet.removeAllocation(staging)
+      renderer.residencySet.commit()
+    }
+    try Self.waitForFrames(of: renderer)
+    let encoder = try #require(renderer.beginFrame())
+    encoder.barrier(afterQueueStages: [.dispatch, .fragment, .blit], beforeStages: .blit)
+    encode(encoder)
+    encoder.barrier(afterStages: .blit, beforeQueueStages: [.dispatch, .fragment, .blit])
+    encoder.endEncoding()
+    renderer.commandBuffer.endCommandBuffer()
+    renderer.commandQueue.commit(renderer.commandBuffer, signaling: renderer.sharedEvent,
+                                 value: renderer.frameNumber)
+    try Self.waitForFrames(of: renderer)
+  }
+
+  private func stagingTexture(like texture: MTLTexture) throws -> MTLTexture {
+    let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: texture.pixelFormat,
+                                                              width: texture.width, height: texture.height,
+                                                              mipmapped: false)
+    descriptor.usage = .shaderRead
+    descriptor.storageMode = .shared
+    return try #require(renderer.device.makeTexture(descriptor: descriptor))
+  }
+
   func bytes(of texture: MTLTexture, slice: Int = 0) throws -> (data: [UInt8], bytesPerRow: Int) {
     let bytesPerPixel = try #require(Self.bytesPerPixel(texture.pixelFormat))
     let bytesPerRow = texture.width * bytesPerPixel
-    let length = bytesPerRow * texture.height
-    let staging = try #require(device.makeBuffer(length: length, options: .storageModeShared))
-    let commands = try #require(queue.makeCommandBuffer())
-    let blit = try #require(commands.makeBlitCommandEncoder())
-    blit.copy(from: texture, sourceSlice: slice, sourceLevel: 0, sourceOrigin: MTLOrigin(),
-              sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1),
-              to: staging, destinationOffset: 0, destinationBytesPerRow: bytesPerRow,
-              destinationBytesPerImage: length)
-    blit.endEncoding()
-    commands.commit()
-    commands.waitUntilCompleted()
-    try #require(commands.status == .completed)
-    let pointer = staging.contents().bindMemory(to: UInt8.self, capacity: length)
-    return (Array(UnsafeBufferPointer(start: pointer, count: length)), bytesPerRow)
+    let size = MTLSize(width: texture.width, height: texture.height, depth: 1)
+    let staging = try stagingTexture(like: texture)
+    try transfer(using: staging) {
+      $0.copy(sourceTexture: texture, sourceSlice: slice, sourceLevel: 0, sourceOrigin: MTLOrigin(),
+              sourceSize: size, destinationTexture: staging, destinationSlice: 0, destinationLevel: 0,
+              destinationOrigin: MTLOrigin())
+    }
+    var data = [UInt8](repeating: 0, count: bytesPerRow * texture.height)
+    staging.getBytes(&data, bytesPerRow: bytesPerRow,
+                     from: MTLRegion(origin: MTLOrigin(), size: size), mipmapLevel: 0)
+    return (data, bytesPerRow)
   }
 
   func floats(of texture: MTLTexture, slice: Int = 0) throws -> [Float] {
@@ -66,20 +85,17 @@ struct GPUTextureTransfer {
 
   func floats(of buffer: MTLBuffer, count: Int) throws -> [Float] {
     let length = count * MemoryLayout<Float>.stride
-    let staging = try #require(device.makeBuffer(length: length, options: .storageModeShared))
-    let commands = try #require(queue.makeCommandBuffer())
-    let blit = try #require(commands.makeBlitCommandEncoder())
-    blit.copy(from: buffer, sourceOffset: 0, to: staging, destinationOffset: 0, size: length)
-    blit.endEncoding()
-    commands.commit()
-    commands.waitUntilCompleted()
-    try #require(commands.status == .completed)
+    let staging = try #require(renderer.device.makeBuffer(length: length, options: .storageModeShared))
+    try transfer(using: staging) {
+      $0.copy(sourceBuffer: buffer, sourceOffset: 0, destinationBuffer: staging, destinationOffset: 0,
+              size: length)
+    }
     let pointer = staging.contents().bindMemory(to: Float.self, capacity: count)
     return Array(UnsafeBufferPointer(start: pointer, count: count))
   }
 
   func upload(_ values: [Float], to texture: MTLTexture) throws {
-    let raw: [UInt8]
+    var raw: [UInt8]
     switch texture.pixelFormat {
     case .r32Float, .rg32Float, .rgba32Float:
       raw = values.withUnsafeBytes { Array($0) }
@@ -91,18 +107,15 @@ struct GPUTextureTransfer {
     }
     let bytesPerRow = try #require(Self.bytesPerPixel(texture.pixelFormat)) * texture.width
     try #require(raw.count == bytesPerRow * texture.height)
-    let staging = try #require(raw.withUnsafeBytes {
-      device.makeBuffer(bytes: $0.baseAddress!, length: raw.count, options: .storageModeShared)
-    })
-    let commands = try #require(queue.makeCommandBuffer())
-    let blit = try #require(commands.makeBlitCommandEncoder())
-    blit.copy(from: staging, sourceOffset: 0, sourceBytesPerRow: bytesPerRow, sourceBytesPerImage: raw.count,
-              sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1),
-              to: texture, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
-    blit.endEncoding()
-    commands.commit()
-    commands.waitUntilCompleted()
-    try #require(commands.status == .completed)
+    let size = MTLSize(width: texture.width, height: texture.height, depth: 1)
+    let staging = try stagingTexture(like: texture)
+    staging.replace(region: MTLRegion(origin: MTLOrigin(), size: size), mipmapLevel: 0,
+                    withBytes: &raw, bytesPerRow: bytesPerRow)
+    try transfer(using: staging) {
+      $0.copy(sourceTexture: staging, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),
+              sourceSize: size, destinationTexture: texture, destinationSlice: 0, destinationLevel: 0,
+              destinationOrigin: MTLOrigin())
+    }
   }
 
   static func bytesPerPixel(_ format: MTLPixelFormat) -> Int? {

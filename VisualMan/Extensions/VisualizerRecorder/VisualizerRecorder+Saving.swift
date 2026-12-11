@@ -69,13 +69,22 @@ extension VisualizerRecorder {
       return false
     }
   }
-  nonisolated static func saveLateFinish(of finishing: Task<Bool, Never>, url: URL) async {
+  func saveLate(_ finishing: Task<Bool, Never>, url: URL) {
+    lateSaves[url] = Task { [weak self] in
+      let saved = await Self.saveLateFinish(of: finishing, url: url)
+      self?.lateSaves[url] = nil
+      self?.lateSaveHandler?(saved)
+    }
+  }
+  @concurrent
+  nonisolated static func saveLateFinish(of finishing: Task<Bool, Never>, url: URL) async -> Bool {
     guard await finishing.value, await saveToPhotos(url) else {
       recordingLogger.info("Kept unsaved recording \(url.lastPathComponent, privacy: .public) for the next launch")
-      return
+      return false
     }
     try? FileManager.default.removeItem(at: url)
     recordingLogger.info("Saved the recording after the writer finished late")
+    return true
   }
   nonisolated static func recoverInterruptedRecordings(createdBefore cutoff: Date) async {
     let fileManager = FileManager.default

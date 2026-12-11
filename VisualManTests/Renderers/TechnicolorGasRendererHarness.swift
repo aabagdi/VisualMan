@@ -16,16 +16,25 @@ struct TechnicolorGasRendererHarness {
   static let drawableSize = 160
   static let gridSize = 128
 
+  private static var compiled: (device: MTLDevice, pipelines: TechnicolorGasRenderer.Pipelines)?
+
   let renderer: TechnicolorGasRenderer
-  let transfer: GPUTextureTransfer
+  let transfer: GPUTextureTransfer<TechnicolorGasRenderer>
+  let clock = TestFrameClock()
 
   var width: Int { renderer.gridWidth }
   var height: Int { renderer.gridHeight }
 
   init() async throws {
-    let device = try #require(MTLCreateSystemDefaultDevice())
-    renderer = try #require(await TechnicolorGasRenderer.create(device: device))
-    transfer = try GPUTextureTransfer(device: device)
+    if Self.compiled == nil, let device = MTLCreateSystemDefaultDevice(),
+       let pipelines = await TechnicolorGasRenderer.compilePipelines(device: device) {
+      Self.compiled = (device, pipelines)
+    }
+    let compiled = try #require(Self.compiled)
+    renderer = try #require(await TechnicolorGasRenderer.create(device: compiled.device,
+                            pipelines: compiled.pipelines))
+    renderer.frameClock = { [clock] in clock.time }
+    transfer = GPUTextureTransfer(renderer: renderer)
     renderer.setSimulationDetail(Self.detail)
     renderer.ensureSimulationGrid(drawableWidth: Self.drawableSize, drawableHeight: Self.drawableSize)
     try #require(renderer.gridWidth == Self.gridSize && renderer.gridHeight == Self.gridSize)
@@ -53,6 +62,7 @@ struct TechnicolorGasRendererHarness {
                     drawableHeight: Int = TechnicolorGasRendererHarness.drawableSize) throws -> MTLTexture? {
     var output: MTLTexture?
     for _ in 0..<count {
+      clock.advance(by: 1.0 / 60.0)
       guard let texture = renderer.encodeFrame(bass: bass, mid: mid, high: high,
                                                drawableWidth: drawableWidth,
                                                drawableHeight: drawableHeight) else { continue }

@@ -26,12 +26,12 @@ extension GameOfLifeRenderer {
       return nil
     }
 
+    guard let encoder = beginFrame() else { return nil }
+    encoder.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
+
     let (shouldStep, params) = updateAudioAndParams(bass: bass, mid: mid)
     let ripple = updateRipple()
     let warmth = updateWarmth(ripple: ripple.params)
-
-    guard let encoder = beginFrame() else { return nil }
-    encoder.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
 
     encodeRipple(encoder: encoder, steps: ripple.steps, params: ripple.params)
     if let warmth {
@@ -76,7 +76,7 @@ extension GameOfLifeRenderer {
 
   func updateAudioAndParams(bass: Float, mid: Float) ->
   (shouldStep: Bool, params: GameOfLifeParams) {
-    let now = CACurrentMediaTime()
+    let now = frameClock()
     if lastFrameTime == 0 {
       dt = 1.0 / 60.0
     } else {
@@ -113,6 +113,10 @@ extension GameOfLifeRenderer {
     params.lineBlend = 1 - exp(-dt / Self.lineLoadSmoothingSeconds)
     params.lengthScale = displayLengthScale
     params.tilt = tilt
+    if let cellLayout {
+      params.cellSize = cellLayout.size
+      params.cellOrigin = cellLayout.origin
+    }
 
     if shouldStep && simWidth > 3 && simHeight > 3 {
       let gliderChance = min(0.5, max(0, (bass - 0.15) * 0.6))
