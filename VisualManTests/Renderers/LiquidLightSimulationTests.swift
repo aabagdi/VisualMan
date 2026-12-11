@@ -1,0 +1,148 @@
+//
+//  LiquidLightSimulationTests.swift
+//  VisualManTests
+//
+//  Created by Aadit Bagdi on 12/11/26.
+//
+
+#if !targetEnvironment(simulator)
+import Metal
+import Testing
+@testable import VisualMan
+
+extension BaseSuite {
+  @MainActor
+  @Suite struct LiquidLightSimulationTests {
+    @Test func seedLaysDownSharpInterfacesInEveryLayer() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let (phase, _) = try harness.makePhaseTextures(width: 64, height: 96)
+      try harness.seed(phase)
+      let values = try harness.transfer.floats(of: phase)
+      for layer in 0..<4 {
+        let field = channel(values, layer, of: 4)
+        #expect(field.allSatisfy { $0.isFinite && abs($0) <= 1.0001 })
+        #expect(field.contains { $0 > 0.9 }, "layer \(layer) has no oil")
+        #expect(field.contains { $0 < -0.9 }, "layer \(layer) has no water")
+        let interface = field.filter { abs($0) < 0.5 }.count
+        #expect(Float(interface) / Float(field.count) < 0.25, "layer \(layer) is mostly interface")
+      }
+    }
+
+    @Test func reductionAveragesTheDoubleWellDerivative() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let width = 50
+      let height = 37
+      let (phase, _) = try harness.makePhaseTextures(width: width, height: height)
+      var values = [Float]()
+      for y in 0..<height {
+        for x in 0..<width {
+          let u = Float(x) / Float(width)
+          let v = Float(y) / Float(height)
+          values += [sin(6.1 * u + 2.3 * v), 0.8 * cos(4.7 * v), u - v, 0.35]
+        }
+      }
+      values = values.map { Float(Float16($0)) }
+      try harness.transfer.upload(values, to: phase)
+      try harness.frame { harness.renderer.reduceMassMultiplier(encoder: $0, phase: phase) }
+      let lambda = try harness.transfer.floats(of: harness.renderer.lambdaBuffer, count: 4)
+      for layer in 0..<4 {
+        let expected = mean(channel(values, layer, of: 4).map { $0 * $0 * $0 - $0 })
+        #expect(abs(lambda[layer] - expected) < 1e-4, "layer \(layer): \(lambda[layer]) vs \(expected)")
+      }
+    }
+
+    @Test func relaxationConservesEachLayersOil() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let (phase, scratch) = try harness.makePhaseTextures(width: 64, height: 96, format: .rgba32Float)
+      try harness.seed(phase)
+      let before = try harness.layerMeans(phase)
+      let after = try harness.layerMeans(harness.relax(from: phase, scratch: scratch, steps: 150))
+      for layer in 0..<4 {
+        #expect(abs(after[layer] - before[layer]) < 4e-3, "layer \(layer): \(before[layer]) -> \(after[layer])")
+      }
+    }
+
+    @Test func noisyMixtureSeparatesIntoOilAndWater() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let width = 48
+      let height = 48
+      let (phase, scratch) = try harness.makePhaseTextures(width: width, height: height, format: .rgba32Float)
+      var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+      func noise() -> Float {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return Float(state >> 40) / Float(1 << 24) - 0.5
+      }
+      let values = (0..<(width * height * 4)).map { _ in 0.3 * noise() }
+      try harness.transfer.upload(values, to: phase)
+      let beforeMeans = try harness.layerMeans(phase)
+      let result = try harness.relax(from: phase, scratch: scratch, steps: 400)
+      let after = try harness.transfer.floats(of: result)
+      let afterMeans = (0..<4).map { mean(channel(after, $0, of: 4)) }
+      for layer in 0..<4 {
+        let field = channel(after, layer, of: 4)
+        #expect(field.allSatisfy { $0.isFinite && abs($0) <= 1.05 })
+        #expect(mean(field.map(abs)) > 0.6, "layer \(layer) stayed mixed")
+        #expect(abs(afterMeans[layer] - beforeMeans[layer]) < 1e-2)
+      }
+    }
+
+    @Test func relaxingASettledFlatFieldChangesNothing() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let (phase, scratch) = try harness.makePhaseTextures(width: 40, height: 40)
+      let values = [Float]((0..<(40 * 40)).map { _ -> [Float] in [1, -1, 1, -1] }.joined())
+      try harness.transfer.upload(values, to: phase)
+      let result = try harness.relax(from: phase, scratch: scratch, steps: 20)
+      let after = try harness.transfer.floats(of: result)
+      #expect(zip(after, values).allSatisfy { abs($0 - $1) < 1e-3 })
+    }
+
+    @Test func frameRendersAtTheRenderScaleWithFiniteLight() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let renderer = harness.renderer
+      let output = try harness.renderFrames(12, audio: SIMD3(0.6, 0.4, 0.3))
+      let width = Int((Float(LiquidLightRendererHarness.drawableWidth) * LiquidLightRenderer.renderScale).rounded())
+      let height = Int((Float(LiquidLightRendererHarness.drawableHeight) * LiquidLightRenderer.renderScale).rounded())
+      #expect(output.width == width && output.height == height)
+      #expect(output.pixelFormat == .rgba16Float)
+      #expect(renderer.simWidth == 48 && renderer.simHeight == 72)
+      #expect(renderer.sharedEvent.signaledValue == renderer.frameNumber)
+
+      let pixels = try harness.transfer.floats(of: output)
+      #expect(pixels.allSatisfy { $0.isFinite && $0 >= -1e-3 })
+      #expect(pixels.max() ?? 0 <= LiquidLightRenderer.maxHeadroom + 0.05)
+      let center = ((height / 2) * width + width / 2) * 4
+      #expect(pixels[center] + pixels[center + 1] + pixels[center + 2] > 0.05, "beam centre is dark")
+    }
+
+    @Test func sameAspectResizeCarriesThePhaseOver() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let renderer = harness.renderer
+      _ = try harness.renderFrames(3)
+      let oldPhase = try #require(renderer.frameTextures?.phase[0])
+
+      _ = try #require(renderer.ensureFrameTextures(width: 150, height: 225))
+      #expect(renderer.phaseCarryOver === oldPhase)
+      #expect(renderer.simValid)
+      #expect(renderer.pendingTextureReleases.count == 7)
+
+      _ = try #require(renderer.ensureFrameTextures(width: 225, height: 150))
+      #expect(renderer.phaseCarryOver == nil)
+      #expect(!renderer.simValid)
+
+      _ = try harness.renderFrames(2)
+      renderer.drainPendingReleases(&renderer.pendingTextureReleases)
+      #expect(renderer.pendingTextureReleases.isEmpty)
+    }
+
+    @Test func largeUpscaleReseedsInsteadOfStretching() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let renderer = harness.renderer
+      _ = try harness.renderFrames(2)
+      _ = try #require(renderer.ensureFrameTextures(width: 240, height: 360))
+      #expect(renderer.phaseCarryOver == nil)
+      #expect(!renderer.simValid)
+    }
+  }
+}
+
+#endif

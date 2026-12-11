@@ -177,7 +177,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     smoothedSpeed = 0.25
   }
 
-  private func ensureFrameTextures(width: Int, height: Int) -> FrameTextures? {
+  func ensureFrameTextures(width: Int, height: Int) -> FrameTextures? {
     if let existing = frameTextures, width == lastDrawableWidth, height == lastDrawableHeight {
       return existing
     }

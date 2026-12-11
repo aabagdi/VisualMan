@@ -135,7 +135,7 @@ extension TechnicolorGasRenderer {
     dyeSplats.removeAll(keepingCapacity: true)
   }
 
-  private struct SplatCluster {
+  struct SplatCluster {
     var minX: Int
     var minY: Int
     var maxX: Int
@@ -147,7 +147,7 @@ extension TechnicolorGasRenderer {
     }
   }
 
-  private func splatClusters(_ splats: [SplatParams]) -> [SplatCluster] {
+  func splatClusters(_ splats: [SplatParams]) -> [SplatCluster] {
     let rMult: Float = sqrt(6.0)
     var clusters: [SplatCluster] = []
     for (index, sp) in splats.enumerated() {
