@@ -7,6 +7,7 @@
 
 import AVFoundation
 import Accelerate
+import os
 
 actor BassHapticStream {
   struct Request: Sendable {
@@ -22,6 +23,8 @@ actor BassHapticStream {
 
   private typealias Constants = BassHapticAnalyzer.Constants
 
+  private static let logger = Logger(subsystem: "com.VisualMan", category: "BassHapticStream")
+
   private let url: URL
   private var isAccessing = false
   private var decoder: BassHapticDecoder?
@@ -34,6 +37,7 @@ actor BassHapticStream {
   private var committed = 0
   private var isPositioned = false
   private var histogram = BassLevelHistogram()
+  private var counted: [Range<Int>] = []
 
   init(url: URL) {
     self.url = url
@@ -51,17 +55,7 @@ actor BassHapticStream {
 
     let decoder = try openDecoder()
     let rate = decoder.rate
-    let start = Int((request.start * rate).rounded())
-    do {
-      if !isPositioned || start != committed {
-        reposition(decoder, to: start)
-        try decoder.decode(duration: Double(start - origin) / rate, low: &low, click: &click)
-      }
-      try decoder.decode(duration: Constants.blockDuration, low: &low, click: &click)
-    } catch {
-      isPositioned = false
-      throw error
-    }
+    try fill(decoder, from: Int((request.start * rate).rounded()))
     let windowEnd = origin + low.count
     let finalEnd = decoder.reachedEnd
       ? windowEnd
@@ -84,7 +78,10 @@ actor BassHapticStream {
 
     var kept: [BassPulse] = []
     var boundary = cap
-    if let reference = reference(including: envelope.envelope[(committed - origin)...]) {
+    let recent = uncounted(committed ..< origin + envelope.envelope.count).map {
+      envelope.envelope[($0.lowerBound - origin) ..< ($0.upperBound - origin)]
+    }
+    if let reference = reference(including: recent) {
       let pulses = BassHapticAnalyzer.pulses(
         in: envelope,
         click: click,
@@ -94,7 +91,10 @@ actor BassHapticStream {
       )
       (kept, boundary) = finalPulses(pulses, before: cap, knownThrough: finalEnd, limit: limit, rate: rate)
     }
-    histogram.add(envelope.envelope[(committed - origin) ..< (boundary - origin)])
+    for range in uncounted(committed ..< boundary) {
+      histogram.add(envelope.envelope[(range.lowerBound - origin) ..< (range.upperBound - origin)])
+    }
+    markCounted(committed ..< boundary)
     return commit(through: boundary, pulses: kept, from: startTime, windowEnd: windowEnd, decoder: decoder)
   }
 
@@ -121,6 +121,7 @@ actor BassHapticStream {
     } catch is CancellationError {
       throw CancellationError()
     } catch {
+      Self.logger.error("Bass haptic survey stopped after \(self.surveyed) snippets: \(error.localizedDescription)")
       surveyed = count
     }
     return true
@@ -130,14 +131,43 @@ actor BassHapticStream {
     reference(including: [])
   }
 
-  private func reference(including recent: ArraySlice<Float>) -> Float? {
+  private func reference(including recent: [ArraySlice<Float>]) -> Float? {
     var combined = histogram
-    combined.add(recent)
+    for values in recent {
+      combined.add(values)
+    }
     if let length = decoder?.length, survey.sampleCount > 0 {
       let unread = max(0, Double(length) - combined.sampleCount)
       combined.add(survey, weight: unread / survey.sampleCount)
     }
     return combined.reference()
+  }
+
+  private func uncounted(_ range: Range<Int>) -> [Range<Int>] {
+    var gaps: [Range<Int>] = []
+    var next = range.lowerBound
+    for done in counted where done.upperBound > next {
+      guard done.lowerBound < range.upperBound else { break }
+      if done.lowerBound > next {
+        gaps.append(next ..< done.lowerBound)
+      }
+      next = done.upperBound
+    }
+    if next < range.upperBound {
+      gaps.append(next ..< range.upperBound)
+    }
+    return gaps
+  }
+
+  private func markCounted(_ range: Range<Int>) {
+    guard !range.isEmpty else { return }
+    var merged = range
+    counted.removeAll { other in
+      guard other.lowerBound <= merged.upperBound, merged.lowerBound <= other.upperBound else { return false }
+      merged = min(merged.lowerBound, other.lowerBound) ..< max(merged.upperBound, other.upperBound)
+      return true
+    }
+    counted.insert(merged, at: counted.firstIndex { $0.lowerBound > merged.lowerBound } ?? counted.count)
   }
 
   private static func jitter(_ slot: Int) -> Double {
@@ -211,6 +241,19 @@ actor BassHapticStream {
   private func startAccessing() {
     if !isAccessing {
       isAccessing = url.startAccessingSecurityScopedResource()
+    }
+  }
+
+  private func fill(_ decoder: BassHapticDecoder, from start: Int) throws {
+    do {
+      if !isPositioned || start != committed {
+        reposition(decoder, to: start)
+        try decoder.decode(duration: Double(start - origin) / decoder.rate, low: &low, click: &click)
+      }
+      try decoder.decode(duration: Constants.blockDuration, low: &low, click: &click)
+    } catch {
+      isPositioned = false
+      throw error
     }
   }
 
@@ -317,59 +360,5 @@ nonisolated final class BassHapticDecoder {
     low.removeLast(low.count - count)
     click.removeLast(click.count - count)
     reachedEnd = true
-  }
-}
-
-nonisolated struct BassLevelHistogram {
-  private typealias Constants = BassHapticAnalyzer.Constants
-
-  private static let binCount = Int(
-    ((Constants.histogramCeilingDecibels - Constants.histogramFloorDecibels) / Constants.histogramStepDecibels)
-      .rounded(.up)
-  )
-
-  private var counts = [Double](repeating: 0, count: binCount)
-  private var peak: Float = 0
-  private(set) var sampleCount: Double = 0
-
-  mutating func add(_ values: ArraySlice<Float>) {
-    guard !values.isEmpty else { return }
-    peak = max(peak, vDSP.maximum(values))
-    sampleCount += Double(values.count)
-    let floor = pow(10, Constants.histogramFloorDecibels / 20)
-    let decibels = vDSP.amplitudeToDecibels(vDSP.clip(values, to: floor ... .greatestFiniteMagnitude), zeroReference: 1)
-    for value in decibels {
-      counts[Self.bin(for: value)] += 1
-    }
-  }
-
-  mutating func add(_ other: BassLevelHistogram, weight: Double) {
-    guard weight > 0 else { return }
-    peak = max(peak, other.peak)
-    sampleCount += other.sampleCount * weight
-    counts = vDSP.add(multiplication: (other.counts, weight), counts)
-  }
-
-  func reference() -> Float? {
-    guard peak > Constants.silenceAmplitude else { return nil }
-    let threshold = Self.bin(for: 20 * log10(peak * Constants.activeFraction))
-    let total = counts[threshold...].reduce(0, +)
-    guard total > 0 else { return nil }
-
-    let rank = max(0, total - 1) * Double(Constants.referencePercentile)
-    var seen: Double = 0
-    for bin in threshold ..< counts.count {
-      seen += counts[bin]
-      if seen > rank {
-        let decibels = Constants.histogramFloorDecibels + (Float(bin) + 0.5) * Constants.histogramStepDecibels
-        return min(peak, pow(10, decibels / 20))
-      }
-    }
-    return peak
-  }
-
-  private static func bin(for decibels: Float) -> Int {
-    let index = Int((decibels - Constants.histogramFloorDecibels) / Constants.histogramStepDecibels)
-    return min(max(index, 0), binCount - 1)
   }
 }

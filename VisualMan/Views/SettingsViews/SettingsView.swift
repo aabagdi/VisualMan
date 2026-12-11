@@ -8,6 +8,7 @@
 import SwiftUI
 import Dependencies
 import Intents
+import Sharing
 
 struct SettingsView: View {
   @Environment(\.dismiss) private var dismiss
@@ -81,11 +82,13 @@ struct SettingsView: View {
         Text("Performance")
       } footer: {
         Text("""
-          Lower quality draws Navier-Stokes, '60s Liquid Light, LCD Game of Life and Abstract \
+          Lower quality draws Technicolor Gas, '60s Liquid Light, LCD Game of Life and Abstract \
           Expressionism with less detail, which helps older devices keep up and saves battery. \
           Automatic uses \(Text(qualityManager.recommended.displayName)) on this device.
           """)
       }
+
+      RecordingFormatSection()
 
       Section {
         Toggle(
@@ -122,6 +125,27 @@ struct SettingsView: View {
           dismiss()
         }
       }
+    }
+  }
+}
+
+private struct RecordingFormatSection: View {
+  @Shared(.visualizerRecordingFormat) private var format
+
+  var body: some View {
+    Section {
+      Picker("Format", systemImage: "record.circle", selection: Binding($format)) {
+        ForEach(VisualizerRecordingFormat.allCases, id: \.self) { format in
+          Text(format.displayName)
+        }
+      }
+    } header: {
+      Text("Recording")
+    } footer: {
+      Text("""
+        HDR keeps the bright highlights of Technicolor Gas, '60s Liquid Light and Abstract Expressionism \
+        and looks best on HDR screens. SDR looks the same on every screen.
+        """)
     }
   }
 }

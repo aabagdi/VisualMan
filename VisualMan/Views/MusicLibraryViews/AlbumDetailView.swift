@@ -31,6 +31,7 @@ struct AlbumDetailView: View {
     let sortedSongs = album.items.sorted {
       ($0.discNumber, $0.albumTrackNumber) < ($1.discNumber, $1.albumTrackNumber)
     }
+    let discNumbers = Set(sortedSongs.map(\.discNumber)).sorted()
     
     List {
       Section {
@@ -75,55 +76,68 @@ struct AlbumDetailView: View {
         .listRowBackground(Color.clear)
       }
       
-      Section {
-        ForEach(sortedSongs.enumerated(), id: \.element.persistentID) { index, song in
-          let isCurrentSong = song.assetURL == audioManager.currentAudioSourceURL
-          NavigationLink {
-            MusicPlayerView(sortedSongs, startingIndex: index)
-          } label: {
-            HStack(spacing: 12) {
-              if isCurrentSong {
-                NowPlayingIndicatorView(isAnimating: audioManager.isPlaying)
-                  .foregroundStyle(.tint)
-                  .frame(minWidth: 20, alignment: .trailing)
-              } else {
-                Text("\(song.albumTrackNumber)")
-                  .font(.subheadline)
-                  .foregroundStyle(.secondary)
-                  .frame(minWidth: 20, alignment: .trailing)
-              }
-              
-              VStack(alignment: .leading, spacing: 2) {
-                Text(song.title ?? String(localized: "Unknown"))
-                  .font(.body)
-                  .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                  .foregroundStyle(isCurrentSong ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                
-                if album.representativeItem?.isCompilation == true,
-                   let artist = song.artist {
-                  Text(artist)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
-                }
-              }
-              
-              Spacer()
-              
-              if let duration = song.playbackDuration.formattedDuration() {
-                Text(duration)
-                  .font(.subheadline)
-                  .foregroundStyle(.secondary)
-              }
-            }
-            .padding(.vertical, 4)
+      ForEach(discNumbers, id: \.self) { disc in
+        Section {
+          ForEach(
+            sortedSongs.enumerated().filter { $0.element.discNumber == disc },
+            id: \.element.persistentID
+          ) { index, song in
+            songRow(song, at: index, in: sortedSongs)
           }
-          .accessibilityAddTraits(isCurrentSong ? .isSelected : [])
+        } header: {
+          if discNumbers.count > 1 {
+            Text("\(Image(systemName: "opticaldisc")) Disc \(disc)")
+          }
         }
       }
     }
     .listStyle(.insetGrouped)
     .modifier(SettingsToolbarButton())
   }
-  
+
+  @ViewBuilder
+  private func songRow(_ song: MPMediaItem, at index: Int, in sortedSongs: [MPMediaItem]) -> some View {
+    let isCurrentSong = song.assetURL == audioManager.currentAudioSourceURL
+    NavigationLink {
+      MusicPlayerView(sortedSongs, startingIndex: index)
+    } label: {
+      HStack(spacing: 12) {
+        if isCurrentSong {
+          NowPlayingIndicatorView(isAnimating: audioManager.isPlaying)
+            .foregroundStyle(.tint)
+            .frame(minWidth: 20, alignment: .trailing)
+        } else {
+          Text("\(song.albumTrackNumber)")
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .frame(minWidth: 20, alignment: .center)
+        }
+              
+        VStack(alignment: .leading, spacing: 2) {
+          Text(song.title ?? String(localized: "Unknown"))
+            .font(.body)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+            .foregroundStyle(isCurrentSong ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                
+          if album.representativeItem?.isCompilation == true,
+             let artist = song.artist {
+            Text(artist)
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+              .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+          }
+        }
+              
+        Spacer()
+              
+        if let duration = song.playbackDuration.formattedDuration() {
+          Text(duration)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .padding(.vertical, 4)
+    }
+    .accessibilityAddTraits(isCurrentSong ? .isSelected : [])
+  }
 }

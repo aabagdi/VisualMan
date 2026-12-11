@@ -27,6 +27,12 @@ extension SharedKey where Self == AppStorageKey<Double>.Default {
   }
 }
 
+extension SharedKey where Self == AppStorageKey<VisualizerRecordingFormat>.Default {
+  static var visualizerRecordingFormat: Self {
+    Self[.appStorage("visualizerRecordingFormat"), default: .hdr]
+  }
+}
+
 extension SharedKey where Self == AppStorageKey<VisualizerUsage>.Default {
   static var visualizerUsage: Self {
     Self[.appStorage("visualizerUsage"), default: VisualizerUsage()]

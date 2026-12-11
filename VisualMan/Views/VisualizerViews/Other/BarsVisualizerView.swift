@@ -10,6 +10,7 @@ import Dependencies
 
 struct BarsVisualizerView: View {
   @Dependency(AudioEngineManager.self) private var audioManager
+  @Dependency(VisualizerRecorder.self) private var recorder
 
   @State private var smoothedBars: [32 of Float] = .init(repeating: 0.0)
 
@@ -60,5 +61,8 @@ struct BarsVisualizerView: View {
       bars[i] += (target - bars[i]) * factor
     }
     smoothedBars = bars
+    if recorder.isRecording {
+      recorder.recordBarsFrame(levels: bars)
+    }
   }
 }

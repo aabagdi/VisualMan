@@ -12,11 +12,33 @@ import os
 
 extension AudioCAMetalLayerView.Coordinator {
   func recoverFromStalledPresents() {
+    heldFrame = nil
     guard let presentEvent, presentEvent.signaledValue < presentCount else { return }
     presentEvent.wait(untilSignaledValue: presentCount, timeoutMS: 250)
     if presentEvent.signaledValue < presentCount {
       presentEvent.signaledValue = presentCount
     }
+  }
+
+  func holdFrame(_ texture: MTLTexture, submitted: CFTimeInterval) {
+    heldFrame = texture
+    let pacer = pacer
+    let completed: @Sendable (any MTLSharedEvent, UInt64) -> Void = { _, _ in
+      pacer.computeCompleted(submitted: submitted)
+    }
+    renderer.sharedEvent.notify(computeListener, atValue: renderer.frameNumber, block: completed)
+  }
+
+  func presentHeldFrame(pipeline: any MTLRenderPipelineState,
+                        layer: CAMetalLayer,
+                        skipsAfterWait limit: CFTimeInterval?) -> Bool {
+    guard let texture = heldFrame else { return false }
+    heldFrame = nil
+    guard let drawable = pacer.acquireDrawable(skipsAfterWait: limit, layer.nextDrawable) else { return false }
+    return presentFrame(pipeline: pipeline,
+                        intermediateTex: texture,
+                        drawable: drawable,
+                        submitted: CACurrentMediaTime())
   }
 
   private func beginPresent(event: any MTLSharedEvent) -> Int? {
@@ -40,17 +62,19 @@ extension AudioCAMetalLayerView.Coordinator {
     guard let presentCommandBuffer, let presentEvent, let slot = beginPresent(event: presentEvent) else {
       return false
     }
-    let allocator = presentAllocators[slot]
-    allocator.reset()
+    presentAllocators[slot].reset()
     let table = blitArgumentTables.flatMap { $0.isEmpty ? nil : $0[slot] }
 
+    var recordedFrame: RecordedVideoFrame?
     let drew = Self.encodeBlitPass(into: presentCommandBuffer,
-                                   allocator: allocator,
+                                   allocator: presentAllocators[slot],
                                    target: drawable.texture,
                                    clearColor: clearColor,
                                    pipeline: pipeline,
                                    table: table,
-                                   source: intermediateTex)
+                                   source: intermediateTex) { commandBuffer in
+      recordedFrame = self.encodeRecordingFrame(into: commandBuffer, source: intermediateTex, slot: slot)
+    }
     guard drew else {
       blitLogger.error("Present pass could not be encoded; dropping the drawable")
       Self.commitPresent(presentCommandBuffer, on: renderer.commandQueue, drawable: nil,
@@ -63,12 +87,14 @@ extension AudioCAMetalLayerView.Coordinator {
     let firstFrameState = intermediateTex != nil ? firstFrameState : nil
     if firstFrameState != nil { self.firstFrameState = nil }
     let gate = renderer.commandQueue.presentsWithCommandBuffer ? nil : PresentGate()
-    let completion: @Sendable ((any Error)?) -> Void = { error in
+    let completion: @Sendable ((any Error)?) -> Void = { [recordedFrame] error in
       if let firstFrameState {
         pointsOfInterest.endInterval("Time to First Frame", firstFrameState)
       }
       if let error {
         blitLogger.error("Present pass failed: \(error.localizedDescription, privacy: .public)")
+      } else {
+        recordedFrame?.deliver()
       }
       guard let gate else {
         if error == nil { pacer?.frameCompleted(submitted: submitted) }

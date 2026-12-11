@@ -16,10 +16,12 @@ nonisolated final class FramePacer: Sendable {
   static let stepUpLoad = 0.95
   static let blockedDrawableLoad = 0.5
   static let offGridPeriod = 0.9
+  static let offGridTicks = 24
 
   private struct State {
     var lastCompletion: CFTimeInterval = 0
     var costs: [CFTimeInterval] = []
+    var computeCost: CFTimeInterval = 0
     var skipsNextFrame = false
   }
 
@@ -42,11 +44,20 @@ nonisolated final class FramePacer: Sendable {
     }
   }
 
+  func computeCompleted(submitted: CFTimeInterval) {
+    let now = CACurrentMediaTime()
+    state.withLock { state in
+      state.computeCost += max(now - max(submitted, state.lastCompletion), 0)
+      state.lastCompletion = max(now, state.lastCompletion)
+    }
+  }
+
   func frameCompleted(submitted: CFTimeInterval) {
     let now = CACurrentMediaTime()
     state.withLock { state in
-      state.costs.append(now - max(submitted, state.lastCompletion))
-      state.lastCompletion = now
+      state.costs.append(state.computeCost + max(now - max(submitted, state.lastCompletion), 0))
+      state.computeCost = 0
+      state.lastCompletion = max(now, state.lastCompletion)
     }
   }
 
@@ -80,6 +91,7 @@ nonisolated final class FramePacer: Sendable {
     private var proven = 0
     private var probeWait = Governor.firstProbeWait
     private var regridWait = 1
+    private var offGridTicks = 0
 
     private var isSettlingUp: Bool { raised && isSettling }
 
@@ -91,6 +103,17 @@ nonisolated final class FramePacer: Sendable {
 
     mutating func restart() {
       self = Governor(rate: rate)
+    }
+
+    mutating func tick(isOffGrid: Bool) -> Int {
+      guard isOffGrid else {
+        offGridTicks = 0
+        return rate
+      }
+      offGridTicks += 1
+      guard offGridTicks >= FramePacer.offGridTicks,
+            let lower = FramePacer.rates.first(where: { $0 < rate }) else { return rate }
+      return regrid(to: lower)
     }
 
     mutating func update(cost: CFTimeInterval, displayPeriod: CFTimeInterval, isOffGrid: Bool) -> Int {
@@ -152,6 +175,7 @@ nonisolated final class FramePacer: Sendable {
       overloaded = 0
       calm = 0
       proven = 0
+      offGridTicks = 0
       return rate
     }
   }

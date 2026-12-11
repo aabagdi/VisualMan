@@ -27,7 +27,7 @@ Files in this project licensed under CC BY-NC 4.0:
 ===============================================================================
 
 TECHNICOLOR NO. IV DYE SPECTRA
-The Technicolor No. IV print in the Navier-Stokes visualizer uses
+The Technicolor No. IV print in the Technicolor Gas visualizer uses
 spectral coefficients by Jan Lohse in spectral_film_lut and measurements
 in the Timeline of Historical Film Colors by Barbara Flückiger.
 
@@ -58,12 +58,12 @@ Data used in the Technicolor No. IV emulation in this project:
     technicolor_iv.py), resampled to 400-720 nm in 16 nm steps, with
     the shared base density removed, and normalized to unit peak
     density for the rendering pipeline, in
-    NavierStokesCompute.metal (kTechnicolorDyeLog2)
+    TechnicolorGasCompute.metal (kTechnicolorDyeLog2)
 
 ===============================================================================
 
 COVECTOR FLUIDS
-The fluid solver in the Navier-Stokes visualizer implements the method
+The fluid solver in the Technicolor Gas visualizer implements the method
 described in:
 
   Mohammad Sina Nabizadeh, Stephanie Wang, Ravi Ramamoorthi, and Albert
@@ -76,7 +76,7 @@ source code from the authors' reference implementation is included.
 ===============================================================================
 
 STOCHASTIC FILM GRAIN
-The film grain in the Navier-Stokes visualizer is adapted from the model
+The film grain in the Technicolor Gas visualizer is adapted from the model
 described in:
 
   A Newson, Julie Delon, B Galerne. A Stochastic Film Grain Model for
@@ -89,7 +89,7 @@ source code from the authors' reference implementation is included.
 ===============================================================================
 
 PROJECTOR FOCUS BREATHING AND RECORD SHARPNESS
-The focus breathing in the Navier-Stokes visualizer (the picture going
+The focus breathing in the Technicolor Gas visualizer (the picture going
 soft as the film bows in the projector gate under the lamp's heat) and
 the softer cyan record of its Technicolor print are informed by the
 following sources.

@@ -55,6 +55,8 @@ struct OscilloscopeVisualizerView: View {
   @State private var phosphorTrail: [Float] = .init(repeating: 0.0, count: Constants.displayPointCount)
 
   @Dependency(AudioEngineManager.self) private var audioManager
+  @Dependency(VisualizerRecorder.self) private var recorder
+  @Environment(\.self) private var environment
 
   private func retention(_ perFrame: Float, dt: Float) -> Float {
     pow(perFrame, dt * Constants.referenceFrameRate)
@@ -123,6 +125,21 @@ struct OscilloscopeVisualizerView: View {
       }
     }
     return path
+  }
+
+  private func recordFrame(waveform: [Float], trail: [Float]) {
+    let audioEnergy = Double(audio.bass + audio.mid + audio.high) / 3.0
+    let brightness = min(0.7 + audioEnergy * 0.3, 1.0)
+    let colors = [
+      Color(red: 0.02, green: 0.03, blue: 0.02),
+      Color.green,
+      Color(hue: 0.33, saturation: 0.5, brightness: brightness * 0.6),
+      Color(hue: 0.33, saturation: 0.8, brightness: brightness),
+    ].map { color in
+      let resolved = color.resolve(in: environment)
+      return SIMD4<Float>(resolved.red, resolved.green, resolved.blue, 1)
+    }
+    recorder.recordOscilloscopeFrame(waveform: waveform, trail: trail, colors: colors)
   }
 
   var body: some View {
@@ -257,6 +274,9 @@ struct OscilloscopeVisualizerView: View {
 
         phosphorTrail = trail
         smoothedWaveform = smoothed
+        if recorder.isRecording {
+          recordFrame(waveform: smoothed, trail: trail)
+        }
       }
       .ignoresSafeArea()
       .accessibilityHidden(true)

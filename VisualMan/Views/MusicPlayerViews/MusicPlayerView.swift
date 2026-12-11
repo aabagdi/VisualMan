@@ -43,19 +43,12 @@ struct MusicPlayerView: View {
 
       PlayerControlsLayer(model: model)
 
-      Text("Screenshot Saved")
-        .font(.subheadline)
-        .fontWeight(.semibold)
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(toastBackground, in: Capsule())
-        .opacity(model.showsScreenshotToast ? 1 : 0)
-        .animation(.easeInOut(duration: 0.35), value: model.showsScreenshotToast)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .padding(.top, 12)
-        .allowsHitTesting(false)
-        .accessibilityHidden(!model.showsScreenshotToast)
+      PlayerToast(text: Text("Screenshot Saved"), isVisible: model.showsScreenshotToast,
+                  background: toastBackground)
+
+      PlayerToast(text: Text(model.recordingToast?.message ?? "Recording Saved"),
+                  isVisible: model.recordingToast != nil,
+                  background: toastBackground)
     }
     .accessibilityAction(.magicTap) {
       model.magicTapped()
@@ -92,17 +85,17 @@ struct MusicPlayerView: View {
           .accessibilityLabel("Clear Canvas")
         }
 
-        if model.visualizerSelection.current == .navierStokes {
+        if model.visualizerSelection.current == .technicolorGas {
           Menu {
-            Picker("Solver", selection: Bindable(model.visualizerSelection).navierStokesSolver) {
-              ForEach(NavierStokesSolver.allCases, id: \.self) { mode in
+            Picker("Solver", selection: Bindable(model.visualizerSelection).technicolorGasSolver) {
+              ForEach(TechnicolorGasSolver.allCases, id: \.self) { mode in
                 Text(mode.displayName)
               }
             }
           } label: {
             Image(systemName: "graph.2d")
           }
-          .accessibilityLabel("Navier-Stokes Solver Mode")
+          .accessibilityLabel("Technicolor Gas Solver Mode")
         }
         #endif
 
@@ -112,6 +105,17 @@ struct MusicPlayerView: View {
           Image(systemName: "camera")
         }
         .accessibilityLabel("Capture Screenshot")
+
+        #if !targetEnvironment(simulator)
+        Button {
+          Task { await model.recordButtonTapped() }
+        } label: {
+          Image(systemName: model.recorder.isRecording ? "stop.circle.fill" : "record.circle")
+            .foregroundStyle(model.recorder.isRecording ? AnyShapeStyle(.red) : AnyShapeStyle(.black))
+            .symbolEffect(.pulse, isActive: model.recorder.isRecording)
+        }
+        .accessibilityLabel(model.recorder.isRecording ? Text("Stop Recording") : Text("Record Video"))
+        #endif
       }
 
       ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -153,6 +157,28 @@ struct MusicPlayerView: View {
     } else {
       AnyShapeStyle(.ultraThinMaterial)
     }
+  }
+}
+
+private struct PlayerToast: View {
+  let text: Text
+  let isVisible: Bool
+  let background: AnyShapeStyle
+
+  var body: some View {
+    text
+      .font(.subheadline)
+      .fontWeight(.semibold)
+      .foregroundStyle(.white)
+      .padding(.horizontal, 16)
+      .padding(.vertical, 10)
+      .background(background, in: Capsule())
+      .opacity(isVisible ? 1 : 0)
+      .animation(.easeInOut(duration: 0.35), value: isVisible)
+      .frame(maxHeight: .infinity, alignment: .top)
+      .padding(.top, 12)
+      .allowsHitTesting(false)
+      .accessibilityHidden(!isVisible)
   }
 }
 
@@ -284,7 +310,7 @@ private struct PlayerControlsLayer: View {
   }
 }
 
-extension NavierStokesSolver {
+extension TechnicolorGasSolver {
   var displayName: LocalizedStringResource {
     switch self {
     case .pressureMultigrid: "V-grid solver (more realistic)"

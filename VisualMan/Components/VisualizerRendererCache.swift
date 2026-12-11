@@ -73,9 +73,9 @@ final class VisualizerRendererCache {
 
   func preWarm() async {
     guard let device = getOrCreateDevice() else { return }
-    async let ns: NavierStokesRenderer? = renderer(
-      NavierStokesRenderer.self
-    ) { await NavierStokesRenderer.create(device: device) }
+    async let ns: TechnicolorGasRenderer? = renderer(
+      TechnicolorGasRenderer.self
+    ) { await TechnicolorGasRenderer.create(device: device) }
     async let ll: LiquidLightRenderer? = renderer(
       LiquidLightRenderer.self
     ) { await LiquidLightRenderer.create(device: device) }

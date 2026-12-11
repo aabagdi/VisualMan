@@ -127,7 +127,8 @@ extension AudioCAMetalLayerView.Coordinator {
                              clearColor: MTLClearColor,
                              pipeline: any MTLRenderPipelineState,
                              table: GPUArgumentTable?,
-                             source: MTLTexture?) -> Bool {
+                             source: MTLTexture?,
+                             encodeMore: ((GPUCommandBuffer) -> Void)? = nil) -> Bool {
     commandBuffer.beginCommandBuffer(allocator: allocator)
     defer { commandBuffer.endCommandBuffer() }
     switch (commandBuffer, table) {
@@ -159,6 +160,7 @@ extension AudioCAMetalLayerView.Coordinator {
       assertionFailure("Blit argument table does not belong to the command buffer's backend")
       return false
     }
+    encodeMore?(commandBuffer)
     return true
   }
 

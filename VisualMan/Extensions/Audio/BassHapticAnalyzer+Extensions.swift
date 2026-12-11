@@ -138,8 +138,9 @@ nonisolated extension BassHapticAnalyzer {
 
   private static func pulse(from open: OpenPulse, to end: Int, releaseLimit: Int?, signals: Signals) -> [BassPulse] {
     let rate = signals.rate
-    guard end > open.start,
-          vDSP.maximum(signals.intensity[open.start ... end]) >= Constants.minimumPulseIntensity else { return [] }
+    guard end > open.start else { return [] }
+    let peak = vDSP.maximum(signals.intensity[open.start ... end])
+    guard peak > 0 else { return [] }
 
     var points = simplified(Array(signals.intensity[open.start ... end]), tolerance: Constants.envelopeTolerance)
       .map { BassPulse.Point(time: Double($0.offset) / rate, intensity: $0.value) }
@@ -176,7 +177,7 @@ nonisolated extension BassHapticAnalyzer {
     let range = Constants.attackRise
     let strength = min(1, max(0, (rise - range.lowerBound) / (range.upperBound - range.lowerBound)))
     let peak = vDSP.maximum(signals.intensity[ahead])
-    guard strength * min(peak, 1) >= Constants.minimumTransientIntensity else { return nil }
+    guard strength > 0, peak > 0 else { return nil }
 
     return BassPulse.Transient(
       attack: strength,
@@ -189,7 +190,9 @@ nonisolated extension BassHapticAnalyzer {
     var keep = [Bool](repeating: false, count: values.count)
     keep[0] = true
     keep[values.count - 1] = true
-    var spans = [(0, values.count - 1)]
+    let peak = Int(vDSP.indexOfMaximum(values).0)
+    keep[peak] = true
+    var spans = [(0, peak), (peak, values.count - 1)]
 
     while let (first, last) = spans.popLast() {
       guard last - first > 1 else { continue }

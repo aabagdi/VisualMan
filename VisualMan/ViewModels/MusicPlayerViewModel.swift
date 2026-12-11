@@ -18,8 +18,10 @@ final class MusicPlayerViewModel {
 
   var prefersHiddenControls = false
   var showsScreenshotToast = false
+  var recordingToast: RecordingToast?
 
   @ObservationIgnored private var screenshotToastGeneration = 0
+  @ObservationIgnored private var recordingToastGeneration = 0
 
   @ObservationIgnored @Dependency(AudioEngineManager.self) var audioManager
   @ObservationIgnored @Dependency(\.playbackEngine) private var engine
@@ -28,6 +30,7 @@ final class MusicPlayerViewModel {
   @ObservationIgnored @Dependency(VisualizerSelection.self) var visualizerSelection
   @ObservationIgnored @Dependency(VisualizerRendererCache.self) private var rendererCache
   @ObservationIgnored @Dependency(VisualizerSnapshotter.self) var snapshotter
+  @ObservationIgnored @Dependency(VisualizerRecorder.self) var recorder
   @ObservationIgnored @Dependency(VisualizerUsageManager.self) private var usageManager
   @ObservationIgnored @Dependency(\.continuousClock) private var clock
 
@@ -41,12 +44,18 @@ final class MusicPlayerViewModel {
   }
 
   func onAppear() {
+    recorder.automaticStopHandler = { [weak self] saved in
+      Task { await self?.showRecordingToast(saved ? .saved : .failed) }
+    }
     playback.playerAppeared()
     playback.start(audioSources: audioSources, startingIndex: startingIndex)
   }
 
   func onDisappear() {
     playback.playerDisappeared()
+    if recorder.isRecording {
+      Task { _ = await recorder.stop() }
+    }
   }
 
   func task() async {
@@ -107,6 +116,32 @@ final class MusicPlayerViewModel {
     }
   }
 
+  func recordButtonTapped() async {
+    if recorder.isRecording {
+      await showRecordingToast(await recorder.stop() ? .saved : .failed)
+    } else if recorder.start() {
+      var announcement = AttributedString(localized: "Recording Started")
+      announcement.accessibilitySpeechAnnouncementPriority = .high
+      AccessibilityNotification.Announcement(announcement).post()
+    } else {
+      await showRecordingToast(.couldNotStart)
+    }
+  }
+
+  private func showRecordingToast(_ toast: RecordingToast) async {
+    var announcement = AttributedString(localized: toast.message)
+    announcement.accessibilitySpeechAnnouncementPriority = .high
+    AccessibilityNotification.Announcement(announcement).post()
+
+    recordingToastGeneration += 1
+    let generation = recordingToastGeneration
+    recordingToast = toast
+    try? await clock.sleep(for: .seconds(2))
+    if generation == recordingToastGeneration {
+      recordingToast = nil
+    }
+  }
+
   #if !targetEnvironment(simulator)
   func clearCanvasButtonTapped() {
     rendererCache.renderer(AbstractExpressionismRenderer.self)?.reset()
@@ -123,4 +158,18 @@ final class MusicPlayerViewModel {
   #else
   private func seedPaletteForCurrentSong() {}
   #endif
+}
+
+enum RecordingToast: Equatable {
+  case saved
+  case failed
+  case couldNotStart
+
+  var message: LocalizedStringResource {
+    switch self {
+    case .saved: "Recording Saved"
+    case .failed: "Recording Couldn't Be Saved"
+    case .couldNotStart: "Recording Couldn't Start"
+    }
+  }
 }

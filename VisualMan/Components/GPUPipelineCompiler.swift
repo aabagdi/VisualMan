@@ -60,18 +60,43 @@ nonisolated enum GPUPipelineCompiler {
   }
 
   func makeRenderPipelineState(vertex: String, fragment: String, library: any MTLLibrary,
-                               pixelFormat: MTLPixelFormat) throws -> any MTLRenderPipelineState {
+                               pixelFormat: MTLPixelFormat,
+                               fragmentConstants: MTLFunctionConstantValues? = nil,
+                               fragmentLinkedFunctions: [String] = []) throws
+  -> any MTLRenderPipelineState {
     switch self {
     case .metal4(let compiler):
       let descriptor = MTL4RenderPipelineDescriptor()
       descriptor.vertexFunctionDescriptor = Self.functionDescriptor(vertex, library: library)
-      descriptor.fragmentFunctionDescriptor = Self.functionDescriptor(fragment, library: library)
+      let fragmentFunction = Self.functionDescriptor(fragment, library: library)
+      if let fragmentConstants {
+        let specialized = MTL4SpecializedFunctionDescriptor()
+        specialized.functionDescriptor = fragmentFunction
+        specialized.constantValues = fragmentConstants
+        descriptor.fragmentFunctionDescriptor = specialized
+      } else {
+        descriptor.fragmentFunctionDescriptor = fragmentFunction
+      }
+      if !fragmentLinkedFunctions.isEmpty {
+        let linking = MTL4StaticLinkingDescriptor()
+        linking.functionDescriptors = fragmentLinkedFunctions.map { Self.functionDescriptor($0, library: library) }
+        descriptor.fragmentStaticLinkingDescriptor = linking
+      }
       descriptor.colorAttachments[0].pixelFormat = pixelFormat
       return try compiler.makeRenderPipelineState(descriptor: descriptor)
     case .metal3(let device):
       let descriptor = MTLRenderPipelineDescriptor()
       descriptor.vertexFunction = try Self.function(vertex, library: library)
-      descriptor.fragmentFunction = try Self.function(fragment, library: library)
+      descriptor.fragmentFunction = if let fragmentConstants {
+        try library.makeFunction(name: fragment, constantValues: fragmentConstants)
+      } else {
+        try Self.function(fragment, library: library)
+      }
+      if !fragmentLinkedFunctions.isEmpty {
+        let linked = MTLLinkedFunctions()
+        linked.functions = try fragmentLinkedFunctions.map { try Self.function($0, library: library) }
+        descriptor.fragmentLinkedFunctions = linked
+      }
       descriptor.colorAttachments[0].pixelFormat = pixelFormat
       return try device.makeRenderPipelineState(descriptor: descriptor)
     }

@@ -360,4 +360,8 @@ extension AudioEngineManager {
       return
     }
   }
+
+  var recordingAudioFormat: AVAudioFormat? {
+    engine?.mainMixerNode.outputFormat(forBus: 0)
+  }
 }

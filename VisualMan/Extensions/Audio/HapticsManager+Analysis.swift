@@ -19,37 +19,47 @@ extension HapticsManager {
     let (wake, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     analysisWake = continuation
     continuation.yield()
-    analysisTask = Task(priority: .utility) { [weak self] in
-      do {
-        for await _ in wake {
-          while self != nil {
-            if let request = self?.nextAnalysisRequest() {
-              let segment = try await stream.analyze(request)
-              guard !Task.isCancelled, let self else { return }
-              self.track?.insert(segment.pulses, covering: segment.range)
-              self.track?.reference = segment.reference
-            } else if self?.isSurveyComplete == false {
-              let surveyed = try await stream.surveyStep()
-              let reference = await stream.reference()
-              guard !Task.isCancelled, let self else { return }
-              self.track?.reference = reference
-              if !surveyed {
-                self.finishSurvey()
-              }
-            } else {
-              break
+    let manager: () -> HapticsManager? = { [weak self] in self }
+    analysisTask = Task(priority: .utility) {
+      await Self.analyze(wakes: wake, with: stream, for: manager)
+    }
+  }
+
+  static func analyze(
+    wakes wake: AsyncStream<Void>,
+    with stream: BassHapticStream,
+    for currentManager: () -> HapticsManager?
+  ) async {
+    do {
+      for await _ in wake {
+        while currentManager() != nil {
+          if currentManager()?.isSurveyLeading == false, let request = currentManager()?.nextAnalysisRequest() {
+            let segment = try await stream.analyze(request)
+            guard !Task.isCancelled, let manager = currentManager() else { return }
+            manager.track?.reference = segment.reference
+            manager.track?.insert(segment.pulses, covering: segment.range)
+          } else if currentManager()?.isSurveyComplete == false {
+            let surveyed = try await stream.surveyStep()
+            let reference = await stream.reference()
+            guard !Task.isCancelled, let manager = currentManager() else { return }
+            manager.track?.reference = reference
+            manager.surveyedSnippets += 1
+            if !surveyed {
+              manager.finishSurvey()
             }
+          } else {
+            break
           }
         }
-      } catch is CancellationError {
-        return
-      } catch {
-        guard !Task.isCancelled, let self else { return }
-        self.logger.error("Failed to analyze bass for haptics: \(error.localizedDescription)")
-        self.stopAnalysis()
-        self.analysisRetryTime = AVAudioTime.seconds(forHostTime: mach_absolute_time())
-          + Constants.analysisRetryDelay
       }
+    } catch is CancellationError {
+      return
+    } catch {
+      guard !Task.isCancelled, let manager = currentManager() else { return }
+      manager.logger.error("Failed to analyze bass for haptics: \(error.localizedDescription)")
+      manager.stopAnalysis()
+      manager.analysisRetryTime = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+        + Constants.analysisRetryDelay
     }
   }
 
@@ -63,6 +73,10 @@ extension HapticsManager {
   func finishSurvey() {
     isSurveyComplete = true
     track?.discard(from: max(scheduledThrough ?? analysisTarget, analysisTarget))
+  }
+
+  var isSurveyLeading: Bool {
+    !isSurveyComplete && surveyedSnippets < Constants.surveyLead
   }
 
   func nextAnalysisRequest() -> BassHapticStream.Request? {

@@ -11,7 +11,7 @@ import Observation
 @Observable @MainActor
 final class VisualizerSelection {
   var current: VMVisualizer = .bars
-  var navierStokesSolver: NavierStokesSolver = .pressureMultigrid
+  var technicolorGasSolver: TechnicolorGasSolver = .pressureMultigrid
   var nowPlayingRequested = false
 }
 
@@ -27,7 +27,7 @@ enum VMVisualizer: String, CaseIterable {
   case oscilloscope = "CRT Oscilloscope"
   case plasma = "Plasma"
   case metaball = "Lava Lamp"
-  case navierStokes = "Navier-Stokes"
+  case technicolorGas = "Technicolor Gas"
   case liquidLight = "'60s Liquid Light"
   case gameOfLife = "LCD Game of Life"
   case abstractExpressionism = "Abstract Expressionism"
@@ -45,7 +45,7 @@ enum VMVisualizer: String, CaseIterable {
     case .oscilloscope: "CRT Oscilloscope"
     case .plasma: "Plasma"
     case .metaball: "Lava Lamp"
-    case .navierStokes: "Navier-Stokes"
+    case .technicolorGas: "Technicolor Gas"
     case .liquidLight: "'60s Liquid Light"
     case .gameOfLife: "LCD Game of Life"
     case .abstractExpressionism: "Abstract Expressionism"

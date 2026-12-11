@@ -83,14 +83,31 @@ final class MusicLibraryAccessManager {
     LibrarySnapshot(
       songs: MPMediaQuery.songs().items ?? [],
       playlists: MPMediaQuery.playlists().collections ?? [],
-      albums: (MPMediaQuery.albums().collections ?? [])
-        .filter { !($0.representativeItem?.isCompilation ?? false) }
-        .sorted {
-          ($0.representativeItem?.albumArtist ?? "Unknown") < ($1.representativeItem?.albumArtist ?? "Unknown")
-        },
+      albums: albumsInAlbumArtistOrder(),
       artists: MPMediaQuery.artists().collections ?? [],
       compilations: MPMediaQuery.compilations().collections ?? [],
       genres: MPMediaQuery.genres().collections ?? []
     )
+  }
+
+  nonisolated private static func albumsInAlbumArtistOrder() -> [MPMediaItemCollection] {
+    let albumArtistQuery = MPMediaQuery()
+    albumArtistQuery.groupingType = .albumArtist
+    let artistRank = Dictionary(
+      (albumArtistQuery.collections ?? []).enumerated().compactMap { index, collection in
+        collection.representativeItem.map { ($0.albumArtistPersistentID, index) }
+      },
+      uniquingKeysWith: { first, _ in first }
+    )
+
+    return (MPMediaQuery.albums().collections ?? [])
+      .filter { !($0.representativeItem?.isCompilation ?? false) }
+      .enumerated()
+      .map { index, album in
+        let rank = album.representativeItem.flatMap { artistRank[$0.albumArtistPersistentID] } ?? .max
+        return (rank: rank, index: index, album: album)
+      }
+      .sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }
+      .map(\.album)
   }
 }

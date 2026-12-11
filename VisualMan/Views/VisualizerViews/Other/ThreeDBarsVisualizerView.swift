@@ -15,6 +15,9 @@ struct ThreeDBarsVisualizerView: View {
     RealityView { content in
       content.camera = .virtual
       content.environment = .default
+      #if !targetEnvironment(simulator)
+      content.renderingEffects.customPostProcessing = .effect(ThreeDBarsRecordingEffect(tap: model.recordingTap))
+      #endif
       content.add(await model.makeScene())
     }
     .background(.black)

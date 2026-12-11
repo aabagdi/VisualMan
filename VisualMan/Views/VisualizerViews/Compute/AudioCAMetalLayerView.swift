@@ -63,6 +63,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     let renderer: R
     @Dependency(AudioEngineManager.self) private var audioManager
     @Dependency(VisualizerQualityManager.self) private var qualityManager
+    @Dependency(VisualizerRecorder.self) var recorder
     private var quality: VisualizerQuality?
     var clearColor: MTLClearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
     private var lastFrameTime: CFTimeInterval = 0
@@ -70,21 +71,24 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     private var tracksDisplayHeadroom = false
     var blitPipeline: (any MTLRenderPipelineState)?
     var blitArgumentTables: [GPUArgumentTable]?
+    var recordingArgumentTables: [GPUArgumentTable]?
     var presentCommandBuffer: GPUCommandBuffer?
     var presentAllocators: [GPUCommandAllocator]
     var presentEvent: MTLSharedEvent?
     var presentCount: UInt64 = 0
+    var heldFrame: MTLTexture?
+    let computeListener = MTLSharedEventListener(dispatchQueue: DispatchQueue(label: "com.VisualMan.FrameCost"))
     var firstFrameState: OSSignpostIntervalState?
 
     private var thermalObserver: (any NSObjectProtocol)?
     private var lifecycle: AppLifecycleObserver?
-    private var currentThermalState: ProcessInfo.ThermalState = .nominal
-    private var drawableScaleFactor: CGFloat = 1.0
+    var currentThermalState: ProcessInfo.ThermalState = .nominal
+    var drawableScaleFactor: CGFloat = 1.0
     private weak var hostView: CAMetalHostView?
-    private var displayLink: CADisplayLink?
+    var displayLink: CADisplayLink?
     private var isInBackground = false
     private var isInWindow = false
-    private var targetFPS: Int = 120
+    var targetFPS: Int = 120
     let pacer = FramePacer()
     private var pacedFPS: Int = 120
     private var governor = FramePacer.Governor(rate: FramePacer.startRate)
@@ -134,17 +138,6 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     isolated deinit {
       if let observer = thermalObserver {
         NotificationCenter.default.removeObserver(observer)
-      }
-    }
-
-    private func setBackgrounded(_ background: Bool) {
-      isInBackground = background
-      displayLink?.isPaused = background || !isInWindow
-      if !background {
-        pacer.reset()
-        governor.restart()
-        renderer.recoverFromStalledGPU()
-        recoverFromStalledPresents()
       }
     }
 
@@ -260,6 +253,11 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
 
       updatePacing()
 
+      if config.pacesFrameRate,
+         presentHeldFrame(pipeline: blitPipeline, layer: view.metalLayer, skipsAfterWait: blockedDrawableWait) {
+        hasEverPresented = true
+      }
+
       let audioLevels = audioManager.audioLevels
       let intermediateTex = renderer.encodeFrame(
         bass: audioLevels.bassLevel,
@@ -271,6 +269,11 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
 
       let submitted = CACurrentMediaTime()
       commitOrTrackSkippedFrame(encoded: intermediateTex != nil)
+
+      if config.pacesFrameRate, let intermediateTex {
+        holdFrame(intermediateTex, submitted: submitted)
+        return
+      }
 
       guard intermediateTex != nil || !hasEverPresented,
             let drawable = pacer.acquireDrawable(skipsAfterWait: blockedDrawableWait,
@@ -287,11 +290,22 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
 }
 
 extension AudioCAMetalLayerView.Coordinator {
+  private func setBackgrounded(_ background: Bool) {
+    isInBackground = background
+    displayLink?.isPaused = background || !isInWindow
+    if !background {
+      pacer.reset()
+      governor.restart()
+      renderer.recoverFromStalledGPU()
+      recoverFromStalledPresents()
+    }
+  }
+
   private var requestedFPS: Int {
     min(targetFPS, maxFPS, pacedFPS, quality?.maxFramesPerSecond ?? maxFPS)
   }
 
-  private func makeFrameRateRange() -> CAFrameRateRange {
+  func makeFrameRateRange() -> CAFrameRateRange {
     let preferred = Float(requestedFPS)
     if preferred >= 120 {
       return CAFrameRateRange(minimum: 60, maximum: preferred, preferred: preferred)
@@ -333,45 +347,22 @@ extension AudioCAMetalLayerView.Coordinator {
     }
   }
 
-  private func thermalStateChanged() {
-    let newState = ProcessInfo.processInfo.thermalState
-    guard newState != currentThermalState else { return }
-    currentThermalState = newState
-    applyThermalPolicy()
-  }
-
-  private func applyThermalPolicy() {
-    switch currentThermalState {
-    case .nominal:
-      targetFPS = 120
-      drawableScaleFactor = 1.0
-    case .fair:
-      targetFPS = 120
-      drawableScaleFactor = 0.9
-    case .serious:
-      targetFPS = 60
-      drawableScaleFactor = 0.7
-    case .critical:
-      targetFPS = 60
-      drawableScaleFactor = 0.55
-    @unknown default:
-      targetFPS = 60
-      drawableScaleFactor = 1.0
-    }
-    displayLink?.preferredFrameRateRange = makeFrameRateRange()
-  }
-
   private func updatePacing() {
-    guard config.pacesFrameRate, let link = displayLink, let cost = pacer.takeFrameCost() else { return }
+    guard config.pacesFrameRate, let link = displayLink else { return }
     let linkPeriod = link.targetTimestamp - link.timestamp
     let requestedPeriod = 1 / Double(requestedFPS)
     let isOffGrid = linkPeriod < requestedPeriod * FramePacer.offGridPeriod
-    let rate = governor.update(cost: cost, displayPeriod: max(linkPeriod, requestedPeriod), isOffGrid: isOffGrid)
+    let cost = pacer.takeFrameCost()
+    var rate = governor.tick(isOffGrid: isOffGrid)
+    let leftGrid = rate != pacedFPS
+    if !leftGrid, let cost {
+      rate = governor.update(cost: cost, displayPeriod: max(linkPeriod, requestedPeriod), isOffGrid: isOffGrid)
+    }
     guard rate != pacedFPS else { return }
-    let costMS = cost * 1000
+    let reason = leftGrid ? "off grid" : String(format: "frames cost %.2f ms", (cost ?? 0) * 1000)
     let periodMS = linkPeriod * 1000
     blitLogger.info("""
-      Display rate \(self.pacedFPS) -> \(rate) Hz, frames cost \(costMS, format: .fixed(precision: 2)) ms, \
+      Display rate \(self.pacedFPS) -> \(rate) Hz, \(reason, privacy: .public), \
       link period \(periodMS, format: .fixed(precision: 2)) ms
       """)
     pacedFPS = rate

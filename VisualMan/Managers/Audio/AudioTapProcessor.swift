@@ -6,22 +6,25 @@
 //
 
 import Accelerate
+import Foundation
 import Synchronization
 import os
 
 final class AudioTapProcessor: Sendable {
-  nonisolated private static let ringCapacity = 8192
+  nonisolated private static let ringCapacity = 16384
   nonisolated private static let ringMask = ringCapacity - 1
 
   private let dspProcessor = DSPProcessor()
 
   private let ringLock = OSAllocatedUnfairLock()
-  nonisolated(unsafe) private var ringBuffer: [8192 of Float] = .init(repeating: 0.0)
-  nonisolated(unsafe) private var monoScratch: [8192 of Float] = .init(repeating: 0.0)
+  nonisolated(unsafe) private var ringBuffer: [16384 of Float] = .init(repeating: 0.0)
+  nonisolated(unsafe) private var monoScratch: [16384 of Float] = .init(repeating: 0.0)
   nonisolated(unsafe) private var drainScratch: [Float] = Array(repeating: 0, count: ringCapacity)
+  nonisolated(unsafe) private var playout = AudioPlayoutClock()
 
   private let writeIndex = Atomic<Int>(0)
   private let readIndex = Atomic<Int>(0)
+  private let lastChunkSize = Atomic<Int>(0)
   private let sampleRateBits = Atomic<UInt32>(0)
 
   nonisolated func processSamples(
@@ -81,6 +84,7 @@ final class AudioTapProcessor: Sendable {
       }
     }
 
+    lastChunkSize.store(effective, ordering: .relaxed)
     writeIndex.store(write &+ effective, ordering: .releasing)
   }
 
@@ -101,8 +105,13 @@ final class AudioTapProcessor: Sendable {
       return nil
     }
 
+    let consumed = playout.samplesToConsume(available: count,
+                                            chunk: lastChunkSize.load(ordering: .relaxed),
+                                            sampleRate: Double(rate),
+                                            now: ProcessInfo.processInfo.systemUptime)
+    guard consumed > 0 else { return nil }
     let capturedR = r
-    let capturedCount = count
+    let capturedCount = consumed
     ringLock.withLock {
       drainScratch.withUnsafeMutableBufferPointer { dst in
         guard let dstBase = dst.baseAddress else { return }
@@ -118,8 +127,8 @@ final class AudioTapProcessor: Sendable {
       }
     }
 
-    readIndex.store(w, ordering: .releasing)
-    return dsp.processSamples(drainScratch[0..<count], sampleRate: rate)
+    readIndex.store(r &+ consumed, ordering: .releasing)
+    return dsp.processSamples(drainScratch[0..<consumed], sampleRate: rate)
   }
 
   private func resetState(dsp: isolated DSPProcessor) {
@@ -127,6 +136,7 @@ final class AudioTapProcessor: Sendable {
       readIndex.store(writeIndex.load(ordering: .acquiring), ordering: .releasing)
       sampleRateBits.store(0, ordering: .relaxed)
     }
+    playout.reset()
     dsp.reset()
   }
 

@@ -71,6 +71,8 @@ final class AudioEngineManager: PlaybackEngine {
   @ObservationIgnored var resumesAfterInterruption = false
   
   let audioTapProcessor = AudioTapProcessor()
+  let recordingAudioSink = OSAllocatedUnfairLock<(@Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void)?>(
+    initialState: nil)
   let engineLock = NSRecursiveLock()
   let engineShouldRun = OSAllocatedUnfairLock(initialState: false)
 
@@ -279,8 +281,12 @@ final class AudioEngineManager: PlaybackEngine {
   func installAudioTap(on engine: AVAudioEngine) {
     let format = engine.mainMixerNode.outputFormat(forBus: 0)
     let tapProcessor = audioTapProcessor
+    let recordingSink = recordingAudioSink
 
-    engine.mainMixerNode.installTap(onBus: 0, bufferSize: 2048, format: format) { @Sendable buffer, _ in
+    engine.mainMixerNode.installTap(onBus: 0, bufferSize: 2048, format: format) { @Sendable buffer, when in
+      if let sink = recordingSink.withLock({ $0 }) {
+        sink(buffer, when)
+      }
       guard let channelData = buffer.floatChannelData else { return }
       let frameLength = Int(buffer.frameLength)
       let channelCount = Int(buffer.format.channelCount)

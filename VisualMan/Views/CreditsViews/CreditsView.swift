@@ -38,7 +38,7 @@ struct CreditsView: View {
           """)
       }
 
-      Section("Navier-Stokes") {
+      Section("Technicolor Gas") {
         CreditRow(
           title: "Covector Fluids",
           role: "Fluid solver method",

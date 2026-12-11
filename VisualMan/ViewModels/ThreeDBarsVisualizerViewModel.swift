@@ -15,7 +15,11 @@ extension ThreeDBarsVisualizerView {
   @MainActor
   final class ThreeDBarsVisualizerViewModel {
     @Dependency(AudioEngineManager.self) private var audioManager
+    @Dependency(VisualizerRecorder.self) private var recorder
     var barEntities: [Entity] = []
+    #if !targetEnvironment(simulator)
+    let recordingTap = ThreeDBarsRecordingTap()
+    #endif
 
     private var smoothedValues: [32 of Float] = .init(repeating: minimumBarScale)
     private var lastFrameTime: CFTimeInterval = 0
@@ -202,6 +206,21 @@ extension ThreeDBarsVisualizerView {
           entities[index].scale = [1.0, max(Self.minimumBarScale, smoothedValues[index]), 1.0]
         }
       }
+      #if !targetEnvironment(simulator)
+      recordFrame()
+      #endif
     }
+
+    #if !targetEnvironment(simulator)
+    private func recordFrame() {
+      guard recorder.isRecording, let source = recordingTap.sourceInfo else { return }
+      let tap = recordingTap
+      recorder.recordExternalFrame(pixelFormat: source.pixelFormat, width: source.width,
+                                   height: source.height) { target, event, value in
+        tap.request(ThreeDBarsRecordingTap.Request(texture: target, event: event, value: value))
+        return true
+      }
+    }
+    #endif
   }
 }

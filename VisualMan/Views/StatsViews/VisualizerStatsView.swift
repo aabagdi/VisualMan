@@ -134,12 +134,12 @@ private extension Int {
     @Shared(.visualizerUsage) var usage
     $usage.withLock {
       $0.secondsOnScreen = [
-        VMVisualizer.navierStokes.usageKey: 5_400,
+        VMVisualizer.technicolorGas.usageKey: 5_400,
         VMVisualizer.liquidLight.usageKey: 2_130,
         VMVisualizer.bars.usageKey: 640,
       ]
       $0.timesSelected = [
-        VMVisualizer.navierStokes.usageKey: 12,
+        VMVisualizer.technicolorGas.usageKey: 12,
         VMVisualizer.liquidLight.usageKey: 7,
         VMVisualizer.julia.usageKey: 1,
       ]

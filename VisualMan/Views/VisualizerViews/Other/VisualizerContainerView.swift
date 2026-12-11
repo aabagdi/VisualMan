@@ -31,31 +31,31 @@ struct VisualizerContainerView: View {
     case .album:
       AlbumArtWaveVisualizerView(albumArt: albumArt)
     case .julia:
-      JuliaVisualizerView()
+      ShaderVisualizerView(shader: .julia)
     case .fireworks:
-      FireworksVisualizerView()
+      ShaderVisualizerView(shader: .fireworks)
     case .interference:
-      InterferenceVisualizerView()
+      ShaderVisualizerView(shader: .interference)
     case .voronoi:
-      VoronoiVisualizerView()
+      ShaderVisualizerView(shader: .voronoi)
     case .aurora:
-      AuroraBorealisVisualizerView()
+      ShaderVisualizerView(shader: .auroraBorealis)
     case .oscilloscope:
       OscilloscopeVisualizerView()
     case .plasma:
-      PlasmaVisualizerView()
+      ShaderVisualizerView(shader: .plasma)
     case .metaball:
-      MetaballVisualizerView()
+      ShaderVisualizerView(shader: .metaball)
     #if targetEnvironment(simulator)
-    case .navierStokes, .liquidLight, .gameOfLife, .abstractExpressionism:
+    case .technicolorGas, .liquidLight, .gameOfLife, .abstractExpressionism:
       ContentUnavailableView("Not Available in Simulator",
                              systemImage: "cpu",
                              description: Text("This visualizer uses Metal 4. Run on a device to see it."))
         .background(Color.black)
         .ignoresSafeArea()
     #else
-    case .navierStokes:
-      NavierStokesVisualizerView()
+    case .technicolorGas:
+      TechnicolorGasVisualizerView()
     case .liquidLight:
       LiquidLightVisualizerView()
     case .gameOfLife:

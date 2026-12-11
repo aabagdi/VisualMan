@@ -24,17 +24,12 @@ final class HapticsManager {
     static let analysisRetryDelay: TimeInterval = 5.0
     static let analysisLookAhead: TimeInterval = 10
     static let surveyLookAhead: TimeInterval = 3
+    static let surveyLead = 4
     static let seekLeadIn: TimeInterval = 1
     static let curvePointLimit = 16
     static let strengthRange: ClosedRange<Double> = 0.2...1.8
     nonisolated static let defaultStrength: Double = 1
     static let strengthSnapDistance: Double = 0.05
-  }
-
-  private enum EngineState {
-    case stopped
-    case starting
-    case running
   }
 
   private struct ScheduledPlayer {
@@ -79,13 +74,11 @@ final class HapticsManager {
   @ObservationIgnored let logger = Logger(subsystem: "com.VisualMan", category: "HapticsManager")
   @ObservationIgnored let engine: CHHapticEngine?
 
-  @ObservationIgnored private var engineState = EngineState.stopped
-  @ObservationIgnored private var wantsEngine = false
-  @ObservationIgnored private var isPrewarming = false
-  @ObservationIgnored private var engineRetryTime: TimeInterval = 0
+  @ObservationIgnored var lifecycle = HapticEngineLifecycle(retryDelay: Constants.engineRetryDelay)
   @ObservationIgnored var track: BassHapticTrack?
   @ObservationIgnored var analysisStream: BassHapticStream?
   @ObservationIgnored var isSurveyComplete = false
+  @ObservationIgnored var surveyedSnippets = 0
   @ObservationIgnored var analysisTarget: TimeInterval = 0
   @ObservationIgnored var analysisRetryTime: TimeInterval = 0
   @ObservationIgnored var analysisTask: Task<Void, Never>?
@@ -140,11 +133,12 @@ final class HapticsManager {
     track = BassHapticTrack()
     analysisStream = BassHapticStream(url: url)
     isSurveyComplete = false
+    surveyedSnippets = 0
     analysisTarget = 0
     analysisRetryTime = 0
     startAnalysis()
     if isEnabled {
-      wantsEngine = true
+      lifecycle.wantsEngine = true
       startEngine(at: AVAudioTime.seconds(forHostTime: mach_absolute_time()))
     }
   }
@@ -160,67 +154,31 @@ final class HapticsManager {
     let songNow = position + now - AVAudioTime.seconds(forHostTime: hostTime)
     analysisTarget = songNow
     guard isEnabled, let engine else { return }
-    wantsEngine = true
-    if engineState != .running {
+    lifecycle.wantsEngine = true
+    if !lifecycle.isRunning {
       startEngine(at: now)
     }
-    guard let track else { return }
+    guard track != nil else { return }
 
     if nextAnalysisRequest() != nil {
       startAnalysis(at: now)
     }
-    guard engineState == .running else { return }
-
-    if let lastTick,
-       abs(songNow - (lastTick.position + now - lastTick.time)) > Constants.discontinuityTolerance {
-      cancelScheduledPlayers()
-    }
-    lastTick = (songNow, now)
-    scheduledPlayers.removeAll { $0.endTime < now }
-
-    let earliestStart = songNow + Constants.startLead
-    if let scheduledThrough, scheduledThrough < earliestStart {
-      cancelScheduledPlayers()
-    }
-
-    if scheduledThrough == nil {
-      outputLatency = AVAudioSession.sharedInstance().outputLatency
-    }
-    let chunkStart = scheduledThrough ?? earliestStart
-    guard chunkStart - songNow < Constants.scheduleAhead,
-          let coveredEnd = track.coveredEnd(at: chunkStart) else { return }
-
-    let chunkEnd = min(chunkStart + Constants.chunkDuration, coveredEnd)
-    var pulses = track.pulses(startingIn: chunkStart ..< chunkEnd).map { $0.rated(against: track.reference) }
-    if scheduledThrough == nil, let resumed = track.pulse(activeAt: chunkStart)?.resumed(
-      at: chunkStart,
-      keepingTransientWithin: Constants.lateTransientTolerance
-    ) {
-      pulses.insert(resumed.rated(against: track.reference), at: 0)
-    }
-    scheduledThrough = chunkEnd
-    guard !pulses.isEmpty else { return }
-
-    do {
-      try schedule(pulses, from: chunkStart, after: chunkStart - songNow + outputLatency, on: engine, now: now)
-    } catch {
-      logger.error("Failed to schedule haptics: \(error.localizedDescription)")
-      handleEngineStopped()
-      engineRetryTime = now + Constants.engineRetryDelay
+    guard lifecycle.isRunning else { return }
+    scheduleNextChunk(songNow: songNow, now: now) { chunk, chunkStart, delay in
+      try schedule(chunk.pulses, from: chunkStart, after: delay, on: engine, now: now)
     }
   }
 
   func prewarm() {
     guard isEnabled, engine != nil else { return }
-    isPrewarming = true
+    lifecycle.requestPrewarm()
     startEngine(at: AVAudioTime.seconds(forHostTime: mach_absolute_time()))
   }
 
   func halt() {
-    wantsEngine = false
+    let shouldStop = lifecycle.halt()
     cancelScheduledPlayers()
-    guard engineState == .running else { return }
-    engineState = .stopped
+    guard shouldStop else { return }
     engine?.stop(completionHandler: nil)
   }
 
@@ -231,53 +189,21 @@ final class HapticsManager {
     on engine: CHHapticEngine,
     now: TimeInterval
   ) throws {
-    var sustains: [CHHapticEvent] = []
-    var curves: [CHHapticParameterCurve] = []
-    var transients: [CHHapticEvent] = []
-    var patternDuration: TimeInterval = 0
-    let gain = Float(max(strength, 1))
-
-    for pulse in pulses {
-      let offset = pulse.start - chunkStart
-      sustains.append(
-        CHHapticEvent(
-          eventType: .hapticContinuous,
-          parameters: [
-            CHHapticEventParameter(parameterID: .hapticIntensity, value: Float(min(strength, 1))),
-            CHHapticEventParameter(parameterID: .hapticSharpness, value: pulse.sharpness)
-          ],
-          relativeTime: offset,
-          duration: pulse.duration
-        )
-      )
-      curves.append(contentsOf: pulse.intensityCurves(at: offset, gain: gain, pointLimit: Constants.curvePointLimit))
-      if let transient = pulse.transient {
-        transients.append(
-          CHHapticEvent(
-            eventType: .hapticTransient,
-            parameters: [
-              CHHapticEventParameter(
-                parameterID: .hapticIntensity,
-                value: min(transient.intensity * Float(strength), 1)
-              ),
-              CHHapticEventParameter(parameterID: .hapticSharpness, value: transient.sharpness)
-            ],
-            relativeTime: offset
-          )
-        )
-      }
-      patternDuration = max(patternDuration, offset + pulse.duration)
-    }
-
+    let parts = HapticPatternParts(
+      pulses: pulses,
+      from: chunkStart,
+      strength: strength,
+      pointLimit: Constants.curvePointLimit
+    )
     let startTime = engine.currentTime + delay
-    let endTime = now + delay + patternDuration + Constants.playerLinger
+    let endTime = now + delay + parts.duration + Constants.playerLinger
 
-    let sustainPlayer = try engine.makePlayer(with: CHHapticPattern(events: sustains, parameterCurves: curves))
+    let sustainPlayer = try engine.makePlayer(with: parts.sustainPattern())
     try sustainPlayer.start(atTime: startTime)
     scheduledPlayers.append(ScheduledPlayer(player: sustainPlayer, endTime: endTime))
 
-    guard !transients.isEmpty else { return }
-    let transientPlayer = try engine.makePlayer(with: CHHapticPattern(events: transients, parameters: []))
+    guard let transientPattern = try parts.transientPattern() else { return }
+    let transientPlayer = try engine.makePlayer(with: transientPattern)
     try transientPlayer.start(atTime: startTime)
     scheduledPlayers.append(ScheduledPlayer(player: transientPlayer, endTime: endTime))
   }
@@ -285,32 +211,11 @@ final class HapticsManager {
 
 private extension HapticsManager {
   func startEngine(at now: TimeInterval) {
-    guard let engine, engineState == .stopped, now >= engineRetryTime else { return }
-    engineState = .starting
+    guard let engine, lifecycle.beginStart(at: now) else { return }
     engine.start { @Sendable [weak self] error in
       Task { @MainActor in
         self?.handleEngineStarted(error: error)
       }
-    }
-  }
-
-  func handleEngineStarted(error: (any Error)?) {
-    guard engineState == .starting else { return }
-    let wasPrewarming = isPrewarming
-    isPrewarming = false
-
-    if let error {
-      logger.error("Failed to start haptic engine: \(error.localizedDescription)")
-      engineState = .stopped
-      engineRetryTime = AVAudioTime.seconds(forHostTime: mach_absolute_time()) + Constants.engineRetryDelay
-    } else if wantsEngine {
-      engineState = .running
-    } else {
-      if wasPrewarming {
-        playSilentTransient()
-      }
-      engineState = .stopped
-      engine?.stop(completionHandler: nil)
     }
   }
 
@@ -327,17 +232,79 @@ private extension HapticsManager {
       logger.error("Failed to prewarm haptics: \(error.localizedDescription)")
     }
   }
+}
 
-  func handleEngineStopped() {
-    engineState = .stopped
-    scheduledPlayers.removeAll()
-    scheduledThrough = nil
-    lastTick = nil
+extension HapticsManager {
+  func handleEngineStarted(error: (any Error)?) {
+    let now = AVAudioTime.seconds(forHostTime: mach_absolute_time())
+    switch lifecycle.finishStart(failed: error != nil, at: now) {
+    case .failed:
+      logger.error("Failed to start haptic engine: \(error?.localizedDescription ?? "")")
+    case .prewarmAndStop:
+      playSilentTransient()
+      engine?.stop(completionHandler: nil)
+    case .stop:
+      engine?.stop(completionHandler: nil)
+    case .ignored, .running:
+      break
+    }
   }
 
   func handleRouteChange() {
     outputLatency = AVAudioSession.sharedInstance().outputLatency
     cancelScheduledPlayers()
+  }
+
+  func scheduleNextChunk(
+    songNow: TimeInterval,
+    now: TimeInterval,
+    using scheduler: (BassHapticTrack.Chunk, TimeInterval, TimeInterval) throws -> Void
+  ) {
+    if let lastTick,
+       abs(songNow - (lastTick.position + now - lastTick.time)) > Constants.discontinuityTolerance {
+      cancelScheduledPlayers()
+    }
+    lastTick = (songNow, now)
+    scheduledPlayers.removeAll { $0.endTime < now }
+    track?.pruneQueued(endedBy: songNow)
+
+    let earliestStart = songNow + Constants.startLead
+    if let scheduledThrough, scheduledThrough < earliestStart {
+      cancelScheduledPlayers()
+    }
+
+    if scheduledThrough == nil {
+      outputLatency = AVAudioSession.sharedInstance().outputLatency
+    }
+    let chunkStart = scheduledThrough ?? earliestStart
+    guard let track, chunkStart - songNow < Constants.scheduleAhead,
+          let coveredEnd = track.coveredEnd(at: chunkStart) else { return }
+
+    let chunkEnd = min(chunkStart + Constants.chunkDuration, coveredEnd)
+    let chunk = track.chunk(
+      startingIn: chunkStart ..< chunkEnd,
+      resumingActive: scheduledThrough == nil,
+      keepingTransientWithin: Constants.lateTransientTolerance
+    )
+    scheduledThrough = chunkEnd
+    guard !chunk.pulses.isEmpty else { return }
+
+    do {
+      try scheduler(chunk, chunkStart, chunkStart - songNow + outputLatency)
+      self.track?.markQueued(chunk.sources)
+    } catch {
+      logger.error("Failed to schedule haptics: \(error.localizedDescription)")
+      handleEngineStopped()
+      lifecycle.markFailed(at: now)
+    }
+  }
+
+  func handleEngineStopped() {
+    lifecycle.markStopped()
+    scheduledPlayers.removeAll()
+    scheduledThrough = nil
+    track?.clearQueued()
+    lastTick = nil
   }
 
   func cancelScheduledPlayers() {
@@ -346,6 +313,7 @@ private extension HapticsManager {
     }
     scheduledPlayers.removeAll()
     scheduledThrough = nil
+    track?.clearQueued()
     lastTick = nil
   }
 }

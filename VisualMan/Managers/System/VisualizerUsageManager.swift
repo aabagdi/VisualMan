@@ -62,16 +62,16 @@ final class VisualizerUsageManager {
   }
 
   private func migrateLegacyKeys() {
-    let legacyKeys = VMVisualizer.allCases.filter { $0.rawValue != $0.usageKey }
+    let legacyKeys = VMVisualizer.allCases.filter { $0.legacyUsageKey != $0.usageKey }
     guard legacyKeys.contains(where: {
-      usage.secondsOnScreen[$0.rawValue] != nil || usage.timesSelected[$0.rawValue] != nil
+      usage.secondsOnScreen[$0.legacyUsageKey] != nil || usage.timesSelected[$0.legacyUsageKey] != nil
     }) else { return }
     $usage.withLock { usage in
       for visualizer in legacyKeys {
-        if let seconds = usage.secondsOnScreen.removeValue(forKey: visualizer.rawValue) {
+        if let seconds = usage.secondsOnScreen.removeValue(forKey: visualizer.legacyUsageKey) {
           usage.secondsOnScreen[visualizer.usageKey, default: 0] += seconds
         }
-        if let count = usage.timesSelected.removeValue(forKey: visualizer.rawValue) {
+        if let count = usage.timesSelected.removeValue(forKey: visualizer.legacyUsageKey) {
           usage.timesSelected[visualizer.usageKey, default: 0] += count
         }
       }
@@ -93,10 +93,17 @@ extension VMVisualizer {
     case .oscilloscope: "oscilloscope"
     case .plasma: "plasma"
     case .metaball: "metaball"
-    case .navierStokes: "navierStokes"
+    case .technicolorGas: "navierStokes"
     case .liquidLight: "liquidLight"
     case .gameOfLife: "gameOfLife"
     case .abstractExpressionism: "abstractExpressionism"
+    }
+  }
+
+  var legacyUsageKey: String {
+    switch self {
+    case .technicolorGas: "Navier-Stokes"
+    default: rawValue
     }
   }
 }

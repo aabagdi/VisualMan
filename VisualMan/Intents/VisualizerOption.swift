@@ -9,7 +9,7 @@ import AppIntents
 
 nonisolated enum VisualizerOption: String, AppEnum {
   case bars
-  case threeD
+  case threeDimensionalBars
   case album
   case julia
   case fireworks
@@ -19,7 +19,7 @@ nonisolated enum VisualizerOption: String, AppEnum {
   case oscilloscope
   case plasma
   case metaball
-  case navierStokes
+  case technicolorGas
   case liquidLight
   case gameOfLife
   case abstractExpressionism
@@ -28,7 +28,7 @@ nonisolated enum VisualizerOption: String, AppEnum {
 
   static let caseDisplayRepresentations: [VisualizerOption: DisplayRepresentation] = [
     .bars: "Bars",
-    .threeD: "3D Bars",
+    .threeDimensionalBars: "3D Bars",
     .album: "Album Art Waves",
     .julia: "Julia Set",
     .fireworks: "Fireworks",
@@ -38,7 +38,10 @@ nonisolated enum VisualizerOption: String, AppEnum {
     .oscilloscope: "CRT Oscilloscope",
     .plasma: "Plasma",
     .metaball: DisplayRepresentation(title: "Lava Lamp", synonyms: ["Metaballs"]),
-    .navierStokes: DisplayRepresentation(title: "Navier-Stokes", synonyms: ["Fluid", "Fluid Simulation"]),
+    .technicolorGas: DisplayRepresentation(
+      title: "Technicolor Gas",
+      synonyms: ["Navier-Stokes", "Fluid", "Fluid Simulation"]
+    ),
     .liquidLight: DisplayRepresentation(title: "'60s Liquid Light", synonyms: ["Liquid Light", "Sixties Liquid Light"]),
     .gameOfLife: DisplayRepresentation(title: "LCD Game of Life", synonyms: ["Game of Life"]),
     .abstractExpressionism: DisplayRepresentation(title: "Abstract Expressionism", synonyms: ["AbEx", "Painting"]),
@@ -49,7 +52,7 @@ extension VisualizerOption {
   init(_ visualizer: VMVisualizer) {
     self = switch visualizer {
     case .bars: .bars
-    case .threeD: .threeD
+    case .threeD: .threeDimensionalBars
     case .album: .album
     case .julia: .julia
     case .fireworks: .fireworks
@@ -59,7 +62,7 @@ extension VisualizerOption {
     case .oscilloscope: .oscilloscope
     case .plasma: .plasma
     case .metaball: .metaball
-    case .navierStokes: .navierStokes
+    case .technicolorGas: .technicolorGas
     case .liquidLight: .liquidLight
     case .gameOfLife: .gameOfLife
     case .abstractExpressionism: .abstractExpressionism
@@ -69,7 +72,7 @@ extension VisualizerOption {
   var visualizer: VMVisualizer {
     switch self {
     case .bars: .bars
-    case .threeD: .threeD
+    case .threeDimensionalBars: .threeD
     case .album: .album
     case .julia: .julia
     case .fireworks: .fireworks
@@ -79,7 +82,7 @@ extension VisualizerOption {
     case .oscilloscope: .oscilloscope
     case .plasma: .plasma
     case .metaball: .metaball
-    case .navierStokes: .navierStokes
+    case .technicolorGas: .technicolorGas
     case .liquidLight: .liquidLight
     case .gameOfLife: .gameOfLife
     case .abstractExpressionism: .abstractExpressionism

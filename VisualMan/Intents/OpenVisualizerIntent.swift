@@ -16,7 +16,7 @@ struct OpenVisualizerIntent: AppIntent {
   )
   static var supportedModes: IntentModes { .foreground }
 
-  @Parameter(title: "Visualizer", description: "The visualizer to show, such as Plasma or Navier-Stokes")
+  @Parameter(title: "Visualizer", description: "The visualizer to show, such as Plasma or Technicolor Gas")
   var visualizer: VisualizerOption
 
   @Parameter(title: "Song", description: "A song to start playing with the visualizer when nothing is playing")
@@ -57,7 +57,7 @@ struct SwitchVisualizerIntent: AppIntent {
   )
   static var supportedModes: IntentModes { .foreground }
 
-  @Parameter(title: "Visualizer", description: "The visualizer to show, such as Plasma or Navier-Stokes")
+  @Parameter(title: "Visualizer", description: "The visualizer to show, such as Plasma or Technicolor Gas")
   var visualizer: VisualizerOption
 
   static var parameterSummary: some ParameterSummary {

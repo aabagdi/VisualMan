@@ -65,6 +65,11 @@ extension VisualizerSnapshotter: DependencyKey {
   static var testValue: VisualizerSnapshotter { VisualizerSnapshotter() }
 }
 
+extension VisualizerRecorder: DependencyKey {
+  static var liveValue: VisualizerRecorder { VisualizerRecorder() }
+  static var testValue: VisualizerRecorder { VisualizerRecorder() }
+}
+
 enum PlaybackEngineKey: DependencyKey {
   static var liveValue: any PlaybackEngine {
     @Dependency(AudioEngineManager.self) var audioManager

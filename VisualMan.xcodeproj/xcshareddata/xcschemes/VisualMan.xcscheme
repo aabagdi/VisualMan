@@ -95,12 +95,12 @@
             isEnabled = "NO">
          </CommandLineArgument>
          <CommandLineArgument
-            argument = "-NavierStokesGPUTiming YES"
+            argument = "-TechnicolorGasGPUTiming YES"
             isEnabled = "NO">
          </CommandLineArgument>
          <CommandLineArgument
             argument = "-VisualizerForceMetal3 YES"
-            isEnabled = "YES">
+            isEnabled = "NO">
          </CommandLineArgument>
          <CommandLineArgument
             argument = "-VisualizerForceShaderFallbacks YES"
