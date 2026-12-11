@@ -32,7 +32,8 @@ struct MusicPlayerView: View {
         } else {
           AudioReactiveVisualizerLayer(
             currentVisualizer: model.visualizerSelection.current,
-            albumArt: model.currentAudioSource?.albumArt
+            albumArt: model.currentAudioSource?.albumArt,
+            prefersHiddenControls: model.prefersHiddenControls
           )
         }
       }
@@ -185,8 +186,17 @@ private struct PlayerToast: View {
 private struct AudioReactiveVisualizerLayer: View {
   let currentVisualizer: VMVisualizer
   let albumArt: UIImage?
+  let prefersHiddenControls: Bool
 
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+  @Environment(\.accessibilitySwitchControlEnabled) private var switchControlEnabled
+  @Dependency(AccessibilityManager.self) private var accessibilityManager
   @Dependency(AudioEngineManager.self) private var audioManager
+
+  private var controlsHidden: Bool {
+    prefersHiddenControls && !voiceOverEnabled && !switchControlEnabled
+      && !accessibilityManager.keepsControlsVisible
+  }
 
   var body: some View {
     VisualizerContainerView(
@@ -194,6 +204,7 @@ private struct AudioReactiveVisualizerLayer: View {
       albumArt: albumArt,
       isPlaying: audioManager.isPlaying
     )
+    .environment(\.visualizerTouchesEnabled, controlsHidden)
   }
 }
 

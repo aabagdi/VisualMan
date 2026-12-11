@@ -22,6 +22,7 @@ final class CAMetalHostView: UIView {
 
   var onWindowAttach: (() -> Void)?
   var onWindowDetach: (() -> Void)?
+  var onTouchesChanged: (([VisualizerTouch]) -> Void)?
 
   override func layoutSubviews() {
     super.layoutSubviews()
@@ -37,6 +38,44 @@ final class CAMetalHostView: UIView {
     } else {
       onWindowDetach?()
     }
+  }
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    super.touchesBegan(touches, with: event)
+    reportTouches(event)
+  }
+
+  override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+    super.touchesMoved(touches, with: event)
+    reportTouches(event)
+  }
+
+  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    super.touchesEnded(touches, with: event)
+    reportTouches(event)
+  }
+
+  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+    super.touchesCancelled(touches, with: event)
+    reportTouches(event)
+  }
+
+  private func reportTouches(_ event: UIEvent?) {
+    guard let onTouchesChanged, bounds.width > 0, bounds.height > 0 else { return }
+    let active = (event?.touches(for: self) ?? []).filter { $0.phase != .ended && $0.phase != .cancelled }
+    onTouchesChanged(active.map { touch in
+      let location = touch.location(in: self)
+      let pressure: CGFloat
+      if touch.maximumPossibleForce > 0, touch.force > 0 {
+        pressure = min(touch.force / touch.maximumPossibleForce, 1)
+      } else {
+        pressure = min(max((touch.majorRadius - 12) / 40, 0), 0.6)
+      }
+      return VisualizerTouch(id: ObjectIdentifier(touch),
+                             position: CGPoint(x: location.x / bounds.width, y: location.y / bounds.height),
+                             radius: touch.majorRadius / bounds.width,
+                             pressure: pressure)
+    })
   }
 
   private func updateDrawableSize() {

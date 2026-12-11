@@ -15,7 +15,7 @@ extension GameOfLifeRenderer {
 
     ensureSimTextures(drawableWidth: drawableWidth,
                       drawableHeight: drawableHeight)
-    guard let localSimA = simA, let localSimB = simB else {
+    guard let localSimA = simA, let localSimB = simB, gapA != nil, gapB != nil else {
       return nil
     }
 
@@ -26,6 +26,7 @@ extension GameOfLifeRenderer {
     }
 
     let (shouldStep, params) = updateAudioAndParams(bass: bass, mid: mid)
+    let ripple = updateRipple()
 
     guard let encoder = beginFrame() else { return nil }
     encoder.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
@@ -36,8 +37,13 @@ extension GameOfLifeRenderer {
       encodeStep(encoder: encoder, simA: localSimA, simB: localSimB, params: params)
     }
 
+    encodeRipple(encoder: encoder, steps: ripple.steps, params: ripple.params)
+
     let simSource = shouldStep ? localSimB : localSimA
-    encodeRender(encoder: encoder, simSource: simSource, outputTex: displayTex, params: params)
+    if let gapSource = gapA {
+      encodeRender(encoder: encoder, simSource: simSource, gapSource: gapSource,
+                   outputTex: displayTex, params: params)
+    }
 
     encoder.barrier(afterStages: .dispatch, beforeQueueStages: .fragment)
     encoder.endEncoding()
@@ -126,11 +132,13 @@ extension GameOfLifeRenderer {
 
   func encodeRender(encoder: GPUComputeEncoder,
                     simSource: MTLTexture,
+                    gapSource: MTLTexture,
                     outputTex: MTLTexture,
                     params: GameOfLifeParams) {
     encoder.setComputePipelineState(renderPipeline)
     argumentTable.setTexture(simSource, index: 0)
     argumentTable.setTexture(outputTex, index: 1)
+    argumentTable.setTexture(gapSource, index: 2)
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     let renderTG = MTLSize(width: 16, height: 16, depth: 1)

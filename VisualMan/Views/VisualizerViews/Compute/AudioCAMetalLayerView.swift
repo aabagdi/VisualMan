@@ -36,6 +36,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
 
     context.coordinator.clearColor = config.clearColor
     context.coordinator.maxFPS = config.maxFramesPerSecond
+    context.coordinator.tracksTouches = config.tracksTouches
     context.coordinator.attach(view: view)
     return view
   }
@@ -43,6 +44,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
   func updateUIView(_ uiView: CAMetalHostView, context: Context) {
     context.coordinator.clearColor = config.clearColor
     context.coordinator.maxFPS = config.maxFramesPerSecond
+    context.coordinator.tracksTouches = config.tracksTouches
   }
 
   static func dismantleUIView(_ uiView: CAMetalHostView, coordinator: Coordinator) {
@@ -66,6 +68,11 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     @Dependency(VisualizerRecorder.self) var recorder
     private var quality: VisualizerQuality?
     var clearColor: MTLClearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+    var tracksTouches = false {
+      didSet {
+        if oldValue, !tracksTouches { renderer.setTouches([]) }
+      }
+    }
     private var lastFrameTime: CFTimeInterval = 0
     let config: MetalViewConfig
     private var tracksDisplayHeadroom = false
@@ -154,6 +161,11 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       view.onWindowDetach = { [weak self] in
         self?.windowDetached()
       }
+      view.isMultipleTouchEnabled = true
+      view.onTouchesChanged = { [weak self] touches in
+        guard let self, tracksTouches else { return }
+        renderer.setTouches(touches)
+      }
       if view.window != nil {
         windowAttached()
       }
@@ -171,22 +183,6 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       displayLink?.isPaused = true
     }
 
-    private func configureDrawable() {
-      guard let layer = hostView?.metalLayer else { return }
-      let screen = hostView?.window?.windowScene?.screen
-      let extended = config.wantsExtendedDynamicRange && (screen.map { $0.potentialEDRHeadroom > 1 } ?? true)
-      let fallsBack = config.wantsExtendedDynamicRange && !extended
-      let pixelFormat = fallsBack ? config.standardRangePixelFormat : config.pixelFormat
-      configurePresentResources(pixelFormat: pixelFormat, rebuildsPipeline: pixelFormat != layer.pixelFormat)
-      layer.pixelFormat = pixelFormat
-      layer.colorspace = fallsBack ? config.standardRangeColorSpace : config.colorSpace
-      layer.wantsExtendedDynamicRangeContent = extended
-      tracksDisplayHeadroom = extended
-      if !extended {
-        renderer.setDisplayHeadroom(1)
-      }
-    }
-
     func detach() {
       if let firstFrameState {
         pointsOfInterest.endInterval("Time to First Frame", firstFrameState, "Detached before first frame")
@@ -194,6 +190,8 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       }
       hostView?.onWindowAttach = nil
       hostView?.onWindowDetach = nil
+      hostView?.onTouchesChanged = nil
+      if tracksTouches { renderer.setTouches([]) }
       if let hostView {
         presentEvent?.wait(untilSignaledValue: presentCount, timeoutMS: 100)
         if case .metal4(let queue) = renderer.commandQueue {
@@ -290,6 +288,22 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
 }
 
 extension AudioCAMetalLayerView.Coordinator {
+  private func configureDrawable() {
+    guard let layer = hostView?.metalLayer else { return }
+    let screen = hostView?.window?.windowScene?.screen
+    let extended = config.wantsExtendedDynamicRange && (screen.map { $0.potentialEDRHeadroom > 1 } ?? true)
+    let fallsBack = config.wantsExtendedDynamicRange && !extended
+    let pixelFormat = fallsBack ? config.standardRangePixelFormat : config.pixelFormat
+    configurePresentResources(pixelFormat: pixelFormat, rebuildsPipeline: pixelFormat != layer.pixelFormat)
+    layer.pixelFormat = pixelFormat
+    layer.colorspace = fallsBack ? config.standardRangeColorSpace : config.colorSpace
+    layer.wantsExtendedDynamicRangeContent = extended
+    tracksDisplayHeadroom = extended
+    if !extended {
+      renderer.setDisplayHeadroom(1)
+    }
+  }
+
   private func setBackgrounded(_ background: Bool) {
     isInBackground = background
     displayLink?.isPaused = background || !isInWindow

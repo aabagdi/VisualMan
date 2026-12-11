@@ -21,10 +21,12 @@ extension GameOfLifeRenderer {
     }
 
     guard let step = makePipeline("gameOfLifeStep"),
-          let render = makePipeline("gameOfLifeRender") else {
+          let render = makePipeline("gameOfLifeRender"),
+          let press = makePipeline("gameOfLifePress"),
+          let gapStep = makePipeline("gameOfLifeGapStep") else {
       return nil
     }
-    return Pipelines(step: step, render: render)
+    return Pipelines(step: step, render: render, press: press, gapStep: gapStep)
   }
 
   static func createSimTextures(device: MTLDevice, width: Int, height: Int) -> (a: MTLTexture, b: MTLTexture)? {
@@ -48,6 +50,9 @@ extension GameOfLifeRenderer {
     let simA: MTLTexture
     let simB: MTLTexture
     let display: MTLTexture
+    let gapA: MTLTexture
+    let gapB: MTLTexture
+    let press: MTLTexture
   }
 
   func makeWarmUpTextures() -> WarmUpTextures? {
@@ -71,10 +76,12 @@ extension GameOfLifeRenderer {
 
     guard let dummySimA = device.makeTexture(descriptor: simDesc),
           let dummySimB = device.makeTexture(descriptor: simDesc),
-          let dummyDisplay = device.makeTexture(descriptor: displayDesc) else {
+          let dummyDisplay = device.makeTexture(descriptor: displayDesc),
+          let ripple = Self.createRippleTextures(device: device, width: 64, height: 64) else {
       return nil
     }
-    return WarmUpTextures(simA: dummySimA, simB: dummySimB, display: dummyDisplay)
+    return WarmUpTextures(simA: dummySimA, simB: dummySimB, display: dummyDisplay,
+                          gapA: ripple.a, gapB: ripple.b, press: ripple.press)
   }
 
   func encodeWarmUpPasses(encoder: GPUComputeEncoder, textures: WarmUpTextures) {
@@ -93,9 +100,27 @@ extension GameOfLifeRenderer {
     encoder.dispatchThreads(threadsPerGrid: simGrid, threadsPerThreadgroup: simTG)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
+    let rippleParams = GameOfLifeRippleParams(dt: Self.rippleStepSeconds, gridWidth: 64, gridHeight: 64)
+    let rippleAddress = writeUniform(rippleParams)
+
+    encoder.setComputePipelineState(pressPipeline)
+    argumentTable.setTexture(textures.press, index: 0)
+    argumentTable.setAddress(rippleAddress, index: 0)
+    encoder.dispatchThreads(threadsPerGrid: simGrid, threadsPerThreadgroup: simTG)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+
+    encoder.setComputePipelineState(gapStepPipeline)
+    argumentTable.setTexture(textures.gapA, index: 0)
+    argumentTable.setTexture(textures.press, index: 1)
+    argumentTable.setTexture(textures.gapB, index: 2)
+    argumentTable.setAddress(rippleAddress, index: 0)
+    encoder.dispatchThreads(threadsPerGrid: simGrid, threadsPerThreadgroup: simTG)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+
     encoder.setComputePipelineState(renderPipeline)
     argumentTable.setTexture(textures.simB, index: 0)
     argumentTable.setTexture(textures.display, index: 1)
+    argumentTable.setTexture(textures.gapB, index: 2)
     argumentTable.setAddress(writeUniform(params), index: 0)
     let renderTG = MTLSize(width: 16, height: 16, depth: 1)
     let renderGrid = MTLSize(width: textures.display.width, height: textures.display.height, depth: 1)

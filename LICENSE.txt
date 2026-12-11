@@ -291,6 +291,53 @@ code is included.
 
 ===============================================================================
 
+LCD PRESSURE RIPPLE
+The pressure ripple in the LCD Game of Life visualizer (the dent under a
+finger, the ripple of displaced liquid crystal travelling out from it,
+and the colours of the pressed display) is informed by the following
+sources.
+
+Ripple travelling out from a press:
+
+  Yu-Jung Lee, Tzong-Shi Liu, and Yu-Ching Lee. Ripple phenomenon of
+  displays with nematic liquid crystal. Journal of the Society for
+  Information Display, vol. 21, no. 4, pp. 173–179, 2013.
+  https://doi.org/10.1002/jsid.168
+
+Dent in the cell gap under a finger:
+
+  K. Hemanth Vepakomma, Manoj Pandey, Tomohiro Ishikawa, and R. Koona.
+  Paper No P41: Predicting Change in Cell Gap in LCD Panels Subjected
+  to Touch Force. SID Symposium Digest of Technical Papers, vol. 44,
+  no. S1, pp. 144–147, 2013.
+  https://doi.org/10.1002/sdtp.23
+
+Supertwisted nematic display states, twist, and retardation:
+
+  T. J. Scheffer and J. Nehring. A new, highly multiplexable liquid
+  crystal display. Applied Physics Letters, vol. 45, no. 10, pp.
+  1021–1023, 1984.
+  https://doi.org/10.1063/1.95048
+
+  S. M. Kelly and M. O'Neill. Liquid Crystals for Electro-Optic
+  Applications. In H. S. Nalwa, editor, Handbook of Advanced Electronic
+  and Photonic Materials and Devices, vol. 7, chapter 1. Academic
+  Press, 2001.
+  https://booksite.elsevier.com/9780125137454/pdf/nal0701.pdf
+
+Spectrum to colour for the pressed display:
+
+  Chris Wyman, Peter-Pike Sloan, and Peter Shirley. Simple Analytic
+  Approximations to the CIE XYZ Color Matching Functions. Journal of
+  Computer Graphics Techniques (JCGT), vol. 2, no. 2, pp. 1–11, 2013.
+  https://jcgt.org/published/0002/02/01/
+
+These sources informed a simplified, real-time approximation written
+independently in Metal for this project; no source code or data from
+their authors is included.
+
+===============================================================================
+
 THIRD-PARTY SWIFT PACKAGES
 The app is built with the following Swift packages, which are fetched by
 Swift Package Manager and are not included in this repository.

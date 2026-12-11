@@ -19,6 +19,7 @@ struct MetalViewConfig {
   var wantsExtendedDynamicRange: Bool = false
   var standardRangeColorSpace: CGColorSpace?
   var standardRangePixelFormat: MTLPixelFormat = .bgra8Unorm
+  var tracksTouches: Bool = false
 }
 
 #endif

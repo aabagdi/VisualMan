@@ -32,6 +32,8 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
 
   var stepPipeline: MTLComputePipelineState
   var renderPipeline: MTLComputePipelineState
+  var pressPipeline: MTLComputePipelineState
+  var gapStepPipeline: MTLComputePipelineState
 
   static let longAxisCells: Int = 48
   static let minShortAxisCells: Int = 12
@@ -40,6 +42,13 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
 
   var simA: MTLTexture?
   var simB: MTLTexture?
+
+  var gapA: MTLTexture?
+  var gapB: MTLTexture?
+  var pressTexture: MTLTexture?
+  var rippleTouches: [GameOfLifeRippleTouch] = []
+  var rippleAccumulator: Float = 0
+  var rippleActiveUntil: CFTimeInterval = 0
 
   var displayIntermediate: MTLTexture?
   var lastDrawableWidth: Int = 0
@@ -111,7 +120,7 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     guard let firstBuffer = buffers.first else { return nil }
 
     guard let argumentTables = GPUArgumentTable.makeTables(
-      device: device, count: Int(Self.maxFramesInFlight), maxTextureBindCount: 2, maxBufferBindCount: 1
+      device: device, count: Int(Self.maxFramesInFlight), maxTextureBindCount: 3, maxBufferBindCount: 1
     ) else {
       return nil
     }
@@ -130,6 +139,8 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     self.argumentTables = argumentTables
     self.stepPipeline = pipelines.step
     self.renderPipeline = pipelines.render
+    self.pressPipeline = pipelines.press
+    self.gapStepPipeline = pipelines.gapStep
     self.residencySet = residencySet
 
     for buf in uniformBuffers { residencySet.addAllocation(buf) }
@@ -143,6 +154,9 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     residencySet.addAllocation(textures.simA)
     residencySet.addAllocation(textures.simB)
     residencySet.addAllocation(textures.display)
+    residencySet.addAllocation(textures.gapA)
+    residencySet.addAllocation(textures.gapB)
+    residencySet.addAllocation(textures.press)
     residencySet.commit()
 
     let warmupFrame: UInt64 = 1
@@ -168,6 +182,9 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     residencySet.removeAllocation(textures.simA)
     residencySet.removeAllocation(textures.simB)
     residencySet.removeAllocation(textures.display)
+    residencySet.removeAllocation(textures.gapA)
+    residencySet.removeAllocation(textures.gapB)
+    residencySet.removeAllocation(textures.press)
     residencySet.commit()
   }
 
@@ -200,6 +217,32 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     residencySet.commit()
 
     seedInitialState()
+    rebuildRippleTextures()
+  }
+
+  private func rebuildRippleTextures() {
+    for old in [gapA, gapB, pressTexture] {
+      if let old { pendingTextureReleases.append((frame: frameNumber, texture: old)) }
+    }
+    gapA = nil
+    gapB = nil
+    pressTexture = nil
+    rippleAccumulator = 0
+    rippleActiveUntil = 0
+
+    guard let textures = Self.createRippleTextures(device: device,
+                                                   width: simWidth * Self.rippleTexelsPerCell,
+                                                   height: simHeight * Self.rippleTexelsPerCell) else {
+      Self.logger.error("Failed to create ripple textures")
+      return
+    }
+    gapA = textures.a
+    gapB = textures.b
+    pressTexture = textures.press
+    residencySet.addAllocation(textures.a)
+    residencySet.addAllocation(textures.b)
+    residencySet.addAllocation(textures.press)
+    residencySet.commit()
   }
 
   func drainPendingTextureReleases() {
@@ -245,6 +288,8 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
   struct Pipelines {
     let step: MTLComputePipelineState
     let render: MTLComputePipelineState
+    let press: MTLComputePipelineState
+    let gapStep: MTLComputePipelineState
   }
 }
 

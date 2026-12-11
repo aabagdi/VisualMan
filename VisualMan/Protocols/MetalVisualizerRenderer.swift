@@ -33,6 +33,7 @@ protocol MetalVisualizerRenderer: AnyObject {
   func prepareForResume()
   func setDisplayHeadroom(_ headroom: Float)
   func setSimulationDetail(_ detail: Float)
+  func setTouches(_ touches: [VisualizerTouch])
 }
 
 extension MetalVisualizerRenderer {
@@ -43,6 +44,7 @@ extension MetalVisualizerRenderer {
   func prepareForResume() {}
   func setDisplayHeadroom(_ headroom: Float) {}
   func setSimulationDetail(_ detail: Float) {}
+  func setTouches(_ touches: [VisualizerTouch]) {}
 
   static func createAllocatorsAndBuffers(device: MTLDevice)
   -> (allocators: [GPUCommandAllocator], buffers: [MTLBuffer])? {

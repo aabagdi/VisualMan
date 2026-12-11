@@ -10,13 +10,18 @@ import SwiftUI
 import Metal
 
 struct GameOfLifeVisualizerView: View {
-  private static let config = MetalViewConfig(
-    clearColor: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1),
-    backgroundColor: .black)
+  @Environment(\.visualizerTouchesEnabled) private var touchesEnabled
+
+  private var config: MetalViewConfig {
+    MetalViewConfig(
+      clearColor: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1),
+      backgroundColor: .black,
+      tracksTouches: touchesEnabled)
+  }
 
   var body: some View {
     MetalVisualizerContainerView(
-      config: Self.config,
+      config: config,
       factory: { device in await GameOfLifeRenderer.create(device: device) })
   }
 }
