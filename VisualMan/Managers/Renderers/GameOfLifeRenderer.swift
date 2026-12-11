@@ -21,6 +21,9 @@ struct GameOfLifeParams {
   var gliderX: UInt32 = 0
   var gliderY: UInt32 = 0
   var gliderVariant: UInt32 = 0
+  var lineBlend: Float = 1
+  var lengthScale: Float = 1
+  var tilt: SIMD2<Float> = .zero
 }
 
 nonisolated let gameOfLifeLogger = Logger(subsystem: "com.VisualMan", category: "GameOfLifeRenderer")
@@ -34,6 +37,11 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
   var renderPipeline: MTLComputePipelineState
   var pressPipeline: MTLComputePipelineState
   var gapStepPipeline: MTLComputePipelineState
+  var lineLoadPipeline: MTLComputePipelineState
+  var warmthPipeline: MTLComputePipelineState
+  var bendGatherPipeline: MTLComputePipelineState
+  var bendFilterPipeline: MTLComputePipelineState
+  var bendApplyPipeline: MTLComputePipelineState
 
   static let longAxisCells: Int = 48
   static let minShortAxisCells: Int = 12
@@ -46,6 +54,17 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
   var gapA: MTLTexture?
   var gapB: MTLTexture?
   var pressTexture: MTLTexture?
+  var lineLoadTexture: MTLTexture?
+  var warmthA: MTLTexture?
+  var warmthB: MTLTexture?
+  var warmthActiveUntil: CFTimeInterval = 0
+  var bendCoarse: MTLTexture?
+  var bendDelta: MTLTexture?
+  var bendStepCount = 0
+  var bendKernel = (lengthScale: Float(1), weights: PlateBendKernel.reference)
+  let viewTables: GameOfLifeViewTables
+  var tilt: SIMD2<Float> = .zero
+  var pixelsPerCentimetre: Float = 0
   var rippleTouches: [GameOfLifeRippleTouch] = []
   var rippleAccumulator: Float = 0
   var rippleActiveUntil: CFTimeInterval = 0
@@ -120,12 +139,13 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     guard let firstBuffer = buffers.first else { return nil }
 
     guard let argumentTables = GPUArgumentTable.makeTables(
-      device: device, count: Int(Self.maxFramesInFlight), maxTextureBindCount: 3, maxBufferBindCount: 1
+      device: device, count: Int(Self.maxFramesInFlight), maxTextureBindCount: 7, maxBufferBindCount: 1
     ) else {
       return nil
     }
 
-    guard let residencySet = GPUResidencySet(device: device, initialCapacity: 8) else {
+    guard let residencySet = GPUResidencySet(device: device, initialCapacity: 16),
+          let viewTables = Self.makeViewTables(device: device) else {
       return nil
     }
 
@@ -141,51 +161,19 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     self.renderPipeline = pipelines.render
     self.pressPipeline = pipelines.press
     self.gapStepPipeline = pipelines.gapStep
+    self.lineLoadPipeline = pipelines.lineLoad
+    self.warmthPipeline = pipelines.warmth
+    self.bendGatherPipeline = pipelines.bendGather
+    self.bendFilterPipeline = pipelines.bendFilter
+    self.bendApplyPipeline = pipelines.bendApply
     self.residencySet = residencySet
+    self.viewTables = viewTables
 
     for buf in uniformBuffers { residencySet.addAllocation(buf) }
+    residencySet.addAllocation(viewTables.off)
+    residencySet.addAllocation(viewTables.on)
     residencySet.commit()
     commandQueue.addResidencySet(residencySet)
-  }
-
-  func warmUpGPU() {
-    guard let textures = makeWarmUpTextures() else { return }
-
-    residencySet.addAllocation(textures.simA)
-    residencySet.addAllocation(textures.simB)
-    residencySet.addAllocation(textures.display)
-    residencySet.addAllocation(textures.gapA)
-    residencySet.addAllocation(textures.gapB)
-    residencySet.addAllocation(textures.press)
-    residencySet.commit()
-
-    let warmupFrame: UInt64 = 1
-    let frameIndex = Int(warmupFrame % Self.maxFramesInFlight)
-    let allocator = commandAllocators[frameIndex]
-    currentUniformBuffer = uniformBuffers[frameIndex]
-    allocator.reset()
-    uniformOffset = 0
-
-    commandBuffer.beginCommandBuffer(allocator: allocator)
-    commandBuffer.useResidencySet(residencySet)
-    guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
-    encoder.setArgumentTable(argumentTable)
-
-    encodeWarmUpPasses(encoder: encoder, textures: textures)
-
-    encoder.endEncoding()
-    commandBuffer.endCommandBuffer()
-    commandQueue.commit(commandBuffer, signaling: sharedEvent, value: warmupFrame)
-    frameNumber = warmupFrame
-
-    sharedEvent.wait(untilSignaledValue: warmupFrame, timeoutMS: 1000)
-    residencySet.removeAllocation(textures.simA)
-    residencySet.removeAllocation(textures.simB)
-    residencySet.removeAllocation(textures.display)
-    residencySet.removeAllocation(textures.gapA)
-    residencySet.removeAllocation(textures.gapB)
-    residencySet.removeAllocation(textures.press)
-    residencySet.commit()
   }
 
   func ensureSimTextures(drawableWidth: Int, drawableHeight: Int) {
@@ -221,24 +209,42 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
   }
 
   private func rebuildRippleTextures() {
-    for old in [gapA, gapB, pressTexture] {
+    for old in [gapA, gapB, pressTexture, lineLoadTexture, warmthA, warmthB, bendCoarse, bendDelta] {
       if let old { pendingTextureReleases.append((frame: frameNumber, texture: old)) }
     }
     gapA = nil
     gapB = nil
     pressTexture = nil
+    lineLoadTexture = nil
+    warmthA = nil
+    warmthB = nil
+    bendCoarse = nil
+    bendDelta = nil
+    bendStepCount = 0
     rippleAccumulator = 0
     rippleActiveUntil = 0
+    warmthActiveUntil = 0
 
     guard let textures = Self.createRippleTextures(device: device,
                                                    width: simWidth * Self.rippleTexelsPerCell,
-                                                   height: simHeight * Self.rippleTexelsPerCell) else {
+                                                   height: simHeight * Self.rippleTexelsPerCell),
+          let lineLoad = Self.createLineLoadTexture(device: device, length: max(simWidth, simHeight)) else {
       Self.logger.error("Failed to create ripple textures")
       return
     }
     gapA = textures.a
     gapB = textures.b
     pressTexture = textures.press
+    lineLoadTexture = lineLoad
+    warmthA = textures.warmthA
+    warmthB = textures.warmthB
+    bendCoarse = textures.bendCoarse
+    bendDelta = textures.bendDelta
+    residencySet.addAllocation(textures.bendCoarse)
+    residencySet.addAllocation(textures.bendDelta)
+    residencySet.addAllocation(lineLoad)
+    residencySet.addAllocation(textures.warmthA)
+    residencySet.addAllocation(textures.warmthB)
     residencySet.addAllocation(textures.a)
     residencySet.addAllocation(textures.b)
     residencySet.addAllocation(textures.press)
@@ -290,6 +296,11 @@ final class GameOfLifeRenderer: MetalVisualizerRenderer {
     let render: MTLComputePipelineState
     let press: MTLComputePipelineState
     let gapStep: MTLComputePipelineState
+    let lineLoad: MTLComputePipelineState
+    let warmth: MTLComputePipelineState
+    let bendGather: MTLComputePipelineState
+    let bendFilter: MTLComputePipelineState
+    let bendApply: MTLComputePipelineState
   }
 }
 

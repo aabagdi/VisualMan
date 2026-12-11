@@ -37,6 +37,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     context.coordinator.clearColor = config.clearColor
     context.coordinator.maxFPS = config.maxFramesPerSecond
     context.coordinator.tracksTouches = config.tracksTouches
+    context.coordinator.tracksTilt = config.tracksTilt
     context.coordinator.attach(view: view)
     return view
   }
@@ -45,6 +46,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     context.coordinator.clearColor = config.clearColor
     context.coordinator.maxFPS = config.maxFramesPerSecond
     context.coordinator.tracksTouches = config.tracksTouches
+    context.coordinator.tracksTilt = config.tracksTilt
   }
 
   static func dismantleUIView(_ uiView: CAMetalHostView, coordinator: Coordinator) {
@@ -73,6 +75,8 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
         if oldValue, !tracksTouches { renderer.setTouches([]) }
       }
     }
+    var tracksTilt = false
+    let tiltTracker = TiltTracker()
     private var lastFrameTime: CFTimeInterval = 0
     let config: MetalViewConfig
     private var tracksDisplayHeadroom = false
@@ -180,6 +184,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
 
     private func windowDetached() {
       isInWindow = false
+      stopTilt()
       displayLink?.isPaused = true
     }
 
@@ -192,6 +197,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       hostView?.onWindowDetach = nil
       hostView?.onTouchesChanged = nil
       if tracksTouches { renderer.setTouches([]) }
+      stopTilt()
       if let hostView {
         presentEvent?.wait(untilSignaledValue: presentCount, timeoutMS: 100)
         if case .metal4(let queue) = renderer.commandQueue {
@@ -240,6 +246,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       if lastFrameTime > 0, now - lastFrameTime > 0.1 {
         renderer.prepareForResume()
       }
+      updateDeviceInputs(from: lastFrameTime, to: now, view: view, renderWidth: scaledWidth)
       lastFrameTime = now
 
       guard hasPresentResources || recoverPresentResources(pixelFormat: view.metalLayer.pixelFormat),
@@ -307,6 +314,7 @@ extension AudioCAMetalLayerView.Coordinator {
   private func setBackgrounded(_ background: Bool) {
     isInBackground = background
     displayLink?.isPaused = background || !isInWindow
+    if background { stopTilt() }
     if !background {
       pacer.reset()
       governor.restart()

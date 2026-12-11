@@ -21,6 +21,7 @@ struct HomeScreenView: View {
   @Dependency(MusicLibraryAccessManager.self) private var library
   @Dependency(AudioPlaylistManager.self) private var playlistManager
   @Dependency(VisualizerSelection.self) private var visualizerSelection
+  @Dependency(RecordingNotice.self) private var recordingNotice
   
   var body: some View {
     NavigationStack(path: $path) {
@@ -50,6 +51,9 @@ struct HomeScreenView: View {
           }
         }
         .modifier(SettingsToolbarButton())
+    }
+    .overlay {
+      RecordingToastView(toast: recordingNotice.toast, alignment: .bottom)
     }
     .fileImporter(
       isPresented: $isShowingFileImporter,

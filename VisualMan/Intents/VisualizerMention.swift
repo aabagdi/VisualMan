@@ -69,7 +69,10 @@ nonisolated enum VisualizerMention {
     result.append(("sixties liquid light", .liquidLight))
     result.append(("60s liquid light", .liquidLight))
     result.append(("oscilloscope", .oscilloscope))
-    return result.sorted { $0.0.count > $1.0.count }
+    var seen = Set<String>()
+    return result
+      .filter { seen.insert($0.0).inserted }
+      .sorted { $0.0.count > $1.0.count }
   }
 
   private static func patterns(for name: String) -> [(text: String, mustEnd: Bool)] {

@@ -15,6 +15,9 @@ struct GameOfLifeRippleParams {
   var dt: Float = 0
   var gridWidth: UInt32 = 0
   var gridHeight: UInt32 = 0
+  var settleRate: Float = 0
+  var lengthScale: Float = 1
+  var bendKernel = PlateBendKernel.reference
 }
 
 struct GameOfLifeRippleTouch {
@@ -29,10 +32,22 @@ struct GameOfLifeRippleTouch {
   var isDown = true
 }
 
+struct GameOfLifeCellLayout {
+  var isLandscape: Bool
+  var size: SIMD2<Float>
+  var origin: SIMD2<Float>
+
+  var unitPixels: Float { (size.x + size.y) / 2 }
+}
+
 struct GameOfLifeRippleTextures {
   let a: MTLTexture
   let b: MTLTexture
   let press: MTLTexture
+  let warmthA: MTLTexture
+  let warmthB: MTLTexture
+  let bendCoarse: MTLTexture
+  let bendDelta: MTLTexture
 }
 
 extension GameOfLifeRenderer {
@@ -41,12 +56,52 @@ extension GameOfLifeRenderer {
   static let rippleMaxSteps = 8
   static let rippleMaxTouches = 8
   static let rippleSettleSeconds: CFTimeInterval = 6
+  static let rippleFadeSeconds: CFTimeInterval = 2
+  static let rippleFadeRate: Float = 4
   static let rippleDentDepth: Float = 0.4
   static let rippleLightestDent: Float = 0.1
   static let rippleContactGrowthGain: Float = 1.5
   static let rippleContactSmoothingSeconds: Float = 0.15
+  static let lineLoadSmoothingSeconds: Float = 0.12
   static let ripplePressSeconds: Float = 0.03
   static let rippleReleaseSeconds: Float = 0.05
+  static let warmthHoldSeconds: CFTimeInterval = 20
+  static let rippleStepsPerBend = 4
+  static let rippleReferenceCellCentimetres: Float = 0.31
+  static let rippleLengthScaleRange: ClosedRange<Float> = 0.4...1.4
+  static let cellMaxStretch: Float = 1.04
+
+  static func cellLayout(drawableWidth: Int, drawableHeight: Int,
+                         simWidth: Int, simHeight: Int) -> GameOfLifeCellLayout? {
+    let isLandscape = drawableWidth > drawableHeight
+    let map = SIMD2(Float(isLandscape ? simHeight : simWidth), Float(isLandscape ? simWidth : simHeight))
+    guard map.x > 0, map.y > 0 else { return nil }
+    let drawable = SIMD2(Float(drawableWidth), Float(drawableHeight))
+    let fit = drawable / map
+    let size = pointwiseMax(pointwiseMax(fit, SIMD2(repeating: fit.max() / cellMaxStretch)), SIMD2(repeating: 1))
+    return GameOfLifeCellLayout(isLandscape: isLandscape, size: size, origin: (drawable - size * map) / 2)
+  }
+
+  var cellLayout: GameOfLifeCellLayout? {
+    Self.cellLayout(drawableWidth: lastDrawableWidth, drawableHeight: lastDrawableHeight,
+                    simWidth: simWidth, simHeight: simHeight)
+  }
+
+  var displayLengthScale: Float {
+    guard let cellLayout else { return 1 }
+    return DisplayDensity.lengthScale(unitPixels: cellLayout.unitPixels,
+                                      pixelsPerCentimetre: pixelsPerCentimetre,
+                                      referenceCentimetres: Self.rippleReferenceCellCentimetres,
+                                      range: Self.rippleLengthScaleRange)
+  }
+
+  func setTilt(_ tilt: SIMD2<Float>) {
+    self.tilt = viewTables.isLoaded ? tilt : .zero
+  }
+
+  func setDisplayDensity(pixelsPerCentimetre: Float) {
+    self.pixelsPerCentimetre = pixelsPerCentimetre
+  }
 
   func setTouches(_ touches: [VisualizerTouch]) {
     for index in rippleTouches.indices where rippleTouches[index].isDown {
@@ -87,9 +142,23 @@ extension GameOfLifeRenderer {
     pressDesc.usage = [.shaderRead, .shaderWrite]
     pressDesc.storageMode = .shared
 
+    let warmthDesc = MTLTextureDescriptor.texture2DDescriptor(
+      pixelFormat: .r32Float, width: width, height: height, mipmapped: false)
+    warmthDesc.usage = [.shaderRead, .shaderWrite]
+    warmthDesc.storageMode = .shared
+
     guard let a = device.makeTexture(descriptor: gapDesc),
           let b = device.makeTexture(descriptor: gapDesc),
-          let press = device.makeTexture(descriptor: pressDesc) else {
+          let press = device.makeTexture(descriptor: pressDesc),
+          let warmthA = device.makeTexture(descriptor: warmthDesc),
+          let warmthB = device.makeTexture(descriptor: warmthDesc) else {
+      return nil
+    }
+
+    warmthDesc.width = max(width / rippleTexelsPerCell, 1)
+    warmthDesc.height = max(height / rippleTexelsPerCell, 1)
+    guard let bendCoarse = device.makeTexture(descriptor: warmthDesc),
+          let bendDelta = device.makeTexture(descriptor: warmthDesc) else {
       return nil
     }
 
@@ -99,10 +168,26 @@ extension GameOfLifeRenderer {
     a.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 16)
     b.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 16)
     press.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 2)
-    return GameOfLifeRippleTextures(a: a, b: b, press: press)
+    warmthA.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 4)
+    warmthB.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 4)
+    return GameOfLifeRippleTextures(a: a, b: b, press: press, warmthA: warmthA, warmthB: warmthB,
+                                    bendCoarse: bendCoarse, bendDelta: bendDelta)
   }
 
-  func updateRipple() -> (steps: Int, params: GameOfLifeRippleParams) {
+  static func createLineLoadTexture(device: MTLDevice, length: Int) -> MTLTexture? {
+    let desc = MTLTextureDescriptor.texture2DDescriptor(
+      pixelFormat: .r32Float, width: length, height: 3, mipmapped: false)
+    desc.usage = [.shaderRead, .shaderWrite]
+    desc.storageMode = .shared
+    guard let texture = device.makeTexture(descriptor: desc) else { return nil }
+    let zeros = [UInt8](repeating: 0, count: length * 3 * 4)
+    texture.replace(region: MTLRegion(origin: MTLOrigin(x: 0, y: 0, z: 0),
+                                      size: MTLSize(width: length, height: 3, depth: 1)),
+                    mipmapLevel: 0, withBytes: zeros, bytesPerRow: length * 4)
+    return texture
+  }
+
+  func relaxRippleTouches() {
     let contactBlend = 1 - exp(-dt / Self.rippleContactSmoothingSeconds)
     for index in rippleTouches.indices {
       rippleTouches[index].contactRadius += (rippleTouches[index].radius - rippleTouches[index].contactRadius)
@@ -115,38 +200,47 @@ extension GameOfLifeRenderer {
       rippleTouches[index].load += (target - touch.load) * (1 - exp(-dt / tau))
     }
     rippleTouches.removeAll { !$0.isDown && $0.load < 0.002 }
+  }
+
+  func bendKernel(for lengthScale: Float) -> InlineArray<225, Float> {
+    if abs(lengthScale - bendKernel.lengthScale) > 1e-3 {
+      bendKernel = (lengthScale, PlateBendKernel.weights(lengthScale: lengthScale))
+    }
+    return bendKernel.weights
+  }
+
+  func updateRipple() -> (steps: Int, params: GameOfLifeRippleParams) {
+    relaxRippleTouches()
 
     var params = GameOfLifeRippleParams(
       dt: Self.rippleStepSeconds,
       gridWidth: UInt32(simWidth * Self.rippleTexelsPerCell),
       gridHeight: UInt32(simHeight * Self.rippleTexelsPerCell))
 
-    let landscape = lastDrawableWidth > lastDrawableHeight
-    let mapWidth = landscape ? simHeight : simWidth
-    let mapHeight = landscape ? simWidth : simHeight
-    guard mapWidth > 0, mapHeight > 0 else { return (0, params) }
-    let cellPixels = Float(max(1, min(lastDrawableWidth / mapWidth, lastDrawableHeight / mapHeight)))
-    let width = Float(lastDrawableWidth)
-    let height = Float(lastDrawableHeight)
-    let originX = (width - cellPixels * Float(mapWidth)) / 2
-    let originY = (height - cellPixels * Float(mapHeight)) / 2
+    guard let layout = cellLayout else { return (0, params) }
+    let drawable = SIMD2(Float(lastDrawableWidth), Float(lastDrawableHeight))
 
     for (index, touch) in rippleTouches.enumerated() {
-      let cellX = (Float(touch.position.x) * width - originX) / cellPixels
-      let cellY = (Float(touch.position.y) * height - originY) / cellPixels
-      params.touches[index] = SIMD4(landscape ? cellY : cellX,
-                                    landscape ? cellX : cellY,
-                                    touch.contactRadius * width / cellPixels,
+      let cell = (SIMD2(Float(touch.position.x), Float(touch.position.y)) * drawable - layout.origin) / layout.size
+      params.touches[index] = SIMD4(layout.isLandscape ? cell.y : cell.x,
+                                    layout.isLandscape ? cell.x : cell.y,
+                                    touch.contactRadius * drawable.x / layout.unitPixels,
                                     touch.load * Self.rippleDentDepth)
     }
     params.touchCount = UInt32(rippleTouches.count)
+    params.lengthScale = displayLengthScale
+    params.bendKernel = bendKernel(for: displayLengthScale)
 
     let now = CACurrentMediaTime()
     if !rippleTouches.isEmpty {
-      rippleActiveUntil = now + Self.rippleSettleSeconds
+      rippleActiveUntil = now + Self.rippleSettleSeconds + Self.rippleFadeSeconds
+    }
+    if now >= rippleActiveUntil - Self.rippleFadeSeconds {
+      params.settleRate = Self.rippleFadeRate
     }
     guard now < rippleActiveUntil else {
       rippleAccumulator = 0
+      bendStepCount = 0
       return (0, params)
     }
 
@@ -157,6 +251,31 @@ extension GameOfLifeRenderer {
       rippleAccumulator = 0
     }
     return (steps, params)
+  }
+
+  func updateWarmth(ripple: GameOfLifeRippleParams) -> GameOfLifeRippleParams? {
+    let now = CACurrentMediaTime()
+    if !rippleTouches.isEmpty {
+      warmthActiveUntil = now + Self.warmthHoldSeconds + Self.rippleFadeSeconds
+    }
+    guard now < warmthActiveUntil else { return nil }
+    var params = ripple
+    params.dt = dt
+    params.settleRate = now >= warmthActiveUntil - Self.rippleFadeSeconds ? Self.rippleFadeRate : 0
+    return params
+  }
+
+  func encodeWarmth(encoder: GPUComputeEncoder, params: GameOfLifeRippleParams) {
+    guard let source = warmthA, let target = warmthB else { return }
+    encoder.setComputePipelineState(warmthPipeline)
+    argumentTable.setTexture(source, index: 0)
+    argumentTable.setTexture(target, index: 1)
+    argumentTable.setAddress(writeUniform(params), index: 0)
+    encoder.dispatchThreads(threadsPerGrid: MTLSize(width: Int(params.gridWidth), height: Int(params.gridHeight),
+                                                    depth: 1),
+                            threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+    swap(&warmthA, &warmthB)
   }
 
   func encodeRipple(encoder: GPUComputeEncoder, steps: Int, params: GameOfLifeRippleParams) {
@@ -181,7 +300,44 @@ extension GameOfLifeRenderer {
       encoder.dispatchThreads(threadsPerGrid: grid, threadsPerThreadgroup: threadgroup)
       encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
       swap(&gapA, &gapB)
+
+      bendStepCount += 1
+      if bendStepCount >= Self.rippleStepsPerBend {
+        bendStepCount = 0
+        encodeBend(encoder: encoder, press: press, address: address, grid: grid)
+        encoder.setComputePipelineState(gapStepPipeline)
+      }
     }
+  }
+
+  func encodeBend(encoder: GPUComputeEncoder, press: MTLTexture, address: GPUBufferAddress, grid: MTLSize) {
+    guard let source = gapA, let target = gapB, let coarse = bendCoarse, let delta = bendDelta else { return }
+    let threadgroup = MTLSize(width: 16, height: 16, depth: 1)
+    let coarseGrid = MTLSize(width: coarse.width, height: coarse.height, depth: 1)
+
+    encoder.setComputePipelineState(bendGatherPipeline)
+    argumentTable.setTexture(source, index: 0)
+    argumentTable.setTexture(press, index: 1)
+    argumentTable.setTexture(coarse, index: 2)
+    argumentTable.setAddress(address, index: 0)
+    encoder.dispatchThreads(threadsPerGrid: coarseGrid, threadsPerThreadgroup: threadgroup)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+
+    encoder.setComputePipelineState(bendFilterPipeline)
+    argumentTable.setTexture(coarse, index: 0)
+    argumentTable.setTexture(delta, index: 1)
+    argumentTable.setAddress(address, index: 0)
+    encoder.dispatchThreads(threadsPerGrid: coarseGrid, threadsPerThreadgroup: threadgroup)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+
+    encoder.setComputePipelineState(bendApplyPipeline)
+    argumentTable.setTexture(source, index: 0)
+    argumentTable.setTexture(delta, index: 1)
+    argumentTable.setTexture(target, index: 2)
+    argumentTable.setAddress(address, index: 0)
+    encoder.dispatchThreads(threadsPerGrid: grid, threadsPerThreadgroup: threadgroup)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+    swap(&gapA, &gapB)
   }
 }
 

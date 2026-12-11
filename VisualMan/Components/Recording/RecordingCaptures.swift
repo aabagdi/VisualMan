@@ -92,8 +92,8 @@ nonisolated enum RecordingShader: Hashable {
   var functionConstant: Int32 {
     switch self {
     case .stitchable(let shader): Int32(StitchableShader.allCases.firstIndex(of: shader) ?? 0)
-    case .bars: Int32(StitchableShader.allCases.count)
-    case .oscilloscope: Int32(StitchableShader.allCases.count + 1)
+    case .bars: -1
+    case .oscilloscope: -2
     }
   }
 

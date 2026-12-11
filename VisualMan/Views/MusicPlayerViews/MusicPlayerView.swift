@@ -11,9 +11,6 @@ import Dependencies
 struct MusicPlayerView: View {
   @State private var model: MusicPlayerViewModel
 
-  @Environment(\.colorSchemeContrast) private var colorSchemeContrast
-  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
   @Dependency(ExternalDisplayManager.self) private var externalDisplay
 
   init(_ audioSources: [any AudioSource], startingIndex: Int) {
@@ -44,12 +41,9 @@ struct MusicPlayerView: View {
 
       PlayerControlsLayer(model: model)
 
-      PlayerToast(text: Text("Screenshot Saved"), isVisible: model.showsScreenshotToast,
-                  background: toastBackground)
+      PlayerToast(text: Text("Screenshot Saved"), isVisible: model.showsScreenshotToast)
 
-      PlayerToast(text: Text(model.recordingToast?.message ?? "Recording Saved"),
-                  isVisible: model.recordingToast != nil,
-                  background: toastBackground)
+      RecordingToastView(toast: model.recordingToast)
     }
     .accessibilityAction(.magicTap) {
       model.magicTapped()
@@ -150,36 +144,6 @@ struct MusicPlayerView: View {
           Text(current.displayName),
         ])
     }
-  }
-
-  private var toastBackground: AnyShapeStyle {
-    if colorSchemeContrast == .increased || reduceTransparency {
-      AnyShapeStyle(.black.opacity(0.85))
-    } else {
-      AnyShapeStyle(.ultraThinMaterial)
-    }
-  }
-}
-
-private struct PlayerToast: View {
-  let text: Text
-  let isVisible: Bool
-  let background: AnyShapeStyle
-
-  var body: some View {
-    text
-      .font(.subheadline)
-      .fontWeight(.semibold)
-      .foregroundStyle(.white)
-      .padding(.horizontal, 16)
-      .padding(.vertical, 10)
-      .background(background, in: Capsule())
-      .opacity(isVisible ? 1 : 0)
-      .animation(.easeInOut(duration: 0.35), value: isVisible)
-      .frame(maxHeight: .infinity, alignment: .top)
-      .padding(.top, 12)
-      .allowsHitTesting(false)
-      .accessibilityHidden(!isVisible)
   }
 }
 

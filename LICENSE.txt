@@ -294,8 +294,8 @@ code is included.
 LCD PRESSURE RIPPLE
 The pressure ripple in the LCD Game of Life visualizer (the dent under a
 finger, the ripple of displaced liquid crystal travelling out from it,
-and the colours of the pressed display) is informed by the following
-sources.
+and the colours of the pressed and tilted display) is informed by the
+following sources.
 
 Ripple travelling out from a press:
 
@@ -325,12 +325,52 @@ Supertwisted nematic display states, twist, and retardation:
   Press, 2001.
   https://booksite.elsevier.com/9780125137454/pdf/nal0701.pdf
 
+Reference panel design behind the colours of the tilted display and the
+fading of lit cells where the gap bulges:
+
+  T. Scheffer and J. Nehring. Supertwisted nematic (STN) liquid crystal
+  displays. Annual Review of Materials Science, vol. 27, pp. 555–583,
+  1997.
+  https://doi.org/10.1146/annurev.matsci.27.1.555
+
+Light through the twisted layer when the display is tilted:
+
+  Pochi Yeh. Extended Jones matrix method. Journal of the Optical
+  Society of America, vol. 72, no. 4, pp. 507–513, 1982.
+  https://doi.org/10.1364/JOSA.72.000507
+
+  Claire Gu and Pochi Yeh. Extended Jones matrix method. II. Journal of
+  the Optical Society of America A, vol. 10, no. 5, pp. 966–973, 1993.
+  https://doi.org/10.1364/JOSAA.10.000966
+
+  A. Lien. Extended Jones matrix representation for the twisted nematic
+  liquid-crystal display at oblique incidence. Applied Physics Letters,
+  vol. 57, no. 26, pp. 2767–2769, 1990.
+  https://doi.org/10.1063/1.103781
+
+  Dwight W. Berreman. Optics in stratified and anisotropic media:
+  4×4-matrix formulation. Journal of the Optical Society of America,
+  vol. 62, no. 4, pp. 502–510, 1972.
+  https://doi.org/10.1364/JOSA.62.000502
+
 Spectrum to colour for the pressed display:
 
   Chris Wyman, Peter-Pike Sloan, and Peter Shirley. Simple Analytic
   Approximations to the CIE XYZ Color Matching Functions. Journal of
   Computer Graphics Techniques (JCGT), vol. 2, no. 2, pp. 1–11, 2013.
   https://jcgt.org/published/0002/02/01/
+
+Faint streaks along rows and columns that depend on the picture shown
+(passive-matrix crosstalk):
+
+  Paul M. Alt and Peter Pleshko. Scanning limitations of liquid-crystal
+  displays. IEEE Transactions on Electron Devices, vol. 21, no. 2, pp.
+  146–155, 1974.
+  https://doi.org/10.1109/T-ED.1974.17884
+
+  Temkar N. Ruckmongathan. Addressing Techniques of Liquid Crystal
+  Displays. Wiley, 2014.
+  https://doi.org/10.1002/9781118706398
 
 These sources informed a simplified, real-time approximation written
 independently in Metal for this project; no source code or data from

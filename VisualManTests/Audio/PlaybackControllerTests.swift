@@ -30,7 +30,7 @@ extension BaseSuite {
 
     @Test func startPlaysTheStartingSong() async {
       playback.start(audioSources: .songs("A", "B", "C"), startingIndex: 1)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
 
       #expect(engine.playedTitles == ["B"])
       #expect(playlist.currentIndex == 1)
@@ -41,7 +41,7 @@ extension BaseSuite {
     @Test func startDoesNotRestartTheSongAlreadyLoaded() async {
       let songs: [TestAudioSource] = .songs("A", "B")
       playback.start(audioSources: songs, startingIndex: 0)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
 
       playback.start(audioSources: songs, startingIndex: 0)
       await Task.megaYield()
@@ -51,7 +51,7 @@ extension BaseSuite {
 
     @Test func skipBackwardsRestartsAfterThreeSeconds() async {
       playback.start(audioSources: .songs("A", "B"), startingIndex: 1)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       engine.currentTime = 42
 
       playback.skipBackwards()
@@ -62,11 +62,11 @@ extension BaseSuite {
 
     @Test func skipBackwardsGoesToThePreviousSongNearTheStart() async {
       playback.start(audioSources: .songs("A", "B"), startingIndex: 1)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       engine.currentTime = 1
 
       playback.skipBackwards()
-      await waitUntil { engine.playedTitles.count == 2 }
+      #expect(await waitUntil { engine.playedTitles.count == 2 })
 
       #expect(playlist.currentIndex == 0)
       #expect(engine.playedTitles == ["B", "A"])
@@ -75,7 +75,7 @@ extension BaseSuite {
 
     @Test func skipBackwardsOnTheFirstSongRestartsIt() async {
       playback.start(audioSources: .songs("A", "B"), startingIndex: 0)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       engine.currentTime = 1
 
       playback.skipBackwards()
@@ -86,7 +86,7 @@ extension BaseSuite {
 
     @Test func skipForwardsOnTheLastSongDoesNothing() async {
       playback.start(audioSources: .songs("A", "B"), startingIndex: 1)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
 
       playback.skipForwards()
       await Task.megaYield()
@@ -98,10 +98,10 @@ extension BaseSuite {
 
     @Test func finishedSongAdvancesToTheNextOne() async {
       playback.start(audioSources: .songs("A", "B"), startingIndex: 0)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
 
       engine.finishCurrentSong()
-      await waitUntil { engine.playedTitles.count == 2 }
+      #expect(await waitUntil { engine.playedTitles.count == 2 })
 
       #expect(playlist.currentIndex == 1)
       #expect(engine.playedTitles == ["A", "B"])
@@ -110,10 +110,10 @@ extension BaseSuite {
 
     @Test func finishedLastSongStopsAndRewindsThePlaylist() async {
       playback.start(audioSources: .songs("A", "B"), startingIndex: 1)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
 
       engine.finishCurrentSong()
-      await waitUntil { engine.calls.contains(.stop) }
+      #expect(await waitUntil { engine.calls.contains(.stop) })
 
       #expect(playlist.currentIndex == 0)
       #expect(controls.cleanupCount == 1)
@@ -124,23 +124,23 @@ extension BaseSuite {
       let songs: [TestAudioSource] = .songs("A", "B")
       engine.holdsPlay = true
       playback.start(audioSources: songs, startingIndex: 0)
-      await waitUntil { engine.playedTitles.count == 1 }
+      #expect(await waitUntil { engine.playedTitles.count == 1 })
 
       playback.start(audioSources: songs, startingIndex: 0)
       await Task.megaYield()
       engine.releasePlay()
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
 
       #expect(engine.playedTitles == ["A"])
     }
 
     @Test func playAfterTheSongEndedRestartsIt() async {
       playback.start(audioSources: .songs("A"), startingIndex: 0)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       engine.stop()
 
       playback.play()
-      await waitUntil { engine.playedTitles.count == 2 }
+      #expect(await waitUntil { engine.playedTitles.count == 2 })
 
       #expect(engine.playedTitles == ["A", "A"])
       #expect(!engine.calls.contains(.resume))
@@ -151,7 +151,7 @@ extension BaseSuite {
       engine.failsToPlay = true
 
       playback.start(audioSources: .songs("A"), startingIndex: 0)
-      await waitUntil { playback.failedPlaying }
+      #expect(await waitUntil { playback.failedPlaying })
 
       #expect(playback.failedPlaying)
       guard case .failedToPlay = playback.playingError else {
@@ -165,7 +165,7 @@ extension BaseSuite {
       engine.playFailure = VMError.invalidURL
 
       playback.start(audioSources: .songs("A"), startingIndex: 0)
-      await waitUntil { playback.failedPlaying }
+      #expect(await waitUntil { playback.failedPlaying })
 
       #expect(playback.failedPlaying)
       guard case .invalidURL = playback.playingError else {
@@ -176,7 +176,7 @@ extension BaseSuite {
 
     @Test func togglePlaybackPausesAndResumes() async {
       playback.start(audioSources: .songs("A"), startingIndex: 0)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       engine.currentTime = 30
 
       playback.togglePlayback()
@@ -184,54 +184,54 @@ extension BaseSuite {
       #expect(engine.calls.last == .pause)
 
       playback.togglePlayback()
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       #expect(engine.calls.last == .resume)
       #expect(engine.playedTitles == ["A"])
     }
 
     @Test func lockScreenNextSkipsForwards() async {
       playback.start(audioSources: .songs("A", "B"), startingIndex: 0)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
 
       controls.onNext?()
-      await waitUntil { engine.playedTitles.count == 2 }
+      #expect(await waitUntil { engine.playedTitles.count == 2 })
 
       #expect(playlist.currentIndex == 1)
     }
 
     @Test func lockScreenPauseAndPlay() async {
       playback.start(audioSources: .songs("A"), startingIndex: 0)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       engine.currentTime = 30
 
       controls.onPause?()
       #expect(engine.calls.last == .pause)
 
       controls.onPlay?()
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       #expect(engine.calls.last == .resume)
     }
 
     @Test func lockScreenPlayPauseToggles() async {
       playback.start(audioSources: .songs("A"), startingIndex: 0)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       engine.currentTime = 30
 
       controls.onPlayPause?()
       #expect(engine.calls.last == .pause)
 
       controls.onPlayPause?()
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       #expect(engine.calls.last == .resume)
     }
 
     @Test func lockScreenPreviousSkipsBackwards() async {
       playback.start(audioSources: .songs("A", "B"), startingIndex: 1)
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
       engine.currentTime = 1
 
       controls.onPrevious?()
-      await waitUntil { engine.playedTitles.count == 2 }
+      #expect(await waitUntil { engine.playedTitles.count == 2 })
 
       #expect(playlist.currentIndex == 0)
       #expect(engine.playedTitles == ["B", "A"])

@@ -17,10 +17,12 @@ extension BaseSuite {
     let selection = VisualizerSelection()
     let usage = VisualizerUsageManager()
     let snapshotter = VisualizerSnapshotter()
+    let recorder = VisualizerRecorder(observesAppEvents: false)
+    let notice = RecordingNotice()
     let model: MusicPlayerViewModel
 
     init() {
-      model = withDependencies { [engine, playlist, selection, usage, snapshotter] in
+      model = withDependencies { [engine, playlist, selection, usage, snapshotter, recorder, notice] in
         $0.continuousClock = ImmediateClock()
         $0.playbackEngine = engine
         $0.nowPlayingControls = FakeNowPlayingControls()
@@ -28,6 +30,8 @@ extension BaseSuite {
         $0[VisualizerSelection.self] = selection
         $0[VisualizerUsageManager.self] = usage
         $0[VisualizerSnapshotter.self] = snapshotter
+        $0[VisualizerRecorder.self] = recorder
+        $0[RecordingNotice.self] = notice
       } operation: {
         withDependencies {
           $0[PlaybackController.self] = PlaybackController()
@@ -39,7 +43,7 @@ extension BaseSuite {
 
     @Test func appearingStartsPlaybackAtTheStartingIndex() async {
       model.onAppear()
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
 
       #expect(model.currentAudioSource?.title == "B")
       #expect(model.playback.isPlayerOnScreen)
@@ -74,7 +78,7 @@ extension BaseSuite {
 
     @Test func magicTapTogglesPlayback() async {
       model.onAppear()
-      await waitUntil { engine.isPlaying }
+      #expect(await waitUntil { engine.isPlaying })
 
       model.magicTapped()
 
@@ -84,7 +88,7 @@ extension BaseSuite {
     @Test func dismissingThePlaybackErrorClearsIt() async {
       engine.failsToPlay = true
       model.onAppear()
-      await waitUntil { model.playback.failedPlaying }
+      #expect(await waitUntil { model.playback.failedPlaying })
 
       model.playingErrorOkayTapped()
 
@@ -122,11 +126,11 @@ extension BaseSuite {
         $0.continuousClock = clock
       } operation: {
         let first = Task { await model.screenshotButtonTapped() }
-        await waitUntil { model.showsScreenshotToast }
+        #expect(await waitUntil { model.showsScreenshotToast })
         await clock.advance(by: .seconds(1))
 
         let second = Task { await model.screenshotButtonTapped() }
-        await waitUntil { captures == 2 }
+        #expect(await waitUntil { captures == 2 })
         await Task.megaYield()
         await clock.advance(by: .seconds(1))
         await first.value
@@ -135,6 +139,126 @@ extension BaseSuite {
         await clock.advance(by: .seconds(1))
         await second.value
         #expect(!model.showsScreenshotToast)
+      }
+    }
+
+    @Test func recordingThatCannotStartShowsTheCouldNotStartToast() async {
+      let clock = TestClock()
+      recorder.startOverride = { false }
+
+      await withDependencies {
+        $0.continuousClock = clock
+      } operation: {
+        let tap = Task { await model.recordButtonTapped() }
+        #expect(await waitUntil { model.recordingToast == .couldNotStart })
+        #expect(!recorder.isRecording)
+
+        await clock.advance(by: .seconds(2))
+        await tap.value
+        #expect(model.recordingToast == nil)
+      }
+    }
+
+    @Test func startingARecordingShowsNoToast() async {
+      recorder.startOverride = { true }
+
+      await model.recordButtonTapped()
+
+      #expect(recorder.isRecording)
+      #expect(model.recordingToast == nil)
+    }
+
+    @Test(arguments: [(true, RecordingToast.saved), (false, .failed)])
+    func stoppingARecordingShowsWhetherItWasSaved(saved: Bool, toast: RecordingToast) async {
+      let clock = TestClock()
+      recorder.startOverride = { true }
+      recorder.stopOverride = { saved }
+
+      await withDependencies {
+        $0.continuousClock = clock
+      } operation: {
+        await model.recordButtonTapped()
+        #expect(recorder.isRecording)
+
+        let stop = Task { await model.recordButtonTapped() }
+        #expect(await waitUntil { model.recordingToast == toast })
+        #expect(!recorder.isRecording)
+
+        await clock.advance(by: .seconds(2))
+        await stop.value
+        #expect(model.recordingToast == nil)
+      }
+    }
+
+    @Test func anAutomaticStopShowsTheRecordingToast() async {
+      let clock = TestClock()
+
+      await withDependencies {
+        $0.continuousClock = clock
+      } operation: {
+        model.onAppear()
+        recorder.automaticStopHandler?(false)
+        #expect(await waitUntil { model.recordingToast == .failed })
+
+        await clock.advance(by: .seconds(2))
+        #expect(await waitUntil { model.recordingToast == nil })
+        model.onDisappear()
+      }
+    }
+
+    @Test func aSecondRecordingToastStaysForTwoSecondsFromItsOwnStart() async {
+      let clock = TestClock()
+      var canStart = true
+      recorder.startOverride = { canStart }
+      recorder.stopOverride = { true }
+
+      await withDependencies {
+        $0.continuousClock = clock
+      } operation: {
+        await model.recordButtonTapped()
+        let stop = Task { await model.recordButtonTapped() }
+        #expect(await waitUntil { model.recordingToast == .saved })
+        await clock.advance(by: .seconds(1))
+
+        canStart = false
+        let failedStart = Task { await model.recordButtonTapped() }
+        #expect(await waitUntil { model.recordingToast == .couldNotStart })
+        await Task.megaYield()
+        await clock.advance(by: .seconds(1))
+        await stop.value
+        #expect(model.recordingToast == .couldNotStart)
+
+        await clock.advance(by: .seconds(1))
+        await failedStart.value
+        #expect(model.recordingToast == nil)
+      }
+    }
+
+    @Test(arguments: [(true, RecordingToast.saved), (false, .failed)])
+    func disappearingStopsARecordingAndShowsTheResultOutsideThePlayer(saved: Bool, toast: RecordingToast) async {
+      let clock = TestClock()
+      var stops = 0
+      recorder.startOverride = { true }
+      recorder.stopOverride = {
+        stops += 1
+        return saved
+      }
+
+      await withDependencies {
+        $0.continuousClock = clock
+      } operation: {
+        await model.recordButtonTapped()
+        #expect(recorder.isRecording)
+
+        model.onDisappear()
+
+        #expect(await waitUntil { notice.toast == toast })
+        #expect(stops == 1)
+        #expect(!recorder.isRecording)
+        #expect(model.recordingToast == nil)
+
+        await clock.advance(by: .seconds(2))
+        #expect(await waitUntil { notice.toast == nil })
       }
     }
   }

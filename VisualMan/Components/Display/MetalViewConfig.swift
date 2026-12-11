@@ -20,6 +20,7 @@ struct MetalViewConfig {
   var standardRangeColorSpace: CGColorSpace?
   var standardRangePixelFormat: MTLPixelFormat = .bgra8Unorm
   var tracksTouches: Bool = false
+  var tracksTilt: Bool = false
 }
 
 #endif

@@ -31,7 +31,7 @@ extension BaseSuite {
 
       audioManager.playbackState = .playing
       audioManager.handlePlaybackCompleted()
-      await waitUntil { firstCount == 1 && secondCount == 1 }
+      #expect(await waitUntil { firstCount == 1 && secondCount == 1 })
 
       #expect(firstCount == 1)
       #expect(secondCount == 1)
@@ -49,7 +49,7 @@ extension BaseSuite {
       await Task.megaYield()
       audioManager.playbackState = .playing
       audioManager.handlePlaybackCompleted()
-      await waitUntil { survivorCount == 1 }
+      #expect(await waitUntil { survivorCount == 1 })
 
       #expect(survivorCount == 1)
       #expect(audioManager.playbackCompletionContinuations.count == 1)
@@ -65,7 +65,7 @@ extension BaseSuite {
 
       audioManager.handlePlaybackCompleted()
       audioManager.handlePlaybackCompleted()
-      await waitUntil { count > 1 }
+      #expect(!(await waitUntil { count > 1 }))
 
       #expect(count == 1)
       #expect(audioManager.playbackState == .completed)

@@ -28,6 +28,10 @@ final class VisualizerRecorder {
   @ObservationIgnored private var recoveryObserver: (any NSObjectProtocol)?
   @ObservationIgnored private var hasStartedRecovery = false
   @ObservationIgnored var automaticStopHandler: (@MainActor (Bool) -> Void)?
+  #if DEBUG
+  @ObservationIgnored var startOverride: (@MainActor () -> Bool)?
+  @ObservationIgnored var stopOverride: (@MainActor () async -> Bool)?
+  #endif
 
   #if !targetEnvironment(simulator)
   @ObservationIgnored @Dependency(VisualizerRendererCache.self) private var rendererCache
@@ -36,7 +40,8 @@ final class VisualizerRecorder {
   @ObservationIgnored private var viewCaptureTask: Task<Void, Never>?
   #endif
 
-  init() {
+  init(observesAppEvents: Bool = true) {
+    guard observesAppEvents else { return }
     lifecycle = AppLifecycleObserver(
       onBackground: { [weak self] in self?.stopAutomatically() },
       onForeground: {})
@@ -88,6 +93,13 @@ final class VisualizerRecorder {
   }
 
   func start() -> Bool {
+    #if DEBUG
+    if let startOverride {
+      guard !isRecording, startOverride() else { return false }
+      isRecording = true
+      return true
+    }
+    #endif
     #if targetEnvironment(simulator)
     return false
     #else
@@ -129,6 +141,13 @@ final class VisualizerRecorder {
   }
 
   func stop() async -> Bool {
+    #if DEBUG
+    if let stopOverride {
+      guard isRecording else { return false }
+      isRecording = false
+      return await stopOverride()
+    }
+    #endif
     #if targetEnvironment(simulator)
     return false
     #else
@@ -137,22 +156,23 @@ final class VisualizerRecorder {
     let writer = session.writer
     let finishing = Task.detached { await writer.finish() }
     switch await Self.value(of: finishing, within: Self.finishTimeout) {
-    case true?:
-      defer { try? FileManager.default.removeItem(at: url) }
-      return await Self.saveToPhotos(url)
-    case false?:
-      defer { try? FileManager.default.removeItem(at: url) }
-      return await Self.saveFragments(of: url)
+    case let finished?:
+      let saved = finished ? await Self.saveToPhotos(url) : await Self.saveFragments(of: url)
+      if saved { try? FileManager.default.removeItem(at: url) }
+      return saved
     case nil:
       recordingLogger.info("Writer did not finish in time; saving the written fragments")
-      let saved = await Self.saveFragments(of: url)
+      guard await Self.saveFragments(of: url) else {
+        Task.detached { await Self.saveLateFinish(of: finishing, url: url) }
+        return false
+      }
       let abandoned = url.appendingPathExtension(Self.abandonedExtension)
       try? FileManager.default.moveItem(at: url, to: abandoned)
       Task.detached {
         _ = await finishing.value
         try? FileManager.default.removeItem(at: abandoned)
       }
-      return saved
+      return true
     }
     #endif
   }

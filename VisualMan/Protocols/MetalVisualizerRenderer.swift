@@ -34,6 +34,8 @@ protocol MetalVisualizerRenderer: AnyObject {
   func setDisplayHeadroom(_ headroom: Float)
   func setSimulationDetail(_ detail: Float)
   func setTouches(_ touches: [VisualizerTouch])
+  func setTilt(_ tilt: SIMD2<Float>)
+  func setDisplayDensity(pixelsPerCentimetre: Float)
 }
 
 extension MetalVisualizerRenderer {
@@ -45,6 +47,8 @@ extension MetalVisualizerRenderer {
   func setDisplayHeadroom(_ headroom: Float) {}
   func setSimulationDetail(_ detail: Float) {}
   func setTouches(_ touches: [VisualizerTouch]) {}
+  func setTilt(_ tilt: SIMD2<Float>) {}
+  func setDisplayDensity(pixelsPerCentimetre: Float) {}
 
   static func createAllocatorsAndBuffers(device: MTLDevice)
   -> (allocators: [GPUCommandAllocator], buffers: [MTLBuffer])? {

@@ -16,7 +16,8 @@ struct GameOfLifeVisualizerView: View {
     MetalViewConfig(
       clearColor: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1),
       backgroundColor: .black,
-      tracksTouches: touchesEnabled)
+      tracksTouches: touchesEnabled,
+      tracksTilt: touchesEnabled)
   }
 
   var body: some View {

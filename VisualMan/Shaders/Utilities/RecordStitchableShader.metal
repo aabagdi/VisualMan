@@ -22,6 +22,7 @@ using namespace metal;
                                  float trebleLevel, float peakLevel, float2 viewSize);
 
 constant int recordStitchable [[function_constant(0)]];
+enum { recordShaderBars = -1, recordShaderOscilloscope = -2 };
 
 struct RecordStitchableParams {
   float4 audio;
@@ -165,8 +166,11 @@ half4 recordStitchableFragment(RecordStitchableVertexOut in [[stage_in]],
     case 6:
       result = fireworks(position, color, a.x, a.y, a.z, a.w, min((a.y + a.z + a.w) / 3.0 * 1.2, 1.0), viewSize);
       break;
-    case 7: result = recordBars(position, viewSize, params.viewSizeScale.z, params.data); break;
-    default: result = recordOscilloscope(position, viewSize, params.viewSizeScale.z, params); break;
+    case recordShaderBars: result = recordBars(position, viewSize, params.viewSizeScale.z, params.data); break;
+    case recordShaderOscilloscope:
+      result = recordOscilloscope(position, viewSize, params.viewSizeScale.z, params);
+      break;
+    default: result = color; break;
   }
   return half4(result.rgb, 1.0h);
 }

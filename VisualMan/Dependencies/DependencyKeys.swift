@@ -67,7 +67,12 @@ extension VisualizerSnapshotter: DependencyKey {
 
 extension VisualizerRecorder: DependencyKey {
   static var liveValue: VisualizerRecorder { VisualizerRecorder() }
-  static var testValue: VisualizerRecorder { VisualizerRecorder() }
+  static var testValue: VisualizerRecorder { VisualizerRecorder(observesAppEvents: false) }
+}
+
+extension RecordingNotice: DependencyKey {
+  static var liveValue: RecordingNotice { RecordingNotice() }
+  static var testValue: RecordingNotice { RecordingNotice() }
 }
 
 enum PlaybackEngineKey: DependencyKey {

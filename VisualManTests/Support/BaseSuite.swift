@@ -19,8 +19,9 @@ import Testing
 struct BaseSuite {}
 
 @MainActor
-func waitUntil(_ condition: () -> Bool) async {
+func waitUntil(_ condition: () -> Bool) async -> Bool {
   for _ in 0..<100 where !condition() {
     await Task.megaYield()
   }
+  return condition()
 }

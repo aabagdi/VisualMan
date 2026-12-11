@@ -31,6 +31,7 @@ final class MusicPlayerViewModel {
   @ObservationIgnored @Dependency(VisualizerRendererCache.self) private var rendererCache
   @ObservationIgnored @Dependency(VisualizerSnapshotter.self) var snapshotter
   @ObservationIgnored @Dependency(VisualizerRecorder.self) var recorder
+  @ObservationIgnored @Dependency(RecordingNotice.self) private var recordingNotice
   @ObservationIgnored @Dependency(VisualizerUsageManager.self) private var usageManager
   @ObservationIgnored @Dependency(\.continuousClock) private var clock
 
@@ -54,7 +55,9 @@ final class MusicPlayerViewModel {
   func onDisappear() {
     playback.playerDisappeared()
     if recorder.isRecording {
-      Task { _ = await recorder.stop() }
+      Task { [recorder, recordingNotice] in
+        await recordingNotice.show(await recorder.stop() ? .saved : .failed)
+      }
     }
   }
 
@@ -129,9 +132,7 @@ final class MusicPlayerViewModel {
   }
 
   private func showRecordingToast(_ toast: RecordingToast) async {
-    var announcement = AttributedString(localized: toast.message)
-    announcement.accessibilitySpeechAnnouncementPriority = .high
-    AccessibilityNotification.Announcement(announcement).post()
+    toast.announce()
 
     recordingToastGeneration += 1
     let generation = recordingToastGeneration
@@ -158,18 +159,4 @@ final class MusicPlayerViewModel {
   #else
   private func seedPaletteForCurrentSong() {}
   #endif
-}
-
-enum RecordingToast: Equatable {
-  case saved
-  case failed
-  case couldNotStart
-
-  var message: LocalizedStringResource {
-    switch self {
-    case .saved: "Recording Saved"
-    case .failed: "Recording Couldn't Be Saved"
-    case .couldNotStart: "Recording Couldn't Start"
-    }
-  }
 }

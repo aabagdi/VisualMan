@@ -15,7 +15,8 @@ extension GameOfLifeRenderer {
 
     ensureSimTextures(drawableWidth: drawableWidth,
                       drawableHeight: drawableHeight)
-    guard let localSimA = simA, let localSimB = simB, gapA != nil, gapB != nil else {
+    guard let localSimA = simA, let localSimB = simB, gapA != nil, gapB != nil,
+          let lineLoad = lineLoadTexture, warmthA != nil, warmthB != nil else {
       return nil
     }
 
@@ -27,9 +28,15 @@ extension GameOfLifeRenderer {
 
     let (shouldStep, params) = updateAudioAndParams(bass: bass, mid: mid)
     let ripple = updateRipple()
+    let warmth = updateWarmth(ripple: ripple.params)
 
     guard let encoder = beginFrame() else { return nil }
     encoder.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
+
+    encodeRipple(encoder: encoder, steps: ripple.steps, params: ripple.params)
+    if let warmth {
+      encodeWarmth(encoder: encoder, params: warmth)
+    }
 
     if shouldStep {
       stepAccumulator = 0
@@ -37,12 +44,13 @@ extension GameOfLifeRenderer {
       encodeStep(encoder: encoder, simA: localSimA, simB: localSimB, params: params)
     }
 
-    encodeRipple(encoder: encoder, steps: ripple.steps, params: ripple.params)
+    encodeLineLoad(encoder: encoder, simSource: shouldStep ? localSimB : localSimA,
+                   lineLoad: lineLoad, params: params)
 
     let simSource = shouldStep ? localSimB : localSimA
-    if let gapSource = gapA {
-      encodeRender(encoder: encoder, simSource: simSource, gapSource: gapSource,
-                   outputTex: displayTex, params: params)
+    if let gapSource = gapA, let warmthSource = warmthA {
+      encodeRender(encoder: encoder, simSource: simSource, gapSource: gapSource, lineLoad: lineLoad,
+                   warmth: warmthSource, outputTex: displayTex, params: params)
     }
 
     encoder.barrier(afterStages: .dispatch, beforeQueueStages: .fragment)
@@ -102,6 +110,9 @@ extension GameOfLifeRenderer {
       frameCount: simFrameCount,
       spawnRate: spawnRate
     )
+    params.lineBlend = 1 - exp(-dt / Self.lineLoadSmoothingSeconds)
+    params.lengthScale = displayLengthScale
+    params.tilt = tilt
 
     if shouldStep && simWidth > 3 && simHeight > 3 {
       let gliderChance = min(0.5, max(0, (bass - 0.15) * 0.6))
@@ -122,6 +133,8 @@ extension GameOfLifeRenderer {
     encoder.setComputePipelineState(stepPipeline)
     argumentTable.setTexture(simA, index: 0)
     argumentTable.setTexture(simB, index: 1)
+    if let gapA { argumentTable.setTexture(gapA, index: 2) }
+    if let warmthA { argumentTable.setTexture(warmthA, index: 3) }
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     let simTG = MTLSize(width: 16, height: 16, depth: 1)
@@ -130,15 +143,34 @@ extension GameOfLifeRenderer {
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
+  func encodeLineLoad(encoder: GPUComputeEncoder,
+                      simSource: MTLTexture,
+                      lineLoad: MTLTexture,
+                      params: GameOfLifeParams) {
+    encoder.setComputePipelineState(lineLoadPipeline)
+    argumentTable.setTexture(simSource, index: 0)
+    argumentTable.setTexture(lineLoad, index: 1)
+    argumentTable.setAddress(writeUniform(params), index: 0)
+    encoder.dispatchThreads(threadsPerGrid: MTLSize(width: lineLoad.width, height: 3, depth: 1),
+                            threadsPerThreadgroup: MTLSize(width: 16, height: 1, depth: 1))
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+  }
+
   func encodeRender(encoder: GPUComputeEncoder,
                     simSource: MTLTexture,
                     gapSource: MTLTexture,
+                    lineLoad: MTLTexture,
+                    warmth: MTLTexture,
                     outputTex: MTLTexture,
                     params: GameOfLifeParams) {
     encoder.setComputePipelineState(renderPipeline)
     argumentTable.setTexture(simSource, index: 0)
     argumentTable.setTexture(outputTex, index: 1)
     argumentTable.setTexture(gapSource, index: 2)
+    argumentTable.setTexture(lineLoad, index: 3)
+    argumentTable.setTexture(warmth, index: 4)
+    argumentTable.setTexture(viewTables.off, index: 5)
+    argumentTable.setTexture(viewTables.on, index: 6)
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     let renderTG = MTLSize(width: 16, height: 16, depth: 1)

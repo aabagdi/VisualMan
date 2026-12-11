@@ -32,8 +32,12 @@ struct AudioRoutePickerView: View {
     RoutePickerRepresentable(
       tintColor: tintColor,
       activeTintColor: activeTintColor,
-      onBeginPresentingRoutes: { outputsAtMenuOpen = currentOutputIDs() },
+      onBeginPresentingRoutes: {
+        outputsAtMenuOpen = currentOutputIDs()
+        isConnecting = false
+      },
       onEndPresentingRoutes: {
+        guard currentOutputIDs() == outputsAtMenuOpen else { return }
         isConnecting = true
         connectAttempt += 1
       }

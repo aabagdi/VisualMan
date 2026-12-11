@@ -28,13 +28,22 @@ extension VisualizerRecorder {
       }
     }
   }
+  nonisolated enum FragmentSave {
+    case saved
+    case unplayable
+    case failed
+  }
+  nonisolated static let recoveryRetention: TimeInterval = 7 * 24 * 60 * 60
   nonisolated static func saveFragments(of url: URL) async -> Bool {
+    await fragmentSave(of: url) == .saved
+  }
+  nonisolated static func fragmentSave(of url: URL) async -> FragmentSave {
     let fileManager = FileManager.default
     let asset = AVURLAsset(url: url)
     guard let duration = try? await asset.load(.duration), duration.seconds >= 1,
           let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else {
       recordingLogger.info("Discarded unplayable recording \(url.lastPathComponent, privacy: .public)")
-      return false
+      return .unplayable
     }
     let repaired = fileManager.temporaryDirectory.appending(path: url.lastPathComponent)
     try? fileManager.removeItem(at: repaired)
@@ -43,11 +52,11 @@ extension VisualizerRecorder {
       try await export.export(to: repaired, as: .mov)
     } catch {
       recordingLogger.error("Could not repair recording: \(error.localizedDescription, privacy: .public)")
-      return false
+      return .failed
     }
-    guard await saveToPhotos(repaired) else { return false }
+    guard await saveToPhotos(repaired) else { return .failed }
     recordingLogger.info("Saved \(duration.seconds, format: .fixed(precision: 1)) s from written fragments")
-    return true
+    return .saved
   }
   nonisolated static func saveToPhotos(_ url: URL) async -> Bool {
     do {
@@ -60,6 +69,14 @@ extension VisualizerRecorder {
       return false
     }
   }
+  nonisolated static func saveLateFinish(of finishing: Task<Bool, Never>, url: URL) async {
+    guard await finishing.value, await saveToPhotos(url) else {
+      recordingLogger.info("Kept unsaved recording \(url.lastPathComponent, privacy: .public) for the next launch")
+      return
+    }
+    try? FileManager.default.removeItem(at: url)
+    recordingLogger.info("Saved the recording after the writer finished late")
+  }
   nonisolated static func recoverInterruptedRecordings(createdBefore cutoff: Date) async {
     let fileManager = FileManager.default
     guard let leftovers = try? fileManager.contentsOfDirectory(at: recordingsDirectory,
@@ -68,9 +85,16 @@ extension VisualizerRecorder {
     for url in leftovers {
       let created = (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantFuture
       guard created < cutoff else { continue }
-      defer { try? fileManager.removeItem(at: url) }
-      guard url.pathExtension == "mov" else { continue }
-      _ = await saveFragments(of: url)
+      guard url.pathExtension == "mov" else {
+        try? fileManager.removeItem(at: url)
+        continue
+      }
+      let expired = created < cutoff.addingTimeInterval(-recoveryRetention)
+      guard await fragmentSave(of: url) != .failed || expired else {
+        recordingLogger.info("Kept unsaved recording \(url.lastPathComponent, privacy: .public) for the next launch")
+        continue
+      }
+      try? fileManager.removeItem(at: url)
     }
   }
 }
