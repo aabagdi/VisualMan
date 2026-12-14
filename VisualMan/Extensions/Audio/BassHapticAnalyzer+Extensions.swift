@@ -164,7 +164,7 @@ nonisolated extension BassHapticAnalyzer {
         transient: open.onset.flatMap { transient(for: $0, at: open.start, signals: signals) },
         envelope: points,
         reference: signals.reference
-      )
+      ),
     ]
   }
 
@@ -260,7 +260,7 @@ nonisolated extension BassHapticAnalyzer {
       -(1 + cosine) * scale,
       (1 + cosine) / 2 * scale,
       -2 * cosine * scale,
-      (1 - alpha) * scale
+      (1 - alpha) * scale,
     ]
   }
 

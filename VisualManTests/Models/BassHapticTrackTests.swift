@@ -24,7 +24,7 @@ extension BaseSuite {
         envelope: [
           BassPulse.Point(time: 0, intensity: 0),
           BassPulse.Point(time: duration / 2, intensity: peak),
-          BassPulse.Point(time: duration, intensity: 0)
+          BassPulse.Point(time: duration, intensity: 0),
         ],
         reference: reference
       )

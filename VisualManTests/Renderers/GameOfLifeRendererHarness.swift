@@ -40,11 +40,10 @@ struct GameOfLifeRendererHarness {
     try #require(renderer.simWidth == Self.cellsWide && renderer.simHeight == Self.cellsHigh)
   }
 
-  func rippleParams(pressed: Bool, lengthScale: Float = 1, dt: Float? = nil) -> GameOfLifeRippleParams {
-    var params = GameOfLifeRippleParams(dt: dt ?? GameOfLifeRenderer.rippleStepSeconds,
+  func rippleParams(pressed: Bool, lengthScale: Float = 1, rippleDt: Float? = nil) -> GameOfLifeRippleParams {
+    var params = GameOfLifeRippleParams(rippleDt: rippleDt ?? GameOfLifeRenderer.rippleStepSeconds,
                                         gridWidth: UInt32(gridWidth), gridHeight: UInt32(gridHeight))
     params.lengthScale = lengthScale
-    renderer.bendKernel = (lengthScale, PlateBendKernel.weights(lengthScale: lengthScale))
     if pressed {
       params.touches[0] = SIMD4(Self.pressCell.x, Self.pressCell.y, 1.6 * lengthScale,
                                 GameOfLifeRenderer.rippleDentDepth)
@@ -53,12 +52,12 @@ struct GameOfLifeRendererHarness {
     return params
   }
 
+  func useBendKernel(lengthScale: Float) {
+    renderer.bendKernel = (lengthScale, PlateBendKernel.weights(lengthScale: lengthScale))
+  }
+
   func frame(_ encode: (GPUComputeEncoder) -> Void) throws {
-    var encoder = renderer.beginFrame()
-    for _ in 0..<300 where encoder == nil {
-      encoder = renderer.beginFrame()
-    }
-    let ready = try #require(encoder)
+    let ready = try GPUTextureTransfer.beginFrame(of: renderer)
     ready.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
     encode(ready)
     ready.endEncoding()
@@ -82,7 +81,7 @@ struct GameOfLifeRendererHarness {
   }
 
   func runWarmth(seconds: Float, params: GameOfLifeRippleParams) throws {
-    let frames = Int((seconds / params.dt).rounded())
+    let frames = Int((seconds / params.rippleDt).rounded())
     for _ in 0..<frames {
       try frame { renderer.encodeWarmth(encoder: $0, params: params) }
     }
@@ -128,15 +127,15 @@ struct GameOfLifeRendererHarness {
   func fillGap(_ gap: (_ texelX: Int, _ texelY: Int) -> Float) throws {
     let texture = try #require(renderer.gapA)
     var values = [Float](repeating: 0, count: gridWidth * gridHeight * 4)
-    for y in 0..<gridHeight {
-      for x in 0..<gridWidth { values[(y * gridWidth + x) * 4] = gap(x, y) }
+    for texelY in 0..<gridHeight {
+      for texelX in 0..<gridWidth { values[(texelY * gridWidth + texelX) * 4] = gap(texelX, texelY) }
     }
     texture.replace(region: MTLRegionMake2D(0, 0, gridWidth, gridHeight), mipmapLevel: 0,
                     withBytes: &values, bytesPerRow: gridWidth * 16)
   }
 
   func fillCheckerboard() throws {
-    try fillSim { x, y in (x + y).isMultiple(of: 2) }
+    try fillSim { cellX, cellY in (cellX + cellY).isMultiple(of: 2) }
   }
 
   func lifeParams() -> GameOfLifeParams {
@@ -151,10 +150,11 @@ struct GameOfLifeRendererHarness {
     return params
   }
 
-  func encodeFrame(drawableWidth: Int, drawableHeight: Int, dt: Double = 1.0 / 60.0) -> MTLTexture? {
-    clock.advance(by: dt)
-    guard let texture = renderer.encodeFrame(bass: 0, mid: 0, high: 0, drawableWidth: drawableWidth,
-                                             drawableHeight: drawableHeight) else { return nil }
+  func encodeFrame(drawableWidth: Int, drawableHeight: Int, frameDt: Double = 1.0 / 60.0) throws -> MTLTexture {
+    try GPUTextureTransfer.waitForFreeSlot(of: renderer)
+    clock.advance(by: frameDt)
+    let texture = try #require(renderer.encodeFrame(bass: 0, mid: 0, high: 0, drawableWidth: drawableWidth,
+                                                    drawableHeight: drawableHeight))
     renderer.commitCompute()
     return texture
   }
@@ -164,9 +164,9 @@ struct GameOfLifeRendererHarness {
     texture.getBytes(&cells, bytesPerRow: Self.cellsWide * 2,
                      from: MTLRegionMake2D(0, 0, Self.cellsWide, Self.cellsHigh), mipmapLevel: 0)
     var live = Set<SIMD2<Int>>()
-    for y in 0..<Self.cellsHigh {
-      for x in 0..<Self.cellsWide where cells[(y * Self.cellsWide + x) * 2] > 127 {
-        live.insert(SIMD2(x, y))
+    for cellY in 0..<Self.cellsHigh {
+      for cellX in 0..<Self.cellsWide where cells[(cellY * Self.cellsWide + cellX) * 2] > 127 {
+        live.insert(SIMD2(cellX, cellY))
       }
     }
     return live
@@ -187,10 +187,10 @@ struct GameOfLifeRendererHarness {
   func fillSim(_ isLive: (_ x: Int, _ y: Int) -> Bool) throws {
     let texture = try #require(renderer.simA)
     var cells = [UInt8](repeating: 0, count: Self.cellsWide * Self.cellsHigh * 2)
-    for y in 0..<Self.cellsHigh {
-      for x in 0..<Self.cellsWide where isLive(x, y) {
-        cells[(y * Self.cellsWide + x) * 2] = 255
-        cells[(y * Self.cellsWide + x) * 2 + 1] = 255
+    for cellY in 0..<Self.cellsHigh {
+      for cellX in 0..<Self.cellsWide where isLive(cellX, cellY) {
+        cells[(cellY * Self.cellsWide + cellX) * 2] = 255
+        cells[(cellY * Self.cellsWide + cellX) * 2 + 1] = 255
       }
     }
     texture.replace(region: MTLRegionMake2D(0, 0, Self.cellsWide, Self.cellsHigh), mipmapLevel: 0,
@@ -240,11 +240,11 @@ struct GameOfLifeRenderedBoard {
   func meanColour(live: Bool) -> SIMD3<Float> {
     var total = SIMD3<Float>(repeating: 0)
     var count: Float = 0
-    for y in 0..<GameOfLifeRendererHarness.cellsHigh {
-      for x in 0..<GameOfLifeRendererHarness.cellsWide where (x + y).isMultiple(of: 2) == live {
+    for cellY in 0..<GameOfLifeRendererHarness.cellsHigh {
+      for cellX in 0..<GameOfLifeRendererHarness.cellsWide where (cellX + cellY).isMultiple(of: 2) == live {
         let half = GameOfLifeRendererHarness.cellPixels / 2
-        let offset = ((y * GameOfLifeRendererHarness.cellPixels + half) * width
-                      + x * GameOfLifeRendererHarness.cellPixels + half) * 4
+        let offset = ((cellY * GameOfLifeRendererHarness.cellPixels + half) * width
+                      + cellX * GameOfLifeRendererHarness.cellPixels + half) * 4
         total += SIMD3(Float(pixels[offset + 2]), Float(pixels[offset + 1]), Float(pixels[offset])) / 255
         count += 1
       }

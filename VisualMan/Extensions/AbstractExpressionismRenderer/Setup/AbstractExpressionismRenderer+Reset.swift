@@ -10,12 +10,12 @@ import Foundation
 
 extension AbstractExpressionismRenderer {
   func beginSong(key: String) {
-    var h: UInt32 = 2166136261
+    var keyHash: UInt32 = 2166136261
     for byte in key.utf8 {
-      h ^= UInt32(byte)
-      h = h &* 16777619
+      keyHash ^= UInt32(byte)
+      keyHash = keyHash &* 16777619
     }
-    songSeed = Float(h % 100_000) / 100.0
+    songSeed = Float(keyHash % 100_000) / 100.0
     pigmentWeightsSeed = -1
   }
 
@@ -23,7 +23,7 @@ extension AbstractExpressionismRenderer {
     time = 0
     wallClock = 0
     lastFrameTime = 0
-    dt = 1.0 / 60.0
+    frameDt = 1.0 / 60.0
 
     envelope = .zero
     slowEnvelope = .zero
@@ -53,9 +53,9 @@ extension AbstractExpressionismRenderer {
     currentGestureStarted = 0
     currentGestureSpan = 0.30
 
-    for i in 0..<flowField.count { flowField[i] = .zero }
-    for i in 0..<densityGrid.count { densityGrid[i] = 0 }
-    for i in 0..<paintedGrid.count { paintedGrid[i] = 0 }
+    for cellIndex in 0..<flowField.count { flowField[cellIndex] = .zero }
+    for cellIndex in 0..<densityGrid.count { densityGrid[cellIndex] = 0 }
+    for cellIndex in 0..<paintedGrid.count { paintedGrid[cellIndex] = 0 }
 
     animatingStrokes.removeAll()
     recentSplats.removeAll()

@@ -13,6 +13,6 @@ protocol AudioSource {
   var duration: TimeInterval? { get }
   var thumbnailImage: UIImage? { get }
   var albumArt: UIImage? { get }
-  
+
   func getPlaybackURL() -> URL?
 }

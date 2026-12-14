@@ -22,6 +22,21 @@ struct GPUTextureTransfer<Renderer: MetalVisualizerRenderer> {
     try #require(renderer.sharedEvent.signaledValue >= target)
   }
 
+  static func waitForFreeSlot(of renderer: Renderer) throws {
+    let next = renderer.frameNumber + 1
+    guard next > Renderer.maxFramesInFlight else { return }
+    let target = next - Renderer.maxFramesInFlight
+    if renderer.sharedEvent.signaledValue < target {
+      renderer.sharedEvent.wait(untilSignaledValue: target, timeoutMS: 5000)
+    }
+    try #require(renderer.sharedEvent.signaledValue >= target)
+  }
+
+  static func beginFrame(of renderer: Renderer) throws -> GPUComputeEncoder {
+    try waitForFreeSlot(of: renderer)
+    return try #require(renderer.beginFrame())
+  }
+
   private func transfer(using staging: any MTLAllocation, _ encode: (GPUComputeEncoder) -> Void) throws {
     renderer.residencySet.addAllocation(staging)
     renderer.residencySet.commit()
@@ -30,7 +45,7 @@ struct GPUTextureTransfer<Renderer: MetalVisualizerRenderer> {
       renderer.residencySet.commit()
     }
     try Self.waitForFrames(of: renderer)
-    let encoder = try #require(renderer.beginFrame())
+    let encoder = try Self.beginFrame(of: renderer)
     encoder.barrier(afterQueueStages: [.dispatch, .fragment, .blit], beforeStages: .blit)
     encode(encoder)
     encoder.barrier(afterStages: .blit, beforeQueueStages: [.dispatch, .fragment, .blit])

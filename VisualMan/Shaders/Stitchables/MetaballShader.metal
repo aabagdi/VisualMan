@@ -36,14 +36,8 @@ static Blob blobState(int index, float time, float midTime, float bass) {
   return b;
 }
 
-[[ stitchable ]] half4 metaball(float2 position,
-                                 half4 inputColor,
-                                 float time,
-                                 float bassLevel,
-                                 float midLevel,
-                                 float trebleLevel,
-                                 float3 bandTime,
-                                 float2 viewSize) {
+[[stitchable]] half4 metaball(float2 position, [[maybe_unused]] half4 inputColor, float time, float bassLevel,
+                              float midLevel, float trebleLevel, float3 bandTime, float2 viewSize) {
   float2 uv = normalizedUV(position, viewSize);
   uv.y = -uv.y;
 
@@ -96,9 +90,7 @@ static Blob blobState(int index, float time, float midTime, float bass) {
   float specular = pow(max(dot(normal, halfVec), 0.0), 24.0);
   float rim = pow(1.0 - max(normal.z, 0.0), 2.0);
 
-  float3 wax = waxColor * (0.7 + 0.3 * diffuse)
-             + waxHot * rim * 0.2
-             + float3(1.0, 0.92, 0.8) * specular * 0.15;
+  float3 wax = waxColor * (0.7 + 0.3 * diffuse) + waxHot * rim * 0.2 + float3(1.0, 0.92, 0.8) * specular * 0.15;
   wax *= 0.9 + energy * 0.3;
 
   float halo = smoothstep(threshold - 0.3, threshold, field) * (1.0 - edge);

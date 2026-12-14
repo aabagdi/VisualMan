@@ -20,9 +20,9 @@ extension AbstractExpressionismRenderer {
     var pixels = [UInt8](repeating: 0, count: size * size * 2)
     let primary = periodicWorleyEdges(size: size, cells: crackPrimaryCells, seed: 17)
     let secondary = periodicWorleyEdges(size: size, cells: crackSecondaryCells, seed: 41)
-    for i in 0..<(size * size) {
-      pixels[i * 2]     = UInt8(min(255, Int(primary[i] * 2 * 255)))
-      pixels[i * 2 + 1] = UInt8(min(255, Int(secondary[i] * 2 * 255)))
+    for pixelIndex in 0..<(size * size) {
+      pixels[pixelIndex * 2]     = UInt8(min(255, Int(primary[pixelIndex] * 2 * 255)))
+      pixels[pixelIndex * 2 + 1] = UInt8(min(255, Int(secondary[pixelIndex] * 2 * 255)))
     }
     return pixels
   }
@@ -47,42 +47,62 @@ extension AbstractExpressionismRenderer {
   }
 
   nonisolated private static func periodicWorleyEdges(size: Int, cells: Int, seed: Float) -> [Float] {
-    func hash(_ x: Int, _ y: Int) -> SIMD2<Float> {
-      var h = sin(Float(x) * 127.1 + Float(y) * 311.7 + seed) * 43758.5453
-      let a = h - h.rounded(.down)
-      h = sin(Float(x) * 269.5 + Float(y) * 183.3 + seed * 1.7) * 43758.5453
-      let b = h - h.rounded(.down)
-      return SIMD2(a, b)
+    func hash(_ cellX: Int, _ cellY: Int) -> SIMD2<Float> {
+      var hashed = sin(Float(cellX) * 127.1 + Float(cellY) * 311.7 + seed) * 43758.5453
+      let jitterX = hashed - hashed.rounded(.down)
+      hashed = sin(Float(cellX) * 269.5 + Float(cellY) * 183.3 + seed * 1.7) * 43758.5453
+      let jitterY = hashed - hashed.rounded(.down)
+      return SIMD2(jitterX, jitterY)
     }
     var points = [SIMD2<Float>](repeating: .zero, count: cells * cells)
-    for cy in 0..<cells {
-      for cx in 0..<cells {
-        points[cy * cells + cx] = SIMD2(Float(cx), Float(cy))
-          + 0.5 + 0.8 * (hash(cx, cy) - 0.5)
+    for cellY in 0..<cells {
+      for cellX in 0..<cells {
+        points[cellY * cells + cellX] = SIMD2(Float(cellX), Float(cellY))
+          + 0.5 + 0.8 * (hash(cellX, cellY) - 0.5)
       }
     }
     var out = [Float](repeating: 0, count: size * size)
     let scale = Float(cells) / Float(size)
-    for py in 0..<size {
-      for px in 0..<size {
-        let p = SIMD2(Float(px) + 0.5, Float(py) + 0.5) * scale
-        let ix = Int(p.x), iy = Int(p.y)
-        var f1: Float = 8, f2: Float = 8
-        for dy in -1...1 {
-          for dx in -1...1 {
-            let cx = ((ix + dx) % cells + cells) % cells
-            let cy = ((iy + dy) % cells + cells) % cells
-            var fp = points[cy * cells + cx]
-            if ix + dx < 0 { fp.x -= Float(cells) } else if ix + dx >= cells { fp.x += Float(cells) }
-            if iy + dy < 0 { fp.y -= Float(cells) } else if iy + dy >= cells { fp.y += Float(cells) }
-            let d = simd_length(fp - p)
-            if d < f1 { f2 = f1; f1 = d } else if d < f2 { f2 = d }
-          }
-        }
-        out[py * size + px] = f2 - f1
+    for pixelY in 0..<size {
+      for pixelX in 0..<size {
+        let cellPoint = SIMD2(Float(pixelX) + 0.5, Float(pixelY) + 0.5) * scale
+        let distances = nearestFeatureDistances(to: cellPoint, points: points, cells: cells)
+        out[pixelY * size + pixelX] = distances.second - distances.first
       }
     }
     return out
+  }
+
+  nonisolated private static func nearestFeatureDistances(to cellPoint: SIMD2<Float>,
+                                                          points: [SIMD2<Float>],
+                                                          cells: Int) -> (first: Float, second: Float) {
+    let homeCellX = Int(cellPoint.x), homeCellY = Int(cellPoint.y)
+    var nearestDistance: Float = 8, secondDistance: Float = 8
+    for cellDy in -1...1 {
+      for cellDx in -1...1 {
+        let wrappedX = ((homeCellX + cellDx) % cells + cells) % cells
+        let wrappedY = ((homeCellY + cellDy) % cells + cells) % cells
+        var featurePoint = points[wrappedY * cells + wrappedX]
+        if homeCellX + cellDx < 0 {
+          featurePoint.x -= Float(cells)
+        } else if homeCellX + cellDx >= cells {
+          featurePoint.x += Float(cells)
+        }
+        if homeCellY + cellDy < 0 {
+          featurePoint.y -= Float(cells)
+        } else if homeCellY + cellDy >= cells {
+          featurePoint.y += Float(cells)
+        }
+        let distance = simd_length(featurePoint - cellPoint)
+        if distance < nearestDistance {
+          secondDistance = nearestDistance
+          nearestDistance = distance
+        } else if distance < secondDistance {
+          secondDistance = distance
+        }
+      }
+    }
+    return (nearestDistance, secondDistance)
   }
 }
 

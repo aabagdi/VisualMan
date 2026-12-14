@@ -11,9 +11,9 @@ import MediaPlayer
 
 struct PlaylistDetailView: View {
   let playlist: MPMediaItemCollection
-  
+
   @Dependency(AudioEngineManager.self) private var audioManager
-  
+
   var body: some View {
     List(playlist.items.enumerated(), id: \.offset) { index, song in
       let isCurrentSong = song.assetURL == audioManager.currentAudioSourceURL

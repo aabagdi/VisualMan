@@ -60,7 +60,7 @@ final class AbstractExpressionismRenderer: MetalVisualizerRenderer {
   var resampleSubstrateSrc: MTLTexture?
 
   var time: Float = 0
-  var dt: Float = 1.0 / 60.0
+  var frameDt: Float = 1.0 / 60.0
   var lastFrameTime: CFTimeInterval = 0
   var frameClock: () -> CFTimeInterval = { CACurrentMediaTime() }
   var wallClock: Float = 0

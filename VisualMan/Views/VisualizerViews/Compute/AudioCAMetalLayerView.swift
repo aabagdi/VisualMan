@@ -252,9 +252,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
       guard hasPresentResources || recoverPresentResources(pixelFormat: view.metalLayer.pixelFormat),
             let blitPipeline else { return }
 
-      if tracksDisplayHeadroom, let screen = view.window?.windowScene?.screen {
-        renderer.setDisplayHeadroom(Float(screen.currentEDRHeadroom))
-      }
+      updateDisplayHeadroom(for: view)
 
       updatePacing()
 
@@ -295,6 +293,11 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
 }
 
 extension AudioCAMetalLayerView.Coordinator {
+  private func updateDisplayHeadroom(for view: CAMetalHostView) {
+    guard tracksDisplayHeadroom, let screen = view.window?.windowScene?.screen else { return }
+    renderer.setDisplayHeadroom(Float(screen.currentEDRHeadroom))
+  }
+
   private func configureDrawable() {
     guard let layer = hostView?.metalLayer else { return }
     let screen = hostView?.window?.windowScene?.screen
@@ -378,7 +381,7 @@ extension AudioCAMetalLayerView.Coordinator {
     var rate = governor.tick(isOffGrid: isOffGrid)
     let leftGrid = rate != pacedFPS
     if !leftGrid, let cost {
-      rate = governor.update(cost: cost, displayPeriod: max(linkPeriod, requestedPeriod), isOffGrid: isOffGrid)
+      rate = governor.update(cost: cost, displayPeriod: max(linkPeriod, requestedPeriod))
     }
     guard rate != pacedFPS else { return }
     let reason = leftGrid ? "off grid" : String(format: "frames cost %.2f ms", (cost ?? 0) * 1000)

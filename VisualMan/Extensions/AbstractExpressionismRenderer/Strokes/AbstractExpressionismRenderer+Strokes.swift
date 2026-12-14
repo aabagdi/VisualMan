@@ -41,18 +41,18 @@ extension AbstractExpressionismRenderer {
                                        suggestedAngle: suggestedAngle,
                                        continueProb: 0.70)
     }
-    let x = gestured.pos.x, y = gestured.pos.y
+    let strokeX = gestured.pos.x, strokeY = gestured.pos.y
     let angle = gestured.angle
     let halfLen = 0.13 + energy * 0.22 + nextSeed() * 0.09
     let halfWidth = 0.012 + energy * 0.016 + nextSeed() * 0.008
     let opacity = 0.84 + energy * 0.16
     let bristleSeed = nextSeed() * 100
-    let color = pickColorBiased(at: SIMD2(x, y))
+    let color = pickColorBiased(at: SIMD2(strokeX, strokeY))
     let dur = pickDurability(permanentChance: 0.03, stickyChance: 0.15)
     let curvature = pickCurvature(zeroChance: 0.30, midThreshold: 0.65,
                                    ampBase: 0.25, ampJitter: 0.40)
     strokes.append(AbExStroke(
-      posAngle: SIMD4(x, y, angle, halfLen),
+      posAngle: SIMD4(strokeX, strokeY, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, opacity, bristleSeed, AbExStrokeType.gestural.shaderValue),
       color: SIMD4(color.x, color.y, color.z, packColorW(shape: 0, durability: dur) + color.w),
       animation: SIMD4(0, 1, 0, curvature)))
@@ -62,18 +62,18 @@ extension AbstractExpressionismRenderer {
 
   func appendRogueStroke(to strokes: inout [AbExStroke]) {
     guard strokes.count < Self.maxStrokesPerFrame, nextSeed() < perFrameChance(0.0012) else { return }
-    let x = (nextSeed() - 0.5) * 1.05
-    let y = (nextSeed() - 0.5) * 1.10
+    let strokeX = (nextSeed() - 0.5) * 1.05
+    let strokeY = (nextSeed() - 0.5) * 1.10
     let angle = nextSeed() * .pi * 2
     let typeRoll = nextSeed()
-    let color = pickColorBiased(at: SIMD2(x, y))
+    let color = pickColorBiased(at: SIMD2(strokeX, strokeY))
     if typeRoll < 0.55 {
       let halfLen = 0.10 + nextSeed() * 0.22
       let halfWidth = 0.009 + nextSeed() * 0.010
       let opacity: Float = 0.70 + nextSeed() * 0.20
       let bristleSeed = nextSeed() * 100
       strokes.append(AbExStroke(
-        posAngle: SIMD4(x, y, angle, halfLen),
+        posAngle: SIMD4(strokeX, strokeY, angle, halfLen),
         sizeOpacity: SIMD4(halfWidth, opacity, bristleSeed, AbExStrokeType.gestural.shaderValue),
         color: color,
         animation: SIMD4(0, 1, 0, 0)))
@@ -82,7 +82,7 @@ extension AbstractExpressionismRenderer {
       let opacity: Float = 0.85 + nextSeed() * 0.15
       let bristleSeed = nextSeed() * 100
       strokes.append(AbExStroke(
-        posAngle: SIMD4(x, y, 0, radius),
+        posAngle: SIMD4(strokeX, strokeY, 0, radius),
         sizeOpacity: SIMD4(radius, opacity, bristleSeed, AbExStrokeType.splatter.shaderValue),
         color: color,
         animation: SIMD4(0, 1, 0, 0)))
@@ -110,8 +110,8 @@ extension AbstractExpressionismRenderer {
     let eventID = UInt32(bitPattern: Int32(pollockEventCounter))
     for trailIdx in 0..<count where strokes.count < Self.maxStrokesPerFrame {
       let tIdx = UInt32(trailIdx)
-      let x = (trailHash(eventID, tIdx &* 0x9e3779b9) - 0.5) * 0.40
-      let y = (trailHash(eventID, tIdx &* 0xc6a4a793) - 0.5) * 0.90
+      let strokeX = (trailHash(eventID, tIdx &* 0x9e3779b9) - 0.5) * 0.40
+      let strokeY = (trailHash(eventID, tIdx &* 0xc6a4a793) - 0.5) * 0.90
       let angle = trailHash(eventID, tIdx &* 0x85ebca77) * .pi * 2
       let widthRoll = nextSeed()
       let topWidth: Float
@@ -130,7 +130,7 @@ extension AbstractExpressionismRenderer {
       let opacity: Float = 0.95 + nextSeed() * 0.05
       let bristleSeed = nextSeed() * 100
       strokes.append(AbExStroke(
-        posAngle: SIMD4(x, y, angle, length),
+        posAngle: SIMD4(strokeX, strokeY, angle, length),
         sizeOpacity: SIMD4(topWidth, opacity, bristleSeed, AbExStrokeType.pollockTrail.shaderValue),
         color: SIMD4(trailColor.x, trailColor.y, trailColor.z, 0),
         animation: SIMD4(0, 1, 0, 0)))
@@ -144,7 +144,7 @@ extension AbstractExpressionismRenderer {
     let pos = applyDensityBias(at: suggested, dispersion: 0.40)
     guard attentionStrength(at: pos) > 0.45 else { return }
     lastWashTime = wallClock
-    let x = pos.x, y = pos.y
+    let strokeX = pos.x, strokeY = pos.y
     let angle = nextSeed() * .pi
     let concentrationRoll = nextSeed()
     let opacity: Float
@@ -164,7 +164,7 @@ extension AbstractExpressionismRenderer {
     let bristleSeed = nextSeed() * 100
     let color = pickStainColor()
     strokes.append(AbExStroke(
-      posAngle: SIMD4(x, y, angle, halfLen),
+      posAngle: SIMD4(strokeX, strokeY, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, opacity, bristleSeed, AbExStrokeType.wash.shaderValue),
       color: color,
       animation: SIMD4(0, 1, 0, 0)))
@@ -179,7 +179,7 @@ extension AbstractExpressionismRenderer {
                           focus.y + (nextSeed() - 0.5) * 1.00)
     let pos = applyDensityBias(at: suggested, dispersion: 0.40)
     guard attentionStrength(at: pos) > 0.45 else { return }
-    let x = pos.x, y = pos.y
+    let strokeX = pos.x, strokeY = pos.y
     let angle = time * 0.1 + nextSeed() * .pi
     let halfLen = 0.20 + nextSeed() * 0.15
     let halfWidth = 0.14 + nextSeed() * 0.10
@@ -187,7 +187,7 @@ extension AbstractExpressionismRenderer {
     let bristleSeed = nextSeed() * 100
     let color = pickStainColor()
     strokes.append(AbExStroke(
-      posAngle: SIMD4(x, y, angle, halfLen),
+      posAngle: SIMD4(strokeX, strokeY, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, opacity, bristleSeed, AbExStrokeType.wash.shaderValue),
       color: color,
       animation: SIMD4(0, 1, 0, 0)))
@@ -228,17 +228,17 @@ extension AbstractExpressionismRenderer {
     }
 
     currentGestureRemaining = 0
-    let x = pos.x, y = pos.y
+    let strokeX = pos.x, strokeY = pos.y
     let angle = suggestedAngle
     let halfLen = 0.10 + nextSeed() * 0.12 + energy * 0.08
     let halfWidth = 0.011 + nextSeed() * 0.010
     let opacity: Float = 0.78 + nextSeed() * 0.20 + energy * 0.05
     let bristleSeed = nextSeed() * 100
-    let color = pickKnifeColor(at: SIMD2(x, y))
+    let color = pickKnifeColor(at: SIMD2(strokeX, strokeY))
     let curvature = pickCurvature(zeroChance: 0.40, midThreshold: 0.75,
                                    ampBase: 0.20, ampJitter: 0.35)
     strokes.append(AbExStroke(
-      posAngle: SIMD4(x, y, angle, halfLen),
+      posAngle: SIMD4(strokeX, strokeY, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, opacity, bristleSeed, AbExStrokeType.knife.shaderValue),
       color: color,
       animation: SIMD4(0, 1, 0, curvature)))
@@ -255,22 +255,22 @@ extension AbstractExpressionismRenderer {
           (wallClock - lastScumbleTime) > 2.5,
           strokes.count < Self.maxStrokesPerFrame,
           nextSeed() < 0.45 else { return }
-    let x = focus.x + (nextSeed() - 0.5) * 0.55
-    let y = focus.y + (nextSeed() - 0.5) * 0.55
-    guard attentionStrength(at: SIMD2(x, y)) > 0.45 else { return }
+    let strokeX = focus.x + (nextSeed() - 0.5) * 0.55
+    let strokeY = focus.y + (nextSeed() - 0.5) * 0.55
+    guard attentionStrength(at: SIMD2(strokeX, strokeY)) > 0.45 else { return }
     lastScumbleTime = wallClock
     let angle = nextSeed() * .pi * 2
     let halfLen   = 0.32 + nextSeed() * 0.22 + energy * 0.08
     let halfWidth = 0.06 + nextSeed() * 0.06 + energy * 0.02
     let opacity: Float = 0.60 + nextSeed() * 0.30
     let bristleSeed = nextSeed() * 100
-    let color = pickColorBiased(at: SIMD2(x, y))
+    let color = pickColorBiased(at: SIMD2(strokeX, strokeY))
     strokes.append(AbExStroke(
-      posAngle: SIMD4(x, y, angle, halfLen),
+      posAngle: SIMD4(strokeX, strokeY, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, opacity, bristleSeed, AbExStrokeType.scumble.shaderValue),
       color: color,
       animation: SIMD4(0, 1, 0, 0)))
-    depositDensity(at: SIMD2(x, y), weight: 1.0)
+    depositDensity(at: SIMD2(strokeX, strokeY), weight: 1.0)
   }
 }
 

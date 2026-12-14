@@ -16,19 +16,19 @@ final class PlaybackController {
   @ObservationIgnored @Dependency(\.nowPlayingControls) private var lockScreen
   @ObservationIgnored @Dependency(AudioPlaylistManager.self) private var playlistManager
   @ObservationIgnored @Dependency(\.continuousClock) var clock
-  
+
   @ObservationIgnored private var playbackListeningTask: Task<Void, Never>?
   @ObservationIgnored private var songTransitionTask: Task<Void, Never>?
   @ObservationIgnored private var playTask: Task<Void, Never>?
   @ObservationIgnored private var lastArtworkSourceURL: URL?
   @ObservationIgnored private var loadingSourceURL: URL?
-      
+
   var failedPlaying: Bool = false
   var playingError: VMError?
   @ObservationIgnored private var visiblePlayers = 0
 
   var isPlayerOnScreen: Bool { visiblePlayers > 0 }
-  
+
   func start(audioSources: [any AudioSource], startingIndex: Int) {
     songTransitionTask?.cancel()
 
@@ -43,19 +43,19 @@ final class PlaybackController {
         self?.onSongCompleted()
       }
     }
-    
+
     let currentSourceURL = playlistManager.currentAudioSource?.getPlaybackURL()
     let alreadyLoaded = currentSourceURL != nil
       && (audioManager.currentAudioSourceURL == currentSourceURL || loadingSourceURL == currentSourceURL)
     if !alreadyLoaded {
       playCurrentSong()
     }
-    
+
     audioManager.startNowPlayingTimer { [weak self] in
       self?.updateNowPlayingInfo()
     }
   }
-  
+
   func playerAppeared() {
     visiblePlayers += 1
   }
@@ -93,7 +93,7 @@ final class PlaybackController {
       }
     }
   }
-  
+
   func skipBackwards() {
     if audioManager.currentTime >= 3 {
       audioManager.seek(to: 0)
@@ -105,14 +105,14 @@ final class PlaybackController {
       audioManager.seek(to: 0)
     }
   }
-  
+
   func skipForwards() {
     guard playlistManager.hasNext else { return }
     audioManager.stopForTransition()
     playlistManager.moveToNext()
     playCurrentSong()
   }
-  
+
   private func playCurrentSong() {
     guard let source = playlistManager.currentAudioSource else { return }
     pointsOfInterest.emitEvent("Song Selected", "\(source.title ?? "Unknown", privacy: .public)")
@@ -137,7 +137,7 @@ final class PlaybackController {
       }
     }
   }
-  
+
   private func onSongCompleted() {
     if playlistManager.hasNext {
       audioManager.stopForTransition()
@@ -154,10 +154,10 @@ final class PlaybackController {
       playlistManager.moveToIndex(0)
     }
   }
-  
+
   private func setupLockScreenControls() {
     lockScreen.activate()
-    
+
     lockScreen.onPlay = { [weak self] in
       self?.play()
     }
@@ -169,19 +169,19 @@ final class PlaybackController {
     lockScreen.onPlayPause = { [weak self] in
       self?.togglePlayback()
     }
-    
+
     lockScreen.onNext = { [weak self] in
       self?.skipForwards()
     }
-    
+
     lockScreen.onPrevious = { [weak self] in
       self?.skipBackwards()
     }
   }
-  
+
   private func updateNowPlayingInfo() {
     guard let source = playlistManager.currentAudioSource else { return }
-    
+
     let sourceURL = source.getPlaybackURL()
     if sourceURL != lastArtworkSourceURL {
       lastArtworkSourceURL = sourceURL
@@ -192,7 +192,7 @@ final class PlaybackController {
         duration: audioManager.duration
       )
     }
-    
+
     lockScreen.updatePlaybackPosition(
       currentTime: audioManager.currentTime,
       isPlaying: audioManager.isPlaying

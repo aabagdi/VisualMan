@@ -10,13 +10,15 @@ import Metal
 import os
 
 extension TechnicolorGasRenderer {
+  var gridScale: Float { sqrt(Float(gridWidth * gridHeight)) }
+
   static func targetGridSize(drawableWidth: Int, drawableHeight: Int,
                              detail: Float) -> (width: Int, height: Int) {
     let aspect = Double(max(drawableWidth, 1)) / Double(max(drawableHeight, 1))
     let budget = Double(simulationCellBudget) * Double(detail)
     let align = Double(gridAlignment)
-    func fit(_ v: Double) -> Int {
-      let aligned = (v / align).rounded() * align
+    func fit(_ dimension: Double) -> Int {
+      let aligned = (dimension / align).rounded() * align
       return Int(min(max(aligned, Double(minGridDimension)), Double(maxGridDimension)))
     }
     return (fit(sqrt(budget * aspect)), fit(sqrt(budget / aspect)))
@@ -35,7 +37,7 @@ extension TechnicolorGasRenderer {
     let target = Self.targetGridSize(drawableWidth: drawableWidth, drawableHeight: drawableHeight,
                                      detail: simulationDetail)
     let isCurrent = target.width == gridWidth && target.height == gridHeight
-    let waitMS = gridRebuildRetry.isPending ? Self.gridRetryWaitMS : Self.gridFirstWaitMS
+    let waitMS = gridRebuildRetry.isPending ? gridWaitMS.retry : gridWaitMS.first
     guard !isCurrent,
           let failure = rebuildSimulationGrid(width: target.width, height: target.height, waitMS: waitMS) else {
       if gridRebuildRetry.isPending {
@@ -45,28 +47,30 @@ extension TechnicolorGasRenderer {
       return
     }
     gridRebuildRetry.recordFailure()
-    if gridRebuildRetry.failures == 1 {
-      Self.logger.error("""
-        Simulation grid rebuild at \(target.width)x\(target.height) failed (\(failure, privacy: .public)); retrying
-        """)
-    } else if gridRebuildRetry.isExhausted {
-      Self.logger.error("""
-        Simulation grid rebuild failed \(self.gridRebuildRetry.failures) times (\(failure, privacy: .public)); \
-        keeping the current grid until the view size or detail changes
-        """)
+    if let message = Self.gridRebuildFailureMessage(failures: gridRebuildRetry.failures, failure: failure,
+                                                    width: target.width, height: target.height) {
+      Self.logger.error("\(message, privacy: .public)")
     }
   }
 
-  static let gridFirstWaitMS: UInt64 = 1000
-  static let gridRetryWaitMS: UInt64 = 250
+  static func gridRebuildFailureMessage(failures: Int, failure: String, width: Int, height: Int) -> String? {
+    if failures == 1 {
+      return "Simulation grid rebuild at \(width)x\(height) failed (\(failure)); retrying"
+    }
+    guard failures == RetryBackoff.maxAttempts else { return nil }
+    return """
+      Simulation grid rebuild failed \(failures) times (\(failure)); \
+      keeping the current grid until the view size or detail changes
+      """
+  }
 
   private func rebuildSimulationGrid(width: Int, height: Int, waitMS: UInt64) -> String? {
     sharedEvent.wait(untilSignaledValue: frameNumber, timeoutMS: waitMS)
     guard sharedEvent.signaledValue >= frameNumber else { return "GPU busy" }
-    guard let textures = Self.createTextures(device: device, width: width, height: height) else {
+    guard let textures = makeGridTextures(device, width, height) else {
       return "texture allocation failed"
     }
-    guard let encoder = beginFrame() else { return "no command encoder" }
+    guard let encoder = beginGridFrame(self) else { return "no command encoder" }
 
     let oldTextures = residentSimulationTextures
     let oldDye = dyeA
@@ -87,42 +91,44 @@ extension TechnicolorGasRenderer {
     return nil
   }
 
-  func applyTextures(_ t: Textures) {
-    velocityA = t.velocityA
-    velocityB = t.velocityB
-    pressure = t.pressure
-    divergenceTexture = t.divergence
-    dyeA = t.dyeA
-    dyeB = t.dyeB
-    dyeC = t.dyeC
-    dye0 = t.dye0
-    dyeSoft = t.dyeSoft
-    dyePsiA = t.dyePsiA
-    dyePsiB = t.dyePsiB
-    dyePhiA = t.dyePhiA
-    dyePhiB = t.dyePhiB
-    bloomA = t.bloomA
-    bloomB = t.bloomB
-    bloomMidA = t.bloomMidA
-    bloomLoA = t.bloomLoA
-    halationA = t.halationA
-    halationB = t.halationB
-    psiA = t.psiA
-    psiB = t.psiB
-    u0 = t.u0
-    dyeVelocityA = t.dyeVelocityA
-    dyeVelocityB = t.dyeVelocityB
-    vortexFlowA = t.vortexFlowA
-    vortexFlowB = t.vortexFlowB
-    vortexField = t.vortexField
-    cloudBillowA = t.cloudBillowA
-    cloudBillowB = t.cloudBillowB
-    cloudDensity = t.cloudDensity
-    cloudLight = t.cloudLight
-    mgPressure = t.mgPressure
-    mgCorrected = t.mgCorrected
-    mgRHS = t.mgRHS
-    packedVelocityViews = Self.makePackedVelocityViews([t.velocityA, t.velocityB, t.u0])
+  func applyTextures(_ textures: Textures) {
+    velocityA = textures.velocityA
+    velocityB = textures.velocityB
+    pressure = textures.pressure
+    divergenceTexture = textures.divergence
+    dyeA = textures.dyeA
+    dyeB = textures.dyeB
+    dyeC = textures.dyeC
+    dye0 = textures.dye0
+    dyeSoft = textures.dyeSoft
+    dyePsiA = textures.dyePsiA
+    dyePsiB = textures.dyePsiB
+    dyePhiA = textures.dyePhiA
+    dyePhiB = textures.dyePhiB
+    bloomA = textures.bloomA
+    bloomB = textures.bloomB
+    bloomMidA = textures.bloomMidA
+    bloomLoA = textures.bloomLoA
+    halationA = textures.halationA
+    halationB = textures.halationB
+    psiA = textures.psiA
+    psiB = textures.psiB
+    flowMapStartVelocity = textures.flowMapStartVelocity
+    dyeVelocityA = textures.dyeVelocityA
+    dyeVelocityB = textures.dyeVelocityB
+    vortexFlowA = textures.vortexFlowA
+    vortexFlowB = textures.vortexFlowB
+    vortexField = textures.vortexField
+    cloudBillowA = textures.cloudBillowA
+    cloudBillowB = textures.cloudBillowB
+    cloudDensity = textures.cloudDensity
+    cloudLight = textures.cloudLight
+    mgPressure = textures.mgPressure
+    mgCorrected = textures.mgCorrected
+    mgRHS = textures.mgRHS
+    packedVelocityViews = Self.makePackedVelocityViews(
+      [textures.velocityA, textures.velocityB, textures.flowMapStartVelocity]
+    )
   }
 
   static let packedVelocityLabels: Set<String> = ["velocityA", "velocityB", "u0"]
@@ -152,7 +158,7 @@ extension TechnicolorGasRenderer {
     [velocityA, velocityB, pressure, divergenceTexture,
      dyeA, dyeB, dyeC, dye0, dyeSoft, dyePsiA, dyePsiB, dyePhiA, dyePhiB,
      bloomA, bloomB, bloomMidA, bloomLoA, halationA, halationB,
-     psiA, psiB, u0,
+     psiA, psiB, flowMapStartVelocity,
      dyeVelocityA, dyeVelocityB, vortexFlowA, vortexFlowB, vortexField,
      cloudBillowA, cloudBillowB, cloudLight]
     + cloudDensity + mgPressure + mgCorrected + mgRHS

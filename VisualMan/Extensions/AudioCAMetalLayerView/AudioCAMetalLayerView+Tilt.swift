@@ -22,7 +22,7 @@ extension AudioCAMetalLayerView.Coordinator {
       return
     }
     let orientation = scene.effectiveGeometry.interfaceOrientation
-    guard tracksTilt else {
+    guard tracksTilt, renderer.usesTilt else {
       if !tiltTracker.isSettled {
         renderer.setTilt(tiltTracker.settle(seconds: seconds, orientation: orientation))
       }
@@ -39,7 +39,8 @@ extension AudioCAMetalLayerView.Coordinator {
       return
     }
     let pointsPerCentimetre = DisplayDensity.pointsPerCentimetre(idiom: view.traitCollection.userInterfaceIdiom,
-                                                                 nativeScale: Float(scene.screen.nativeScale))
+                                                                 nativeScale: Float(scene.screen.nativeScale),
+                                                                 nativeSize: scene.screen.nativeBounds.size)
     renderer.setDisplayDensity(pixelsPerCentimetre: pointsPerCentimetre * Float(renderWidth)
                                / Float(view.bounds.width))
   }

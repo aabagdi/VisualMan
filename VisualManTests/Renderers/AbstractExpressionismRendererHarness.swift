@@ -34,30 +34,27 @@ struct AbstractExpressionismRendererHarness {
     renderer.beginSong(key: "VisualManTests")
   }
 
-  func elapse(_ dt: Double) {
+  func elapse(_ frameDt: Double) {
     if renderer.lastFrameTime == 0 { renderer.lastFrameTime = clock.time }
-    clock.advance(by: dt)
+    clock.advance(by: frameDt)
   }
 
   @discardableResult
   func frame(bass: Float = 0, mid: Float = 0, high: Float = 0,
              width: Int = drawableWidth, height: Int = drawableHeight,
-             dt: Double = 1.0 / 60.0) throws -> MTLTexture {
-    var output: MTLTexture?
-    for _ in 0..<300 where output == nil {
-      elapse(dt)
-      output = renderer.encodeFrame(bass: bass, mid: mid, high: high,
-                                    drawableWidth: width, drawableHeight: height)
-    }
-    let texture = try #require(output)
+             frameDt: Double = 1.0 / 60.0) throws -> MTLTexture {
+    try GPUTextureTransfer.waitForFreeSlot(of: renderer)
+    elapse(frameDt)
+    let texture = try #require(renderer.encodeFrame(bass: bass, mid: mid, high: high,
+                                                    drawableWidth: width, drawableHeight: height))
     renderer.commitCompute()
     return texture
   }
 
   func frames(_ count: Int, bass: Float = 0, mid: Float = 0, high: Float = 0,
-              dt: Double = 1.0 / 60.0) throws {
+              frameDt: Double = 1.0 / 60.0) throws {
     for _ in 0..<count {
-      try frame(bass: bass, mid: mid, high: high, dt: dt)
+      try frame(bass: bass, mid: mid, high: high, frameDt: frameDt)
     }
   }
 
@@ -67,11 +64,7 @@ struct AbstractExpressionismRendererHarness {
   }
 
   func encode(_ body: (GPUComputeEncoder) -> Void) throws {
-    var encoder = renderer.beginFrame()
-    for _ in 0..<300 where encoder == nil {
-      encoder = renderer.beginFrame()
-    }
-    let ready = try #require(encoder)
+    let ready = try GPUTextureTransfer.beginFrame(of: renderer)
     ready.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
     body(ready)
     ready.endEncoding()

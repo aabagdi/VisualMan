@@ -9,7 +9,7 @@ import SwiftUI
 
 struct NowPlayingIndicatorView: View {
   let isAnimating: Bool
-  
+
   @State private var barHeights: [CGFloat] = [0.3, 0.5, 0.4]
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -31,7 +31,7 @@ struct NowPlayingIndicatorView: View {
       }
     }
   }
-  
+
   private func startAnimating() {
     withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) {
       barHeights[0] = 1.0
@@ -43,7 +43,7 @@ struct NowPlayingIndicatorView: View {
       barHeights[2] = 0.95
     }
   }
-  
+
   private func stopAnimating() {
     withAnimation(.easeOut(duration: 0.3)) {
       barHeights = [0.4, 0.55, 0.45]

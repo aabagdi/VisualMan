@@ -30,18 +30,18 @@ static float3 recordDecodeSource(float3 c) {
 static float3 recordToOutputPrimaries(float3 c) {
   if (recordHDR) {
     if (recordSourceP3) {
-      return float3x3(float3(0.753833, 0.045744, -0.001210),
-                      float3(0.198597, 0.941777, 0.017604),
-                      float3(0.047570, 0.012479, 0.983606)) * c;
+      return float3x3(float3(0.753833, 0.045744, -0.001210), float3(0.198597, 0.941777, 0.017604),
+                      float3(0.047570, 0.012479, 0.983606))
+             * c;
     }
-    return float3x3(float3(0.627404, 0.069097, 0.016391),
-                    float3(0.329283, 0.919540, 0.088013),
-                    float3(0.043313, 0.011362, 0.895595)) * c;
+    return float3x3(float3(0.627404, 0.069097, 0.016391), float3(0.329283, 0.919540, 0.088013),
+                    float3(0.043313, 0.011362, 0.895595))
+           * c;
   }
   if (recordSourceP3) {
-    return float3x3(float3(1.224940, -0.042057, -0.019638),
-                    float3(-0.224940, 1.042057, -0.078636),
-                    float3(0.0, 0.0, 1.098274)) * c;
+    return float3x3(float3(1.224940, -0.042057, -0.019638), float3(-0.224940, 1.042057, -0.078636),
+                    float3(0.0, 0.0, 1.098274))
+           * c;
   }
   return c;
 }
@@ -78,20 +78,14 @@ static float recordQuantize(float code) {
 [[vertex]]
 RecordVertexOut recordVertex(uint vid [[vertex_id]]) {
   RecordVertexOut out;
-  float2 positions[3] = {
-    float2(-1.0, -1.0),
-    float2( 3.0, -1.0),
-    float2(-1.0,  3.0)
-  };
+  float2 positions[3] = { float2(-1.0, -1.0), float2(3.0, -1.0), float2(-1.0, 3.0) };
   out.position = float4(positions[vid], 0.0, 1.0);
-  out.uv = float2(positions[vid].x * 0.5 + 0.5,
-                  1.0 - (positions[vid].y * 0.5 + 0.5));
+  out.uv = float2(positions[vid].x * 0.5 + 0.5, 1.0 - (positions[vid].y * 0.5 + 0.5));
   return out;
 }
 
 [[fragment]]
-float4 recordLumaFragment(RecordVertexOut in [[stage_in]],
-                          texture2d<float> src [[texture(0)]]) {
+float4 recordLumaFragment(RecordVertexOut in [[stage_in]], texture2d<float> src [[texture(0)]]) {
   constexpr sampler s(filter::linear, address::clamp_to_edge);
   float3 rgb = recordEncode(src.sample(s, in.uv).rgb);
   float y = dot(rgb, recordLumaWeights());
@@ -100,15 +94,13 @@ float4 recordLumaFragment(RecordVertexOut in [[stage_in]],
 }
 
 [[fragment]]
-float4 recordChromaFragment(RecordVertexOut in [[stage_in]],
-                            texture2d<float> src [[texture(0)]]) {
+float4 recordChromaFragment(RecordVertexOut in [[stage_in]], texture2d<float> src [[texture(0)]]) {
   constexpr sampler s(filter::linear, address::clamp_to_edge);
   float2 dx = dfdx(in.uv) * 0.25;
   float2 dy = dfdy(in.uv) * 0.25;
-  float3 rgb = (recordEncode(src.sample(s, in.uv - dx - dy).rgb)
-                + recordEncode(src.sample(s, in.uv + dx - dy).rgb)
-                + recordEncode(src.sample(s, in.uv - dx + dy).rgb)
-                + recordEncode(src.sample(s, in.uv + dx + dy).rgb)) * 0.25;
+  float3 rgb = (recordEncode(src.sample(s, in.uv - dx - dy).rgb) + recordEncode(src.sample(s, in.uv + dx - dy).rgb)
+                + recordEncode(src.sample(s, in.uv - dx + dy).rgb) + recordEncode(src.sample(s, in.uv + dx + dy).rgb))
+               * 0.25;
   float3 k = recordLumaWeights();
   float y = dot(rgb, k);
   float cb = (rgb.b - y) / (2.0 * (1.0 - k.b));

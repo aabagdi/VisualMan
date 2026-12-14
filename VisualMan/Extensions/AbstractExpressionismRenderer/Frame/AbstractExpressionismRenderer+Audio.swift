@@ -14,7 +14,7 @@ extension AbstractExpressionismRenderer {
     let gapResume = gap > 0.2
     let isResume = (lastFrameTime == 0) || gapResume
     if isResume {
-      dt = 0
+      frameDt = 0
       if gapResume {
         resumeSuppressionRemaining = Self.resumeFadeDuration
         envelope = .zero
@@ -22,7 +22,7 @@ extension AbstractExpressionismRenderer {
         if gap > 2.0 { resumeFadeIn = 0 }
       }
     } else {
-      dt = Float(max(1.0 / 240.0, min(1.0 / 30.0, gap)))
+      frameDt = Float(max(1.0 / 240.0, min(1.0 / 30.0, gap)))
     }
   }
 
@@ -31,28 +31,28 @@ extension AbstractExpressionismRenderer {
     let gap = lastFrameTime == 0 ? 0 : (now - lastFrameTime)
     handleResumeState(gap: gap)
     lastFrameTime = now
-    wallClock += dt
-    time += dt
-    resumeSuppressionRemaining = max(0, resumeSuppressionRemaining - dt)
+    wallClock += frameDt
+    time += frameDt
+    resumeSuppressionRemaining = max(0, resumeSuppressionRemaining - frameDt)
 
     let targetCeiling = max(1, min(displayHeadroom, Self.maxHeadroom))
-    outputCeiling += (targetCeiling - outputCeiling) * (1 - exp(-dt / 0.5))
+    outputCeiling += (targetCeiling - outputCeiling) * (1 - exp(-frameDt / 0.5))
 
     let input = SIMD3<Float>(bass, mid, high)
-    let fastA = 1 - exp(-dt / 0.015)
-    let fastD = 1 - exp(-dt / 0.15)
+    let fastA = 1 - exp(-frameDt / 0.015)
+    let fastD = 1 - exp(-frameDt / 0.15)
     var fastRate = SIMD3<Float>(repeating: fastD)
     fastRate.replace(with: SIMD3<Float>(repeating: fastA), where: input .> envelope)
     envelope += (input - envelope) * fastRate
 
-    let slowA = 1 - exp(-dt / 0.4)
+    let slowA = 1 - exp(-frameDt / 0.4)
     slowEnvelope += (input - slowEnvelope) * slowA
 
     if resumeFadeIn < 1 {
-      resumeFadeIn = min(1, resumeFadeIn + dt / Self.resumeFadeDuration)
+      resumeFadeIn = min(1, resumeFadeIn + frameDt / Self.resumeFadeDuration)
     }
-    let u = resumeFadeIn
-    let fade = u * u * (3 - 2 * u)
+    let fadeProgress = resumeFadeIn
+    let fade = fadeProgress * fadeProgress * (3 - 2 * fadeProgress)
     return envelope * fade
   }
 

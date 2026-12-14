@@ -14,13 +14,13 @@ struct AlbumListView: View {
   @State private var filteredAlbums: [MPMediaItemCollection]?
 
   @Dependency(MusicLibraryAccessManager.self) private var library
-  
+
   let albums: [MPMediaItemCollection]
 
   private var displayedAlbums: [MPMediaItemCollection] {
     filteredAlbums ?? albums
   }
-  
+
   var body: some View {
     switch library.authorizationStatus {
     case .authorized, .restricted:
@@ -64,7 +64,7 @@ struct AlbumListView: View {
                 }
               }
             }
-            
+
             Section {
               if !displayedAlbums.isEmpty {
                 ForEach(displayedAlbums, id: \.persistentID) { album in

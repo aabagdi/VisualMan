@@ -9,14 +9,8 @@
 #include "../Utilities/ShaderUtils.h"
 using namespace metal;
 
-[[ stitchable ]] half4 plasma(float2 position,
-                               half4 inputColor,
-                               float time,
-                               float bassLevel,
-                               float midLevel,
-                               float trebleLevel,
-                               float3 bandTime,
-                               float2 viewSize) {
+[[stitchable]] half4 plasma(float2 position, [[maybe_unused]] half4 inputColor, float time, float bassLevel,
+                            float midLevel, float trebleLevel, float3 bandTime, float2 viewSize) {
   float2 uv = normalizedUV(position, viewSize);
 
   float energy = audioEnergy(bassLevel, midLevel, trebleLevel);
@@ -37,8 +31,8 @@ using namespace metal;
   float hue = fract(plasma * 0.5 + 0.5 + time * 0.03);
   float sat = 0.6 + energy * 0.4;
   float val = 0.4 + 0.4 * (plasma * 0.5 + 0.5) + energy * 0.3;
-  
+
   half3 color = hsv2rgb(hue, sat, val);
-  
+
   return half4(color, 1.0);
 }

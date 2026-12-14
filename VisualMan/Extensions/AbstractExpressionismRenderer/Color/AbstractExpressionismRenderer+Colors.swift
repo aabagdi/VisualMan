@@ -10,11 +10,11 @@ import Metal
 import simd
 
 extension AbstractExpressionismRenderer {
-  nonisolated static func srgbToLinear(_ c: SIMD3<Float>) -> SIMD3<Float> {
-    func f(_ x: Float) -> Float {
-      x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+  nonisolated static func srgbToLinear(_ color: SIMD3<Float>) -> SIMD3<Float> {
+    func f(_ component: Float) -> Float {
+      component <= 0.04045 ? component / 12.92 : pow((component + 0.055) / 1.055, 2.4)
     }
-    return SIMD3(f(c.x), f(c.y), f(c.z))
+    return SIMD3(f(color.x), f(color.y), f(color.z))
   }
 
   struct Pigment {
@@ -88,10 +88,10 @@ extension AbstractExpressionismRenderer {
   static let paletteMixShares: [Float] = [0.2, 0.35, 0.5]
 
   static func makePigmentWeights(seed: Float) -> [Float] {
-    func hash(_ i: Int) -> Float {
-      var x = sin(seed * 12.9898 + Float(i) * 78.233) * 43758.5453
-      x -= x.rounded(.down)
-      return x
+    func hash(_ index: Int) -> Float {
+      var noise = sin(seed * 12.9898 + Float(index) * 78.233) * 43758.5453
+      noise -= noise.rounded(.down)
+      return noise
     }
 
     let ranked = mixboxPigments.indices
@@ -99,9 +99,9 @@ extension AbstractExpressionismRenderer {
       .sorted { hash($0 + 100) > hash($1 + 100) }
     let paletteSize = 5 + min(Int(hash(200) * 3), 2)
     var weights = [Float](repeating: 0, count: mixboxPigments.count)
-    for (rank, i) in ranked.enumerated() {
+    for (rank, pigmentIndex) in ranked.enumerated() {
       let scale: Float = rank < 3 ? 2.2 : (rank < paletteSize ? 1 : offPaletteWeight)
-      weights[i] = (0.25 + 0.75 * hash(i)) * scale
+      weights[pigmentIndex] = (0.25 + 0.75 * hash(pigmentIndex)) * scale
     }
     return weights
   }
@@ -118,11 +118,11 @@ extension AbstractExpressionismRenderer {
     let weights = currentPigmentWeights()
     var odds = [Float](repeating: 0, count: weights.count)
     var total: Float = 0
-    for (idx, p) in Self.mixboxPigments.enumerated() where weights[idx] > 0 {
-      let dh = abs(p.hue - targetHue)
-      let hueDist = min(dh, 1.0 - dh)
+    for (idx, pigment) in Self.mixboxPigments.enumerated() where weights[idx] > 0 {
+      let hueDifference = abs(pigment.hue - targetHue)
+      let hueDist = min(hueDifference, 1.0 - hueDifference)
       let kernel = exp(-(hueDist * hueDist) / (0.11 * 0.11)) + 0.10
-      odds[idx] = weights[idx] * kernel * (1 + valueBias * p.value)
+      odds[idx] = weights[idx] * kernel * (1 + valueBias * pigment.value)
       total += odds[idx]
     }
     var roll = nextSeed() * total
@@ -171,11 +171,11 @@ extension AbstractExpressionismRenderer {
     guard let lut = mixboxLUT else { return }
     var inputs = [SIMD4<Float>]()
     inputs.reserveCapacity(Self.paletteMixCount * 2)
-    for a in Self.mixboxPigments {
-      for b in Self.mixboxPigments {
+    for firstPigment in Self.mixboxPigments {
+      for secondPigment in Self.mixboxPigments {
         for share in Self.paletteMixShares {
-          inputs.append(SIMD4(a.linearRgb, share))
-          inputs.append(SIMD4(b.linearRgb, 0))
+          inputs.append(SIMD4(firstPigment.linearRgb, share))
+          inputs.append(SIMD4(secondPigment.linearRgb, 0))
         }
       }
     }
@@ -204,11 +204,11 @@ extension AbstractExpressionismRenderer {
     let energy = (slowEnvelope.x + slowEnvelope.y + slowEnvelope.z) / 3.0
     let dissonance = min(max(energy * 1.5, 0.05), 0.95)
 
-    let r = nextSeed()
+    let offsetRoll = nextSeed()
     let offset: Float
-    if r < 0.55 {
+    if offsetRoll < 0.55 {
       offset = (nextSeed() - 0.5) * 0.70 * (0.5 + dissonance * 0.5)
-    } else if r < 0.85 {
+    } else if offsetRoll < 0.85 {
       let direction: Float = (nextSeed() < 0.5) ? 1.0 : -1.0
       offset = direction * (0.42 + (nextSeed() - 0.5) * 0.16) * dissonance
     } else {
@@ -232,11 +232,11 @@ extension AbstractExpressionismRenderer {
     let energy = (slowEnvelope.x + slowEnvelope.y + slowEnvelope.z) / 3.0
     let dissonance = min(max(energy * 1.5, 0.05), 0.95)
 
-    let r = nextSeed()
+    let offsetRoll = nextSeed()
     let offset: Float
-    if r < 0.65 {
+    if offsetRoll < 0.65 {
       offset = 0.5 + (nextSeed() - 0.5) * 0.16
-    } else if r < 0.90 {
+    } else if offsetRoll < 0.90 {
       let direction: Float = (nextSeed() < 0.5) ? 1.0 : -1.0
       offset = direction * (0.33 + (nextSeed() - 0.5) * 0.08)
     } else {
@@ -254,11 +254,11 @@ extension AbstractExpressionismRenderer {
       .truncatingRemainder(dividingBy: 1.0)
     if baseHue < 0 { baseHue += 1 }
 
-    let r = nextSeed()
+    let offsetRoll = nextSeed()
     let offset: Float
-    if r < 0.55 {
+    if offsetRoll < 0.55 {
       offset = (nextSeed() - 0.5) * 0.30
-    } else if r < 0.85 {
+    } else if offsetRoll < 0.85 {
       let direction: Float = (nextSeed() < 0.5) ? 1.0 : -1.0
       offset = direction * (0.18 + nextSeed() * 0.18)
     } else {

@@ -9,40 +9,35 @@
 #include "../Utilities/ShaderUtils.h"
 using namespace metal;
 
-static float calculateWave(float2 position,
-                    float2 sourcePos,
-                    float time,
-                    float amplitude,
-                    float frequency,
-                    float audioLevel,
-                    float modIndex) {
+static float calculateWave(float2 position, float2 sourcePos, float time, float amplitude, float frequency,
+                           float audioLevel, float modIndex) {
   float distance = length(position - sourcePos);
-  
+
   float falloffRate = 0.3;
   float distanceFalloff = fast::exp(-distance * falloffRate);
-  
+
   float audioScale = 0.3 + audioLevel * 0.7;
-  
+
   float tremoloRate = 2.0;
   float tremoloDepth = 0.1;
   float tremolo = 1.0 + tremoloDepth * sin(time * tremoloRate);
-  
+
   float modulatedAmplitude = amplitude * distanceFalloff * audioScale * tremolo;
-  
+
   float carrierFreq = frequency;
-  
+
   float modFreq = 0.7;
 
   float effectiveModIndex = modIndex * 0.3;
 
   float freqModulation = effectiveModIndex * sin(modFreq * time);
-  
+
   float modulatedFrequency = carrierFreq * (1.0 + freqModulation);
-  
+
   float waveSpeed = 2.0;
-  
+
   float phase = distance * modulatedFrequency - time * waveSpeed;
-  
+
   float wave = modulatedAmplitude * sin(phase);
 
   wave = sign(wave) * pow(abs(wave), 0.7);
@@ -50,126 +45,102 @@ static float calculateWave(float2 position,
   return wave;
 }
 
-static float calculateParallaxLayer(float2 uv,
-                             float time,
-                             float bassLevel,
-                             float midLevel,
-                             float trebleLevel,
-                             float layerDepth,
-                             float2 scrollOffset) {
+static float calculateParallaxLayer(float2 uv, float time, float bassLevel, float midLevel, float trebleLevel,
+                                    float layerDepth, float2 scrollOffset) {
   float2 parallaxUV = uv + scrollOffset * layerDepth;
-  
+
   float depthScale = 1.0 + layerDepth * 2.0;
   parallaxUV *= depthScale;
-  
+
   float angleOffset = layerDepth * (PI * 0.5);
   float ca = fast::cos(angleOffset), sa = fast::sin(angleOffset);
   float2x2 rotation = float2x2(ca, -sa, sa, ca);
-  
+
   float2 source1 = rotation * float2(0.0, 0.5);
   float2 source2 = rotation * float2(-0.5, -0.5);
   float2 source3 = rotation * float2(0.5, -0.5);
-  
+
   float ampScale = 1.0 - layerDepth * 0.5;
   float freqScale = 1.0 + layerDepth * 0.5;
-  
-  float wave1 = calculateWave(parallaxUV, source1, time,
-                              bassLevel * 0.5 * ampScale,
-                              10.0 * freqScale,
-                              bassLevel, 0.5);
-  
-  float wave2 = calculateWave(parallaxUV, source2, time,
-                              midLevel * 0.4 * ampScale,
-                              20.0 * freqScale,
-                              midLevel, 0.75);
-  
-  float wave3 = calculateWave(parallaxUV, source3, time,
-                              trebleLevel * 0.3 * ampScale,
-                              30.0 * freqScale,
-                              trebleLevel, 1.0);
-  
+
+  float wave1 = calculateWave(parallaxUV, source1, time, bassLevel * 0.5 * ampScale, 10.0 * freqScale, bassLevel, 0.5);
+
+  float wave2 = calculateWave(parallaxUV, source2, time, midLevel * 0.4 * ampScale, 20.0 * freqScale, midLevel, 0.75);
+
+  float wave3 =
+      calculateWave(parallaxUV, source3, time, trebleLevel * 0.3 * ampScale, 30.0 * freqScale, trebleLevel, 1.0);
+
   return wave1 + wave2 + wave3;
 }
 
-[[ stitchable ]] half4 interference(float2 position,
-                                       half4 inputColor,
-                                       float time,
-                                       float bassLevel,
-                                       float midLevel,
-                                       float trebleLevel,
-                                       float3 bandTime,
-                                       float2 viewSize) {
+[[stitchable]] half4 interference(float2 position, [[maybe_unused]] half4 inputColor, float time, float bassLevel,
+                                  float midLevel, float trebleLevel, [[maybe_unused]] float3 bandTime,
+                                  float2 viewSize) {
   float2 uv = normalizedUV(position, viewSize);
 
   float audioIntensity = audioEnergy(bassLevel, midLevel, trebleLevel);
-  
+
   audioIntensity = pow(audioIntensity, 1.5);
-  
+
   float2 scrollBase = float2(sin(time * 0.05), cos(time * 0.07));
-  
+
   half3 finalColor = half3(0.05, 0.05, 0.1);
-  
+
   const int numLayers = 6;
   for (int i = 0; i < numLayers; i++) {
     float depth = float(i) / float(numLayers - 1);
-    
+
     float2 parallaxOffset = scrollBase * depth * (0.5 + audioIntensity * 0.5);
-    
+
     float layerWave = calculateParallaxLayer(uv, time, bassLevel, midLevel, trebleLevel, depth, parallaxOffset);
-    
+
     layerWave = tanh(layerWave * (0.8 - depth * 0.1));
 
     half3 layerColor;
-    
+
     if (depth < 0.33) {
-      layerColor = mix(half3(0.0, 1.0, 1.0),
-                       half3(0.2, 0.4, 1.0),
-                       depth * 3.0);
+      layerColor = mix(half3(0.0, 1.0, 1.0), half3(0.2, 0.4, 1.0), depth * 3.0);
     } else if (depth < 0.66) {
-      layerColor = mix(half3(0.6, 0.2, 1.0),
-                       half3(1.0, 0.0, 0.8),
-                       (depth - 0.33) * 3.0);
+      layerColor = mix(half3(0.6, 0.2, 1.0), half3(1.0, 0.0, 0.8), (depth - 0.33) * 3.0);
     } else {
-      layerColor = mix(half3(1.0, 0.4, 0.7),
-                       half3(1.0, 0.7, 0.2),
-                       (depth - 0.66) * 3.0);
+      layerColor = mix(half3(1.0, 0.4, 0.7), half3(1.0, 0.7, 0.2), (depth - 0.66) * 3.0);
     }
-    
+
     float shimmer = sin(layerWave * 5.0 + time * 1.5) * 0.1;
     layerColor *= 1.0 + shimmer;
-    
+
     float fogFactor = 1.0 - depth * 0.5;
-    
+
     float waveContribution = abs(layerWave);
 
     waveContribution = pow(waveContribution, 0.9);
-    
+
     if (i < 3) {
       finalColor += layerColor * waveContribution * fogFactor * 0.4;
     } else {
       finalColor = mix(finalColor, layerColor, waveContribution * fogFactor * 0.5);
     }
-    
+
     float edgeGlow = max(0.0, layerWave - 0.6) * 1.5;
     finalColor += layerColor * edgeGlow * fogFactor * 0.2;
   }
-  
+
   float vignette = 1.0 - dot(uv, uv) * 0.4;
   vignette = clamp(vignette, 0.0, 1.0);
   finalColor *= vignette;
-  
+
   float smoothBass = pow(bassLevel, 1.5);
   float smoothMid = pow(midLevel, 1.5);
   float smoothTreble = pow(trebleLevel, 1.5);
-  
+
   finalColor.r *= 1.0 + smoothBass * 0.3;
   finalColor.g *= 1.0 + smoothMid * 0.25;
   finalColor.b *= 1.0 + smoothTreble * 0.35;
-  
+
   float audioGlow = pow(audioIntensity, 1.2);
   finalColor *= 1.1 + audioGlow * 0.3;
-  
+
   finalColor = tanh(finalColor * 1.2);
-  
+
   return half4(finalColor, 1.0);
 }

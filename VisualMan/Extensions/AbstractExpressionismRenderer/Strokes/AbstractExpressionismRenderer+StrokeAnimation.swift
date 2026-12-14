@@ -11,31 +11,31 @@ import Metal
 extension AbstractExpressionismRenderer {
   func advanceAnimatingStrokes() {
     animatingStrokes.removeAll { $0.previousElapsed >= $0.duration }
-    for i in animatingStrokes.indices {
-      animatingStrokes[i].previousElapsed = animatingStrokes[i].elapsed
-      animatingStrokes[i].elapsed = min(animatingStrokes[i].elapsed + dt,
-                                        animatingStrokes[i].duration)
+    for strokeIndex in animatingStrokes.indices {
+      animatingStrokes[strokeIndex].previousElapsed = animatingStrokes[strokeIndex].elapsed
+      animatingStrokes[strokeIndex].elapsed = min(animatingStrokes[strokeIndex].elapsed + frameDt,
+                                                  animatingStrokes[strokeIndex].duration)
     }
   }
 
   func enqueueAnimatingStrokes(_ fresh: [AbExStroke]) -> [AbExStroke] {
     var overflow = [AbExStroke]()
-    for s in fresh {
+    for stroke in fresh {
       guard animatingStrokes.count < Self.maxAnimatingStrokes else {
-        overflow.append(s)
+        overflow.append(stroke)
         continue
       }
       let duration: Float
-      
-      switch s.type {
+
+      switch stroke.type {
       case .knife:   duration = Self.knifeAnimationSeconds
       case .wash:    duration = Self.washAnimationSeconds
       case .scumble: duration = Self.scumbleAnimationSeconds
       default:       duration = Self.gesturalAnimationSeconds
       }
-      
+
       animatingStrokes.append(AnimatingStroke(
-        stroke: s, previousElapsed: 0, elapsed: min(dt, duration), duration: duration))
+        stroke: stroke, previousElapsed: 0, elapsed: min(frameDt, duration), duration: duration))
     }
     return overflow
   }
@@ -79,11 +79,11 @@ extension AbstractExpressionismRenderer {
 
     var freshSmearStrokes = [AbExStroke]()
     let preGestural = generateGesturalCandidates(energy: energy, focus: focus, spread: spread)
-    for s in preGestural {
-      if s.type == .gestural {
-        freshSmearStrokes.append(s)
+    for stroke in preGestural {
+      if stroke.type == .gestural {
+        freshSmearStrokes.append(stroke)
       } else {
-        strokes.append(s)
+        strokes.append(stroke)
       }
     }
 
@@ -107,10 +107,10 @@ extension AbstractExpressionismRenderer {
     appendPollockTrails(to: &strokes, energy: energy)
 
     let noPearl: Set<AbExStrokeType> = [.splatter, .scumble]
-    for i in strokes.indices where !noPearl.contains(strokes[i].type) {
-      rollPearlescent(&strokes[i])
+    for strokeIndex in strokes.indices where !noPearl.contains(strokes[strokeIndex].type) {
+      rollPearlescent(&strokes[strokeIndex])
     }
-    for i in freshSmearStrokes.indices { rollPearlescent(&freshSmearStrokes[i]) }
+    for strokeIndex in freshSmearStrokes.indices { rollPearlescent(&freshSmearStrokes[strokeIndex]) }
 
     strokes.append(contentsOf: enqueueAnimatingStrokes(freshSmearStrokes))
 
@@ -125,16 +125,16 @@ extension AbstractExpressionismRenderer {
     fresh.append(contentsOf: scratch[base.count...])
   }
 
-  private func strokeProgress(at t: Float,
+  private func strokeProgress(at elapsed: Float,
                               drawDuration: Float,
                               extension ext: Float,
                               isWash: Bool) -> Float {
-    if t < drawDuration {
-      let u = t / drawDuration
-      return isWash ? sqrt(u) : u
+    if elapsed < drawDuration {
+      let fraction = elapsed / drawDuration
+      return isWash ? sqrt(fraction) : fraction
     }
     guard ext > 0 else { return 1.0 }
-    return 1.0 + min((t - drawDuration) / ext, 1.0) * 0.35
+    return 1.0 + min((elapsed - drawDuration) / ext, 1.0) * 0.35
   }
 
   func emitAnimatedStrokes(into base: [AbExStroke]) -> [AbExStroke] {
@@ -151,9 +151,9 @@ extension AbstractExpressionismRenderer {
                          extension: ext, isWash: isWash)
       let progressMax = strokeProgress(at: anim.elapsed, drawDuration: drawDuration,
                                        extension: ext, isWash: isWash)
-      var s = anim.stroke
-      s.animation = SIMD4(progressMin, progressMax, 1, anim.stroke.animation.w)
-      out.append(s)
+      var animatedStroke = anim.stroke
+      animatedStroke.animation = SIMD4(progressMin, progressMax, 1, anim.stroke.animation.w)
+      out.append(animatedStroke)
     }
     for stroke in base where out.count < Self.maxStrokesPerFrame {
       out.append(stroke)

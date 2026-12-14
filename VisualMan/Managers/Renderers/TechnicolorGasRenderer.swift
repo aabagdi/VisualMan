@@ -47,7 +47,7 @@ struct FrameUniforms {
   var mid: Float
   var high: Float
   var time: Float
-  var dt: Float
+  var frameDt: Float
   var taaBlend: Float
   var historyValid: UInt32
   var bloom: Float
@@ -90,7 +90,7 @@ struct CloudUniforms {
 struct DyeMapUniforms {
   var gridSize: SIMD2<Float>
   var traceLimits: SIMD2<Float>
-  var dt: Float
+  var advectionDt: Float
   var strayCells: Float
 }
 
@@ -105,7 +105,7 @@ struct VortexUniforms {
 final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   let device: MTLDevice
   let commandQueue: GPUCommandQueue
-  
+
   nonisolated static let logger = Logger(subsystem: "com.VisualMan", category: "TechnicolorGasRenderer")
 
   static let simulationCellBudget: Int = 960_000
@@ -117,13 +117,15 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   var gridAspect: Float = 1
   var gridDetail: Float = 1
   var gridRebuildRetry = RetryBackoff()
+  var gridWaitMS: (first: UInt64, retry: UInt64) = (1000, 250)
+  var makeGridTextures: (MTLDevice, Int, Int) -> Textures? = { createTextures(device: $0, width: $1, height: $2) }
+  var beginGridFrame: (TechnicolorGasRenderer) -> GPUComputeEncoder? = { $0.beginFrame() }
   var simulationDetail: Float = 1
-  var gridScale: Float { sqrt(Float(gridWidth * gridHeight)) }
 
   let pipelines: Pipelines
 
   var solver: TechnicolorGasSolver = .pressureMultigrid
-  
+
   var velocityA: MTLTexture
   var velocityB: MTLTexture
   var packedVelocityViews: [MTLTexture] = []
@@ -146,7 +148,7 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   var halationB: MTLTexture
   var psiA: MTLTexture
   var psiB: MTLTexture
-  var u0: MTLTexture
+  var flowMapStartVelocity: MTLTexture
   var dyeVelocityA: MTLTexture
   var dyeVelocityB: MTLTexture
   var vortexFlowA: MTLTexture
@@ -185,7 +187,7 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   var breathFocus: Float = 0
   var breathPop: Float = 0
   var breathPopDue: Float = 0
-  var dt: Float = 1.0 / 60.0
+  var frameDt: Float = 1.0 / 60.0
   private var lastFrameTime: CFTimeInterval = 0
   var frameClock: () -> CFTimeInterval = { CACurrentMediaTime() }
   private var smoothedBass: Float = 0
@@ -240,9 +242,9 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
 
   var forceSplats = [SplatParams]()
   var dyeSplats = [SplatParams]()
-  
+
   var currentUniformBuffer: MTLBuffer
-  
+
   static func create(device: MTLDevice, pipelines compiled: Pipelines? = nil) async -> TechnicolorGasRenderer? {
     let fresh = compiled == nil ? await compilePipelines(device: device) : nil
     guard let pipelines = compiled ?? fresh,
@@ -296,7 +298,7 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
     self.halationB = textures.halationB
     self.psiA = textures.psiA
     self.psiB = textures.psiB
-    self.u0 = textures.u0
+    self.flowMapStartVelocity = textures.flowMapStartVelocity
     self.dyeVelocityA = textures.dyeVelocityA
     self.dyeVelocityB = textures.dyeVelocityB
     self.vortexFlowA = textures.vortexFlowA
@@ -343,10 +345,10 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
 
     let now = frameClock()
     if lastFrameTime == 0 {
-      dt = 0
+      frameDt = 0
     } else {
       let rawGap = now - lastFrameTime
-      dt = Float(max(1.0 / 240.0, min(1.0 / 30.0, rawGap)))
+      frameDt = Float(max(1.0 / 240.0, min(1.0 / 30.0, rawGap)))
       if rawGap > 0.1 {
         taaHistoryValid = false
       }
@@ -355,14 +357,14 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
 
     let bassTau: Float = bass > smoothedBass ? 0.04 : 0.15
     let midTau: Float = mid  > smoothedMid  ? 0.05 : 0.18
-    smoothedBass += (bass - smoothedBass) * (1 - exp(-dt / bassTau))
-    smoothedMid  += (mid  - smoothedMid)  * (1 - exp(-dt / midTau))
+    smoothedBass += (bass - smoothedBass) * (1 - exp(-frameDt / bassTau))
+    smoothedMid  += (mid  - smoothedMid)  * (1 - exp(-frameDt / midTau))
 
-    resumeSuppressionRemaining = max(0, resumeSuppressionRemaining - dt)
+    resumeSuppressionRemaining = max(0, resumeSuppressionRemaining - frameDt)
 
-    let timeStep = dt * (1.0 + smoothedBass * 0.5 + smoothedMid * 0.3)
+    let timeStep = frameDt * (1.0 + smoothedBass * 0.5 + smoothedMid * 0.3)
     time += timeStep
-    projectorTime += dt
+    projectorTime += frameDt
     wobblePhase += timeStep * (1.0 + Self.excitementWobbleGain * lastExcitement)
 
     guard let historyA = taaHistoryA,

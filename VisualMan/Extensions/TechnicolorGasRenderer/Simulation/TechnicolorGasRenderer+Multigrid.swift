@@ -20,29 +20,29 @@ extension TechnicolorGasRenderer {
                                     width: Int,
                                     height: Int) -> MultigridLevels? {
     var levels = MultigridLevels()
-    var w = width
-    var h = height
+    var levelWidth = width
+    var levelHeight = height
     while true {
       let desc = MTLTextureDescriptor.texture2DDescriptor(
-        pixelFormat: .r32Float, width: w, height: h, mipmapped: false
+        pixelFormat: .r32Float, width: levelWidth, height: levelHeight, mipmapped: false
       )
       desc.usage = [.shaderRead, .shaderWrite]
       desc.storageMode = .private
       guard let pressure = device.makeTexture(descriptor: desc),
             let corrected = device.makeTexture(descriptor: desc),
             let rhs = device.makeTexture(descriptor: desc) else {
-        logger.error("Failed to create multigrid level \(w)x\(h)")
+        logger.error("Failed to create multigrid level \(levelWidth)x\(levelHeight)")
         return nil
       }
-      pressure.label = "mgPressure\(w)x\(h)"
-      corrected.label = "mgCorrected\(w)x\(h)"
-      rhs.label = "mgRHS\(w)x\(h)"
+      pressure.label = "mgPressure\(levelWidth)x\(levelHeight)"
+      corrected.label = "mgCorrected\(levelWidth)x\(levelHeight)"
+      rhs.label = "mgRHS\(levelWidth)x\(levelHeight)"
       levels.pressure.append(pressure)
       levels.corrected.append(corrected)
       levels.rhs.append(rhs)
-      if w * h <= multigridCoarseCells || (w <= 2 && h <= 2) { break }
-      w = (w + 1) / 2
-      h = (h + 1) / 2
+      if levelWidth * levelHeight <= multigridCoarseCells || (levelWidth <= 2 && levelHeight <= 2) { break }
+      levelWidth = (levelWidth + 1) / 2
+      levelHeight = (levelHeight + 1) / 2
     }
     return levels
   }

@@ -14,7 +14,7 @@ extension AbstractExpressionismRenderer {
   private static let smearRow2: Float = -0.08
   private static let smearRow3: Float = 0.12
   private static let smearRow4: Float = 0.32
-  
+
   static let smearScript: [PaintTestEvent] = [
     PaintTestEvent(time: 0.5,
                    label: "Four heavy blobs. Each row tests one kind of contact",

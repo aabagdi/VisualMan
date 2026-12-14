@@ -63,12 +63,8 @@ inline float2 sampleMapCatmullRomManual(texture2d<float, access::sample> map, fl
   float2 p = uv * size - 0.5;
   float2 base = floor(p);
   float2 f = p - base;
-  float2 w[4] = {
-    f * (-0.5 + f * (1.0 - 0.5 * f)),
-    1.0 + f * f * (-2.5 + 1.5 * f),
-    f * (0.5 + f * (2.0 - 1.5 * f)),
-    f * f * (-0.5 + 0.5 * f)
-  };
+  float2 w[4] = { f * (-0.5 + f * (1.0 - 0.5 * f)), 1.0 + f * f * (-2.5 + 1.5 * f), f * (0.5 + f * (2.0 - 1.5 * f)),
+                  f * f * (-0.5 + 0.5 * f) };
   int2 i = int2(base) - 1;
   float2 result = float2(0.0);
   for (int y = 0; y < 4; y++) {
@@ -109,7 +105,7 @@ struct FrameUniforms {
   float time;
   float dt;
   float taaBlend;
-  uint  historyValid;
+  uint historyValid;
   float bloom;
   float shading;
   float detail;
@@ -131,20 +127,19 @@ struct FrameUniforms {
   float4 technicolorSoftness;
 };
 
-inline float2 sampleFaceVelocity(texture2d<float, access::sample> velocity, sampler s,
-                                 float2 pos, float2 size) {
+inline float2 sampleFaceVelocity(texture2d<float, access::sample> velocity, sampler s, float2 pos, float2 size) {
   float u = velocity.sample(s, (pos + float2(0.5, 0.0)) / size).x * saturate(size.x - pos.x);
   float v = velocity.sample(s, (pos + float2(0.0, 0.5)) / size).y * saturate(size.y - pos.y);
   return float2(u, v);
 }
 
-inline float2 sampleTraceVelocity(texture2d<float, access::sample> velocity, sampler s,
-                                  float2 pos, float2 size, bool staggered) {
+inline float2 sampleTraceVelocity(texture2d<float, access::sample> velocity, sampler s, float2 pos, float2 size,
+                                  bool staggered) {
   return staggered ? sampleFaceVelocity(velocity, s, pos, size) : velocity.sample(s, pos / size).xy;
 }
 
-inline float2 traceVelocity(texture2d<float, access::sample> velocity, sampler s,
-                            float2 pos, float2 size, float dt, float2 limits, bool staggered) {
+inline float2 traceVelocity(texture2d<float, access::sample> velocity, sampler s, float2 pos, float2 size, float dt,
+                            float2 limits, bool staggered) {
   float2 k1 = sampleTraceVelocity(velocity, s, pos, size, staggered);
   float steps = clamp(ceil(length(k1) * abs(dt) / limits.x), 1.0, limits.y);
   float h = dt / steps;
@@ -167,8 +162,7 @@ inline float faceDivergence(texture2d<float, access::read> velocity, uint2 gid, 
   return uR - c.x + vU - c.y;
 }
 
-inline float4 subtractPressureGradient(float4 vel, float pC, float pL, float pB, uint2 gid,
-                                       float maxSpeed) {
+inline float4 subtractPressureGradient(float4 vel, float pC, float pL, float pB, uint2 gid, float maxSpeed) {
   vel.x -= pC - pL;
   vel.y -= pC - pB;
 
@@ -221,8 +215,7 @@ inline void splatBatchInto(Field field, constant SplatParams *splats, uint splat
       float3 proportions = clumpDye / max(max(clumpDye.x, max(clumpDye.y, clumpDye.z)), 1e-6);
       float3 dyeCap = cap * mix(float3(1.0), proportions, lean);
       current.xyz = max(current.xyz, min(added.xyz, dyeCap));
-      current.w = (splats[i].weight >= 0.0) ? max(current.w, min(added.w, cap))
-                                            : min(current.w, max(added.w, -cap));
+      current.w = (splats[i].weight >= 0.0) ? max(current.w, min(added.w, cap)) : min(current.w, max(added.w, -cap));
     }
   }
   if (!anyHit) return;
@@ -234,17 +227,14 @@ inline void splatBatchInto(Field field, constant SplatParams *splats, uint splat
 }
 
 kernel void fluidSplatBatch(texture2d<float, access::read_write> field [[texture(0)]],
-                            constant SplatParams *splats [[buffer(0)]],
-                            constant uint &splatCount [[buffer(1)]],
-                            constant uint2 &regionOrigin [[buffer(2)]],
-                            constant SplatBatchParams &batch [[buffer(3)]],
+                            constant SplatParams *splats [[buffer(0)]], constant uint &splatCount [[buffer(1)]],
+                            constant uint2 &regionOrigin [[buffer(2)]], constant SplatBatchParams &batch [[buffer(3)]],
                             uint2 tid [[thread_position_in_grid]]) {
   splatBatchInto(field, splats, splatCount, regionOrigin, batch, tid);
 }
 
 kernel void fluidSplatBatchPacked(texture2d<uint, access::read_write> field [[texture(0)]],
-                                  constant SplatParams *splats [[buffer(0)]],
-                                  constant uint &splatCount [[buffer(1)]],
+                                  constant SplatParams *splats [[buffer(0)]], constant uint &splatCount [[buffer(1)]],
                                   constant uint2 &regionOrigin [[buffer(2)]],
                                   constant SplatBatchParams &batch [[buffer(3)]],
                                   uint2 tid [[thread_position_in_grid]]) {
@@ -252,8 +242,7 @@ kernel void fluidSplatBatchPacked(texture2d<uint, access::read_write> field [[te
 }
 
 kernel void fluidTentFilter(texture2d<float, access::sample> src [[texture(0)]],
-                            texture2d<float, access::write> dst [[texture(1)]],
-                            constant float &tapStep [[buffer(0)]],
+                            texture2d<float, access::write> dst [[texture(1)]], constant float &tapStep [[buffer(0)]],
                             uint2 gid [[thread_position_in_grid]]) {
   uint w = dst.get_width();
   uint h = dst.get_height();
@@ -286,8 +275,7 @@ kernel void fluidDivergence(texture2d<float, access::read> velocity [[texture(0)
 
 kernel void fluidJacobiMerged(texture2d<float, access::read_write> pressure [[texture(0)]],
                               texture2d<float, access::read> divergence [[texture(1)]],
-                              uint2 gid [[thread_position_in_grid]],
-                              uint2 tid [[thread_position_in_threadgroup]],
+                              uint2 gid [[thread_position_in_grid]], uint2 tid [[thread_position_in_threadgroup]],
                               uint2 tgid [[threadgroup_position_in_grid]]) {
   constexpr uint TILE = 18;
   threadgroup float p_tile[TILE * TILE];
@@ -343,8 +331,8 @@ kernel void fluidJacobiMerged(texture2d<float, access::read_write> pressure [[te
 }
 
 template <typename Velocity>
-inline void gradientSubtractInto(texture2d<float, access::read> pressure, Velocity velocity,
-                                 float maxSpeed, uint2 gid) {
+inline void gradientSubtractInto(texture2d<float, access::read> pressure, Velocity velocity, float maxSpeed,
+                                 uint2 gid) {
   uint w = pressure.get_width();
   uint h = pressure.get_height();
   if (gid.x >= w || gid.y >= h) return;
@@ -361,25 +349,21 @@ inline void gradientSubtractInto(texture2d<float, access::read> pressure, Veloci
 
 kernel void fluidGradientSubtract(texture2d<float, access::read> pressure [[texture(0)]],
                                   texture2d<float, access::read_write> velocity [[texture(1)]],
-                                  constant float &maxSpeed [[buffer(0)]],
-                                  uint2 gid [[thread_position_in_grid]]) {
+                                  constant float &maxSpeed [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   gradientSubtractInto(pressure, velocity, maxSpeed, gid);
 }
 
 kernel void fluidGradientSubtractPacked(texture2d<float, access::read> pressure [[texture(0)]],
                                         texture2d<uint, access::read_write> velocity [[texture(1)]],
-                                        constant float &maxSpeed [[buffer(0)]],
-                                        uint2 gid [[thread_position_in_grid]]) {
+                                        constant float &maxSpeed [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   gradientSubtractInto(pressure, velocity, maxSpeed, gid);
 }
 
 constant half blurWeights[9] = { 0.026h, 0.066h, 0.121h, 0.176h, 0.222h, 0.176h, 0.121h, 0.066h, 0.026h };
 
 kernel void fluidBlurH(texture2d<half, access::read> fieldIn [[texture(0)]],
-                       texture2d<half, access::write> fieldOut [[texture(1)]],
-                       uint2 gid [[thread_position_in_grid]],
-                       uint2 tid [[thread_position_in_threadgroup]],
-                       uint2 tgid [[threadgroup_position_in_grid]]) {
+                       texture2d<half, access::write> fieldOut [[texture(1)]], uint2 gid [[thread_position_in_grid]],
+                       uint2 tid [[thread_position_in_threadgroup]], uint2 tgid [[threadgroup_position_in_grid]]) {
   uint w = fieldIn.get_width();
   uint h = fieldIn.get_height();
 
@@ -419,10 +403,8 @@ kernel void fluidBlurH(texture2d<half, access::read> fieldIn [[texture(0)]],
 }
 
 kernel void fluidBlurV(texture2d<half, access::read> fieldIn [[texture(0)]],
-                       texture2d<half, access::write> fieldOut [[texture(1)]],
-                       uint2 gid [[thread_position_in_grid]],
-                       uint2 tid [[thread_position_in_threadgroup]],
-                       uint2 tgid [[threadgroup_position_in_grid]]) {
+                       texture2d<half, access::write> fieldOut [[texture(1)]], uint2 gid [[thread_position_in_grid]],
+                       uint2 tid [[thread_position_in_threadgroup]], uint2 tgid [[threadgroup_position_in_grid]]) {
   uint w = fieldIn.get_width();
   uint h = fieldIn.get_height();
 
@@ -470,8 +452,7 @@ inline half3 bloomThresholdSample(half4 color, half threshold) {
 
 kernel void fluidBloomThresholdBlurH(texture2d<half, access::sample> dye [[texture(0)]],
                                      texture2d<half, access::write> bloomOut [[texture(1)]],
-                                     constant float &thresholdF [[buffer(0)]],
-                                     uint2 gid [[thread_position_in_grid]],
+                                     constant float &thresholdF [[buffer(0)]], uint2 gid [[thread_position_in_grid]],
                                      uint2 tid [[thread_position_in_threadgroup]],
                                      uint2 tgid [[threadgroup_position_in_grid]]) {
   uint bw = bloomOut.get_width();
@@ -491,8 +472,7 @@ kernel void fluidBloomThresholdBlurH(texture2d<half, access::sample> dye [[textu
   for (uint idx = localIdx; idx < TILE_W * 16; idx += 256) {
     uint tileX = idx % TILE_W;
     uint tileY = idx / TILE_W;
-    float2 uv = (float2(float(tileOriginX + int(tileX)) + 0.5,
-                        float(tileOriginY + int(tileY)) + 0.5)) * invBloom;
+    float2 uv = (float2(float(tileOriginX + int(tileX)) + 0.5, float(tileOriginY + int(tileY)) + 0.5)) * invBloom;
     half4 c = dye.sample(bilinear, uv);
     tile[idx] = half4(bloomThresholdSample(c, threshold), 0.0h);
   }
@@ -527,8 +507,7 @@ constant float3 kHalationFar = float3(1.0, 0.06, 0.02);
 
 kernel void fluidHalationSource(texture2d<float, access::sample> exposureIn [[texture(0)]],
                                 texture2d<float, access::write> halationOut [[texture(1)]],
-                                constant FrameUniforms &frame [[buffer(0)]],
-                                constant float2 &coverage [[buffer(1)]],
+                                constant FrameUniforms &frame [[buffer(0)]], constant float2 &coverage [[buffer(1)]],
                                 uint2 gid [[thread_position_in_grid]]) {
   uint w = halationOut.get_width();
   uint h = halationOut.get_height();
@@ -597,10 +576,8 @@ inline float4 sampleBSpline(texture2d<float, access::sample> tex, sampler s, flo
   float2 uv0 = (base - 0.5 + w1 / g0) / texSize;
   float2 uv1 = (base + 1.5 + w3 / g1) / texSize;
 
-  return tex.sample(s, float2(uv0.x, uv0.y)) * g0.x * g0.y
-       + tex.sample(s, float2(uv1.x, uv0.y)) * g1.x * g0.y
-       + tex.sample(s, float2(uv0.x, uv1.y)) * g0.x * g1.y
-       + tex.sample(s, float2(uv1.x, uv1.y)) * g1.x * g1.y;
+  return tex.sample(s, float2(uv0.x, uv0.y)) * g0.x * g0.y + tex.sample(s, float2(uv1.x, uv0.y)) * g1.x * g0.y
+         + tex.sample(s, float2(uv0.x, uv1.y)) * g0.x * g1.y + tex.sample(s, float2(uv1.x, uv1.y)) * g1.x * g1.y;
 }
 
 kernel void fluidCloudDensity(texture2d<float, access::sample> dye [[texture(0)]],
@@ -609,8 +586,7 @@ kernel void fluidCloudDensity(texture2d<float, access::sample> dye [[texture(0)]
                               texture2d<float, access::write> billowOut [[texture(3)]],
                               texture2d<float, access::write> cloudOut [[texture(4)]],
                               texture2d<float, access::sample> vortexField [[texture(5)]],
-                              constant CloudUniforms &cloud [[buffer(0)]],
-                              uint2 gid [[thread_position_in_grid]]) {
+                              constant CloudUniforms &cloud [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = cloudOut.get_width();
   uint h = cloudOut.get_height();
   if (gid.x >= w || gid.y >= h) return;
@@ -648,8 +624,7 @@ kernel void fluidCloudDensity(texture2d<float, access::sample> dye [[texture(0)]
 
 kernel void fluidCloudLight(array<texture2d<float, access::sample>, kCloudLevels> cloud [[texture(0)]],
                             texture2d<float, access::write> lightOut [[texture(6)]],
-                            constant CloudUniforms &uniforms [[buffer(0)]],
-                            uint2 gid [[thread_position_in_grid]]) {
+                            constant CloudUniforms &uniforms [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = lightOut.get_width();
   uint h = lightOut.get_height();
   if (gid.x >= w || gid.y >= h) return;
@@ -666,8 +641,9 @@ kernel void fluidCloudLight(array<texture2d<float, access::sample>, kCloudLevels
     float reach = float(1 << i);
     float2 dx = float2(texel.x * reach, 0.0);
     float2 dy = float2(0.0, texel.y * reach);
-    slope += 0.5 * float2(cloud[i].sample(bilinear, uv + dx).r - cloud[i].sample(bilinear, uv - dx).r,
-                          cloud[i].sample(bilinear, uv + dy).r - cloud[i].sample(bilinear, uv - dy).r);
+    slope += 0.5
+             * float2(cloud[i].sample(bilinear, uv + dx).r - cloud[i].sample(bilinear, uv - dx).r,
+                      cloud[i].sample(bilinear, uv + dy).r - cloud[i].sample(bilinear, uv - dy).r);
 
     float here = cloud[i].sample(bilinear, uv).r;
     float ahead = cloud[i].sample(bilinear, uv + toLight * reach * 2.5).r;
@@ -684,66 +660,38 @@ kernel void fluidCloudLight(array<texture2d<float, access::sample>, kCloudLevels
 }
 
 inline float2 curlNoiseOffset(float2 uv, float t) {
-  float a = fast::sin(uv.x * 13.0 + t * 0.7)  + fast::cos(uv.y *  9.0 - t * 0.55);
-  float b = fast::cos(uv.x *  7.0 - t * 0.6)  + fast::sin(uv.y * 11.0 + t * 0.45);
+  float a = fast::sin(uv.x * 13.0 + t * 0.7) + fast::cos(uv.y * 9.0 - t * 0.55);
+  float b = fast::cos(uv.x * 7.0 - t * 0.6) + fast::sin(uv.y * 11.0 + t * 0.45);
   return float2(a, b);
 }
 
 constant float3 kTechnicolorDyeLog2[21] = {
-  float3(0.2098, 0.0000, 1.9184),
-  float3(0.3146, 0.0737, 2.5565),
-  float3(0.4897, 0.0000, 3.1981),
-  float3(0.4092, 0.0923, 3.3219),
-  float3(0.3275, 0.4641, 3.2477),
-  float3(0.2673, 0.8500, 2.8274),
-  float3(0.1613, 1.7252, 2.0455),
-  float3(0.0511, 2.7810, 1.0228),
-  float3(0.1286, 3.3169, 0.4328),
-  float3(0.2353, 3.3219, 0.3563),
-  float3(0.4797, 3.1809, 0.2084),
-  float3(0.7716, 2.8081, 0.3135),
-  float3(1.2862, 2.3257, 0.3104),
-  float3(2.1924, 1.2758, 0.1615),
-  float3(2.8159, 0.4690, 0.2320),
-  float3(3.2321, 0.0097, 0.4003),
-  float3(3.3219, 0.0000, 0.5078),
-  float3(3.0897, 0.1999, 0.2786),
-  float3(2.8540, 0.3159, 0.0423),
-  float3(2.6298, 0.2859, 0.0000),
-  float3(2.3478, 0.1467, 0.0000),
+  float3(0.2098, 0.0000, 1.9184), float3(0.3146, 0.0737, 2.5565), float3(0.4897, 0.0000, 3.1981),
+  float3(0.4092, 0.0923, 3.3219), float3(0.3275, 0.4641, 3.2477), float3(0.2673, 0.8500, 2.8274),
+  float3(0.1613, 1.7252, 2.0455), float3(0.0511, 2.7810, 1.0228), float3(0.1286, 3.3169, 0.4328),
+  float3(0.2353, 3.3219, 0.3563), float3(0.4797, 3.1809, 0.2084), float3(0.7716, 2.8081, 0.3135),
+  float3(1.2862, 2.3257, 0.3104), float3(2.1924, 1.2758, 0.1615), float3(2.8159, 0.4690, 0.2320),
+  float3(3.2321, 0.0097, 0.4003), float3(3.3219, 0.0000, 0.5078), float3(3.0897, 0.1999, 0.2786),
+  float3(2.8540, 0.3159, 0.0423), float3(2.6298, 0.2859, 0.0000), float3(2.3478, 0.1467, 0.0000),
 };
 
 constant float3 kTechnicolorProjectorRGB[21] = {
-  float3(0.00110, -0.00137, 0.01469),
-  float3(0.01053, -0.01012, 0.08254),
-  float3(0.02313, -0.02679, 0.24036),
-  float3(0.02156, -0.02836, 0.30933),
-  float3(-0.00851, -0.00604, 0.27081),
-  float3(-0.03830, 0.03098, 0.15098),
-  float3(-0.07281, 0.08263, 0.05712),
-  float3(-0.10573, 0.15555, 0.00839),
-  float3(-0.10832, 0.22092, -0.01860),
-  float3(-0.04915, 0.23161, -0.02895),
-  float3(0.05788, 0.19676, -0.02925),
-  float3(0.18164, 0.13308, -0.02413),
-  float3(0.27991, 0.06012, -0.01645),
-  float3(0.30870, 0.00350, -0.00910),
-  float3(0.24955, -0.01872, -0.00424),
-  float3(0.15024, -0.01597, -0.00187),
-  float3(0.06817, -0.00699, -0.00089),
-  float3(0.02329, -0.00146, -0.00044),
-  float3(0.00592, 0.00021, -0.00020),
-  float3(0.00107, 0.00029, -0.00007),
-  float3(0.00012, 0.00017, -0.00003),
+  float3(0.00110, -0.00137, 0.01469),  float3(0.01053, -0.01012, 0.08254),  float3(0.02313, -0.02679, 0.24036),
+  float3(0.02156, -0.02836, 0.30933),  float3(-0.00851, -0.00604, 0.27081), float3(-0.03830, 0.03098, 0.15098),
+  float3(-0.07281, 0.08263, 0.05712),  float3(-0.10573, 0.15555, 0.00839),  float3(-0.10832, 0.22092, -0.01860),
+  float3(-0.04915, 0.23161, -0.02895), float3(0.05788, 0.19676, -0.02925),  float3(0.18164, 0.13308, -0.02413),
+  float3(0.27991, 0.06012, -0.01645),  float3(0.30870, 0.00350, -0.00910),  float3(0.24955, -0.01872, -0.00424),
+  float3(0.15024, -0.01597, -0.00187), float3(0.06817, -0.00699, -0.00089), float3(0.02329, -0.00146, -0.00044),
+  float3(0.00592, 0.00021, -0.00020),  float3(0.00107, 0.00029, -0.00007),  float3(0.00012, 0.00017, -0.00003),
 };
 
 constant uint kTechnicolorLUTCells = 32;
 constant uint kTechnicolorLUTMargin = 4;
 constant uint kTechnicolorLUTSize = kTechnicolorLUTCells + 2 * kTechnicolorLUTMargin + 1;
 constant float3 kTechnicolorGrayGains = float3(0.94269, 0.82916, 0.91340);
-constant float3x3 kSRGBToDisplayP3 = float3x3(float3(0.8224621, 0.0331941, 0.0170827),
-                                              float3(0.1775380, 0.9668058, 0.0723974),
-                                              float3(0.0000000, 0.0000000, 0.9105199));
+constant float3x3 kSRGBToDisplayP3 =
+    float3x3(float3(0.8224621, 0.0331941, 0.0170827), float3(0.1775380, 0.9668058, 0.0723974),
+             float3(0.0000000, 0.0000000, 0.9105199));
 
 inline float3 technicolorSpectralPrint(float3 dye) {
   float3 rgb = float3(0.0);
@@ -758,8 +706,7 @@ kernel void technicolorBakeLUT(texture3d<half, access::write> lut [[texture(0)]]
                                uint3 gid [[thread_position_in_grid]]) {
   if (any(gid >= kTechnicolorLUTSize)) return;
   float3 u = (float3(gid) - float(kTechnicolorLUTMargin)) / float(kTechnicolorLUTCells);
-  float3 dye = sign(u) * pow(abs(u), float3(0.5 * densityAndSharpen.y))
-             * densityAndSharpen.x * kTechnicolorGrayGains;
+  float3 dye = sign(u) * pow(abs(u), float3(0.5 * densityAndSharpen.y)) * densityAndSharpen.x * kTechnicolorGrayGains;
   float3 rgb = kSRGBToDisplayP3 * technicolorSpectralPrint(dye);
   lut.write(half4(half3(rgb), 1.0h), gid);
 }
@@ -789,8 +736,7 @@ inline float grainUnit(uint x) {
 }
 
 inline float grainCoverage(int2 texel, uint record) {
-  const float meanSquare = kFilmGrainRadius * kFilmGrainRadius
-                         + kFilmGrainRadiusDeviation * kFilmGrainRadiusDeviation;
+  const float meanSquare = kFilmGrainRadius * kFilmGrainRadius + kFilmGrainRadiusDeviation * kFilmGrainRadiusDeviation;
   const float logVariance = log(meanSquare / (kFilmGrainRadius * kFilmGrainRadius));
   const float logMean = log(kFilmGrainRadius) - 0.5 * logVariance;
   const float lambda = log(1.0 / (1.0 - kFilmGrainCoverage)) / (M_PI_F * meanSquare);
@@ -831,16 +777,15 @@ inline float grainCoverage(int2 texel, uint record) {
 
 inline float3 grainResponse(float3 level) {
   level = clamp(level, kFilmGrainShadowLimit, 1.0);
-  return pow(2.0 * level, float3(-kFilmGrainResponse.x))
-       * pow(2.0 * (1.0 - level), float3(kFilmGrainResponse.y));
+  return pow(2.0 * level, float3(-kFilmGrainResponse.x)) * pow(2.0 * (1.0 - level), float3(kFilmGrainResponse.y));
 }
 
 kernel void technicolorBakeGrainCoverage(texture2d<half, access::write> coverageOut [[texture(0)]],
                                          uint2 gid [[thread_position_in_grid]]) {
   if (any(gid >= kFilmGrainSize)) return;
   int2 texel = int2(gid);
-  coverageOut.write(half4(half3(float3(grainCoverage(texel, 0u), grainCoverage(texel, 1u),
-                                       grainCoverage(texel, 2u))), 1.0h), gid);
+  coverageOut.write(
+      half4(half3(float3(grainCoverage(texel, 0u), grainCoverage(texel, 1u), grainCoverage(texel, 2u))), 1.0h), gid);
 }
 
 constant int kFilmCloudReach = 5;
@@ -854,8 +799,7 @@ inline float cloudCell(int2 cell, uint record) {
 
 kernel void technicolorBakeGrain(texture2d<half, access::write> grainOut [[texture(0)]],
                                  texture2d<half, access::read> coverage [[texture(1)]],
-                                 constant float4 &strength [[buffer(0)]],
-                                 uint2 gid [[thread_position_in_grid]]) {
+                                 constant float4 &strength [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   if (any(gid >= kFilmGrainSize)) return;
   const float filterVariance = kFilmGrainFilter * kFilmGrainFilter - 1.0 / 12.0;
   float3 filtered = float3(0.0);
@@ -876,13 +820,12 @@ kernel void technicolorBakeGrain(texture2d<half, access::write> grainOut [[textu
     for (int dx = -kFilmCloudReach; dx <= kFilmCloudReach; ++dx) {
       float weight = exp(-0.5 * float(dx * dx + dy * dy) / (strength.w * strength.w));
       int2 cell = int2(gid) + int2(dx, dy);
-      cloud += weight * float4(cloudCell(cell, 3u), cloudCell(cell, 4u), cloudCell(cell, 5u),
-                               cloudCell(cell, 6u));
+      cloud += weight * float4(cloudCell(cell, 3u), cloudCell(cell, 4u), cloudCell(cell, 5u), cloudCell(cell, 6u));
       weightSum += float2(weight, weight * weight);
     }
   }
-  cloud = (cloud - kFilmCloudCoverage * weightSum.x)
-    / sqrt(kFilmCloudCoverage * (1.0 - kFilmCloudCoverage) * weightSum.y);
+  cloud =
+      (cloud - kFilmCloudCoverage * weightSum.x) / sqrt(kFilmCloudCoverage * (1.0 - kFilmCloudCoverage) * weightSum.y);
   float3 clouds = sqrt(1.0 - strength.z * strength.z) * cloud.w + strength.z * cloud.xyz;
 
   grainOut.write(half4(half3(strength.x * n + strength.y * clouds), 1.0h), gid);
@@ -900,9 +843,8 @@ inline float3 technicolorLookup(texture3d<float, access::sample> lut, float3 hue
   return max(lut.sample(lutSampler, cell / float(kTechnicolorLUTSize)).rgb, float3(0.0));
 }
 
-inline TechnicolorPrint technicolorIV(float3 dyeAmounts, texture3d<float, access::sample> lut,
-                                      float presence, float3 themeDye, float neutralReach,
-                                      float depth, float lamp, float ceiling) {
+inline TechnicolorPrint technicolorIV(float3 dyeAmounts, texture3d<float, access::sample> lut, float presence,
+                                      float3 themeDye, float neutralReach, float depth, float lamp, float ceiling) {
   TechnicolorPrint print;
   print.rgb = float3(1.0);
   print.hue = float3(0.0);
@@ -923,8 +865,8 @@ inline TechnicolorPrint technicolorIV(float3 dyeAmounts, texture3d<float, access
   return print;
 }
 
-inline float3 technicolorGrained(TechnicolorPrint print, texture3d<float, access::sample> lut,
-                                 float3 grain, float white, float2 curve) {
+inline float3 technicolorGrained(TechnicolorPrint print, texture3d<float, access::sample> lut, float3 grain,
+                                 float white, float2 curve) {
   float3 density = curve.x * pow(print.hue, float3(curve.y));
   float3 level = sqrt(print.light / white * exp2(-3.3219281 * density));
   float3 grained = density + kFilmGrainDye * grainResponse(level) * grain;
@@ -934,9 +876,8 @@ inline float3 technicolorGrained(TechnicolorPrint print, texture3d<float, access
 
 constant float2 kDefocusHandoff = float2(1.2, 1.5);
 
-inline float4 sampleDefocused(texture2d<float, access::sample> dye,
-                              texture2d<float, access::sample> dyeSoft,
-                              sampler s, float2 uv, float2 dyeSize, float2 softSize, float soft) {
+inline float4 sampleDefocused(texture2d<float, access::sample> dye, texture2d<float, access::sample> dyeSoft, sampler s,
+                              float2 uv, float2 dyeSize, float2 softSize, float soft) {
   float wide = saturate((soft - kDefocusHandoff.x) / (kDefocusHandoff.y - kDefocusHandoff.x));
   float4 result = float4(0.0);
   if (wide < 1.0) {
@@ -948,23 +889,18 @@ inline float4 sampleDefocused(texture2d<float, access::sample> dye,
   return result;
 }
 
-kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
-                        texture2d<float, access::sample> cloudLight [[texture(1)]],
-                        texture2d<float, access::sample> bloomHi [[texture(2)]],
-                        texture2d<float, access::sample> bloomMid [[texture(3)]],
-                        texture2d<float, access::sample> bloomLo [[texture(4)]],
-                        texture2d<float, access::read> historyIn [[texture(5)]],
-                        texture2d<float, access::write> historyOut [[texture(6)]],
-                        texture3d<float, access::sample> technicolorLUT [[texture(7)]],
-                        texture2d<float, access::sample> halation [[texture(8)]],
-                        texture2d<float, access::read> grain [[texture(9)]],
-                        texture2d<float, access::write> exposureOut [[texture(10)]],
-                        texture2d<float, access::write> grainedOut [[texture(11)]],
-                        texture2d<float, access::sample> dyeSoft [[texture(12)]],
-                        constant FrameUniforms &frame [[buffer(0)]],
-                        device atomic_uint *pictureLight [[buffer(1)]],
-                        uint2 gid [[thread_position_in_grid]],
-                        uint2 tid [[thread_position_in_threadgroup]]) {
+kernel void fluidRender(
+    texture2d<float, access::sample> dye [[texture(0)]], texture2d<float, access::sample> cloudLight [[texture(1)]],
+    texture2d<float, access::sample> bloomHi [[texture(2)]], texture2d<float, access::sample> bloomMid [[texture(3)]],
+    texture2d<float, access::sample> bloomLo [[texture(4)]], texture2d<float, access::read> historyIn [[texture(5)]],
+    texture2d<float, access::write> historyOut [[texture(6)]],
+    texture3d<float, access::sample> technicolorLUT [[texture(7)]],
+    texture2d<float, access::sample> halation [[texture(8)]], texture2d<float, access::read> grain [[texture(9)]],
+    texture2d<float, access::write> exposureOut [[texture(10)]],
+    texture2d<float, access::write> grainedOut [[texture(11)]],
+    texture2d<float, access::sample> dyeSoft [[texture(12)]], constant FrameUniforms &frame [[buffer(0)]],
+    device atomic_uint *pictureLight [[buffer(1)]], uint2 gid [[thread_position_in_grid]],
+    uint2 tid [[thread_position_in_threadgroup]]) {
   float bass = frame.bass;
   float mid = frame.mid;
   float renderTime = frame.time;
@@ -984,9 +920,8 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
   float4 gateWeave = frame.technicolorGateWeave;
 
   float2 jitter = curlNoiseOffset(center, renderTime) * frame.jitter;
-  float2 sampleCenter = center + jitter
-                      + (gateWeave.xy + gateWeave.z * float2(-weavePos.y, weavePos.x)) * registerScale
-                      + frame.technicolorGateJump.xy / float2(w, h);
+  float2 sampleCenter = center + jitter + (gateWeave.xy + gateWeave.z * float2(-weavePos.y, weavePos.x)) * registerScale
+                        + frame.technicolorGateJump.xy / float2(w, h);
 
   float dL = dyeDensity(dye.sample(bilinear, sampleCenter - float2(1.5, 0.0) * texel));
   float dR = dyeDensity(dye.sample(bilinear, sampleCenter + float2(1.5, 0.0) * texel));
@@ -995,18 +930,20 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
   float2 grad = float2(dR - dL, dU - dD) / 3.0;
   float gradMag = fast::length(grad);
 
-  float2 detailWarp = curlNoiseOffset(center * 2.5, renderTime * 1.1)
-                    * texel * frame.detail * saturate(gradMag * 3.0);
+  float2 detailWarp = curlNoiseOffset(center * 2.5, renderTime * 1.1) * texel * frame.detail * saturate(gradMag * 3.0);
 
   float2 dyeUV = sampleCenter + detailWarp;
 
   float2 registerPos = (dyeUV - 0.5) / registerScale;
   float2 registerTurn = float2(-registerPos.y, registerPos.x);
   float4 registerWarp = frame.technicolorMisregistrationWarp;
-  float2 cyanUV = dyeUV + (frame.technicolorMisregistration.xy + registerWarp.x * registerTurn
-                           + registerWarp.y * registerPos) * registerScale;
-  float2 yellowUV = dyeUV + (frame.technicolorMisregistration.zw + registerWarp.z * registerTurn
-                             + registerWarp.w * registerPos) * registerScale;
+  float2 cyanUV = dyeUV
+                  + (frame.technicolorMisregistration.xy + registerWarp.x * registerTurn + registerWarp.y * registerPos)
+                        * registerScale;
+  float2 yellowUV =
+      dyeUV
+      + (frame.technicolorMisregistration.zw + registerWarp.z * registerTurn + registerWarp.w * registerPos)
+            * registerScale;
   float4 softness = frame.technicolorSoftness;
   float2 bowPos = 2.0 * center - 1.0;
   float bow = softness.z * max(1.0 - softness.w * 0.5 * dot(bowPos, bowPos), 0.0);
@@ -1019,23 +956,22 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
   float amount = dyeDensity(float4(cRGB, 0.0));
   float thin = pow(saturate(amount / max(frame.thinFade, 1e-3)), 0.6);
   float3 c = cRGB * thin;
-  float depth = mix(frame.technicolorDepth.x, 1.0,
-                    smoothstep(frame.technicolorDepth.y, frame.technicolorDepth.z, amount));
+  float depth =
+      mix(frame.technicolorDepth.x, 1.0, smoothstep(frame.technicolorDepth.y, frame.technicolorDepth.z, amount));
 
-  float3 bHi  = bloomHi.sample(bilinear, sampleCenter).rgb;
+  float3 bHi = bloomHi.sample(bilinear, sampleCenter).rgb;
   float3 bMid = bloomMid.sample(bilinear, sampleCenter).rgb;
-  float3 bLo  = bloomLo.sample(bilinear, sampleCenter).rgb;
-  
-  float hiW  = 0.08 + frame.high * 0.40;
-  float midW = 0.08 + frame.mid  * 0.40;
-  float loW  = 0.08 + frame.bass * 0.55;
+  float3 bLo = bloomLo.sample(bilinear, sampleCenter).rgb;
+
+  float hiW = 0.08 + frame.high * 0.40;
+  float midW = 0.08 + frame.mid * 0.40;
+  float loW = 0.08 + frame.bass * 0.55;
   float3 bloom = (bHi * hiW + bMid * midW + bLo * loW) * frame.bloom;
   c += bloom;
 
   float ceiling = frame.technicolorCeiling;
   float lamp = frame.technicolorLampGain
-             * (1.0 + (bass * 0.4 + mid * 0.25) * ceiling
-                + dyeDensity(float4(bloom, 0.0)) * (ceiling - 1.0));
+               * (1.0 + (bass * 0.4 + mid * 0.25) * ceiling + dyeDensity(float4(bloom, 0.0)) * (ceiling - 1.0));
 
   {
     float3 n = normalize(float3(-grad * 6.0, 1.0));
@@ -1047,9 +983,8 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
     lamp *= max(sampleBSpline(cloudLight, bilinear, dyeUV, lightSize).r, 0.0);
   }
 
-  TechnicolorPrint print = technicolorIV(c, technicolorLUT, frame.technicolorPresence,
-                                         frame.technicolorTheme.xyz, frame.technicolorNeutralReach,
-                                         depth, lamp, ceiling);
+  TechnicolorPrint print = technicolorIV(c, technicolorLUT, frame.technicolorPresence, frame.technicolorTheme.xyz,
+                                         frame.technicolorNeutralReach, depth, lamp, ceiling);
   c = print.rgb * print.light;
 
   float vDist = fast::length(center - 0.5) * 1.414;
@@ -1079,10 +1014,10 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
   }
 
   int2 grainShift = int2(frame.technicolorGrain.xy);
-  float3 grainDensity = grain.read(uint2(int2(gid) + grainShift) & (kFilmGrainSize - 1)).rgb
-                      / (1.0 + frame.technicolorGrain.z * bow);
-  float3 grained = technicolorGrained(print, technicolorLUT, grainDensity,
-                                      frame.technicolorLampGain, frame.technicolorPrint.xy);
+  float3 grainDensity =
+      grain.read(uint2(int2(gid) + grainShift) & (kFilmGrainSize - 1)).rgb / (1.0 + frame.technicolorGrain.z * bow);
+  float3 grained =
+      technicolorGrained(print, technicolorLUT, grainDensity, frame.technicolorLampGain, frame.technicolorPrint.xy);
   float printLight = dot(finalColor, float3(1.0)) / (dot(print.rgb, float3(1.0)) + 1e-4);
   float3 keep = min(finalColor / (print.rgb * printLight + 1e-4), float3(1.0));
 
@@ -1108,25 +1043,21 @@ kernel void fluidRender(texture2d<float, access::sample> dye [[texture(0)]],
   }
 }
 
-kernel void fluidPsiInit(texture2d<float, access::write> psiOut [[texture(0)]],
-                         uint2 gid [[thread_position_in_grid]]) {
+kernel void fluidPsiInit(texture2d<float, access::write> psiOut [[texture(0)]], uint2 gid [[thread_position_in_grid]]) {
   if (gid.x >= psiOut.get_width() || gid.y >= psiOut.get_height()) return;
   psiOut.write(float4(float(gid.x) + 0.5, float(gid.y) + 0.5, 0, 0), gid);
 }
 
-kernel void fluidCopyRG(texture2d<float, access::read>  src [[texture(0)]],
-                        texture2d<float, access::write> dst [[texture(1)]],
-                        uint2 gid [[thread_position_in_grid]]) {
+kernel void fluidCopyRG(texture2d<float, access::read> src [[texture(0)]],
+                        texture2d<float, access::write> dst [[texture(1)]], uint2 gid [[thread_position_in_grid]]) {
   if (gid.x >= dst.get_width() || gid.y >= dst.get_height()) return;
   dst.write(float4(src.read(gid).xy, 0, 0), gid);
 }
 
 kernel void fluidPsiAdvect(texture2d<float, access::sample> velocity [[texture(0)]],
-                           texture2d<float, access::sample> psiIn   [[texture(1)]],
-                           texture2d<float, access::write> psiOut   [[texture(2)]],
-                           constant float &dt [[buffer(0)]],
-                           constant float2 &traceLimits [[buffer(1)]],
-                           uint2 gid [[thread_position_in_grid]]) {
+                           texture2d<float, access::sample> psiIn [[texture(1)]],
+                           texture2d<float, access::write> psiOut [[texture(2)]], constant float &dt [[buffer(0)]],
+                           constant float2 &traceLimits [[buffer(1)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = psiIn.get_width();
   uint h = psiIn.get_height();
   if (gid.x >= w || gid.y >= h) return;
@@ -1134,23 +1065,20 @@ kernel void fluidPsiAdvect(texture2d<float, access::sample> velocity [[texture(0
   constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
 
   float2 size = float2(w, h);
-  float2 backPos = traceVelocity(velocity, linearSampler, float2(gid) + 0.5, size, -dt, traceLimits,
-                                 true);
+  float2 backPos = traceVelocity(velocity, linearSampler, float2(gid) + 0.5, size, -dt, traceLimits, true);
   float2 psiBack = sampleMap(psiIn, linearSampler, backPos / size);
 
   psiOut.write(float4(psiBack, 0, 0), gid);
 }
 
-kernel void fluidCovectorPullback(texture2d<float, access::read>   psi  [[texture(0)]],
-                                  texture2d<float, access::sample> u0   [[texture(1)]],
-                                  texture2d<float, access::write>  uOut [[texture(2)]],
-                                  texture2d<float, access::read>   dye  [[texture(3)]],
+kernel void fluidCovectorPullback(texture2d<float, access::read> psi [[texture(0)]],
+                                  texture2d<float, access::sample> u0 [[texture(1)]],
+                                  texture2d<float, access::write> uOut [[texture(2)]],
+                                  texture2d<float, access::read> dye [[texture(3)]],
                                   texture2d<float, access::sample> vortexField [[texture(4)]],
-                                  constant float &dissipation [[buffer(0)]],
-                                  device atomic_uint *stats [[buffer(1)]],
+                                  constant float &dissipation [[buffer(0)]], device atomic_uint *stats [[buffer(1)]],
                                   constant float &stretchThreshold [[buffer(2)]],
-                                  constant float &maxSpeed [[buffer(3)]],
-                                  constant float4 &forces [[buffer(4)]],
+                                  constant float &maxSpeed [[buffer(3)]], constant float4 &forces [[buffer(4)]],
                                   uint2 gid [[thread_position_in_grid]]) {
   int w = int(psi.get_width());
   int h = int(psi.get_height());
@@ -1179,10 +1107,10 @@ kernel void fluidCovectorPullback(texture2d<float, access::read>   psi  [[textur
         int xR2 = min(int(gid.x) + 2, w - 1);
         int yD2 = max(int(gid.y) - 2, 0);
         int yU2 = min(int(gid.y) + 2, h - 1);
-        float2 wx = (psi.read(uint2(uint(xR2), gid.y)).xy - psi.read(uint2(uint(xL2), gid.y)).xy)
-                  / float(max(xR2 - xL2, 1));
-        float2 wy = (psi.read(uint2(gid.x, uint(yU2))).xy - psi.read(uint2(gid.x, uint(yD2))).xy)
-                  / float(max(yU2 - yD2, 1));
+        float2 wx =
+            (psi.read(uint2(uint(xR2), gid.y)).xy - psi.read(uint2(uint(xL2), gid.y)).xy) / float(max(xR2 - xL2, 1));
+        float2 wy =
+            (psi.read(uint2(gid.x, uint(yU2))).xy - psi.read(uint2(gid.x, uint(yD2))).xy) / float(max(yU2 - yD2, 1));
         float wideDev = max(length(wx - float2(1, 0)), length(wy - float2(0, 1)));
         stretched = (wideDev > stretchThreshold) ? 1u : 0u;
       }
@@ -1210,8 +1138,7 @@ kernel void fluidCovectorPullback(texture2d<float, access::read>   psi  [[textur
 
     if (forces.x != 0.0 || forces.z != 0.0) {
       float2 vortexSize = float2(vortexField.get_width(), vortexField.get_height());
-      float2 push = forces.z * sampleBSpline(vortexField, linearSampler, (float2(gid) + 0.5) / size,
-                                             vortexSize).xy;
+      float2 push = forces.z * sampleBSpline(vortexField, linearSampler, (float2(gid) + 0.5) / size, vortexSize).xy;
       if (gid.x > 0u) u.x += push.x;
       if (gid.y > 0u) {
         float settle = 1.0 - saturate(fast::length(u) / forces.y);
@@ -1233,8 +1160,7 @@ kernel void fluidCovectorPullback(texture2d<float, access::read>   psi  [[textur
   }
 }
 
-kernel void fluidClearRGBA(texture2d<float, access::write> t [[texture(0)]],
-                           uint2 gid [[thread_position_in_grid]]) {
+kernel void fluidClearRGBA(texture2d<float, access::write> t [[texture(0)]], uint2 gid [[thread_position_in_grid]]) {
   if (gid.x >= t.get_width() || gid.y >= t.get_height()) return;
   t.write(float4(0), gid);
 }
@@ -1248,8 +1174,7 @@ struct VortexUniforms {
 
 kernel void fluidVortexField(texture2d<float, access::read> flow [[texture(0)]],
                              texture2d<float, access::write> fieldOut [[texture(1)]],
-                             constant VortexUniforms &uniforms [[buffer(0)]],
-                             uint2 gid [[thread_position_in_grid]]) {
+                             constant VortexUniforms &uniforms [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   int w = flow.get_width();
   int h = flow.get_height();
   if (int(gid.x) >= w || int(gid.y) >= h) return;
@@ -1281,8 +1206,7 @@ kernel void fluidVortexField(texture2d<float, access::read> flow [[texture(0)]],
 }
 
 kernel void fluidResample(texture2d<float, access::sample> src [[texture(0)]],
-                          texture2d<float, access::write> dst [[texture(1)]],
-                          constant float4 &scale [[buffer(0)]],
+                          texture2d<float, access::write> dst [[texture(1)]], constant float4 &scale [[buffer(0)]],
                           uint2 gid [[thread_position_in_grid]]) {
   uint w = dst.get_width();
   uint h = dst.get_height();
@@ -1299,9 +1223,9 @@ struct DyeMapUniforms {
   float strayCells;
 };
 
-kernel void fluidDyeMapReset(texture2d<float, access::read>  dye        [[texture(0)]],
-                             texture2d<float, access::write> snapshot   [[texture(1)]],
-                             texture2d<float, access::write> backMap    [[texture(2)]],
+kernel void fluidDyeMapReset(texture2d<float, access::read> dye [[texture(0)]],
+                             texture2d<float, access::write> snapshot [[texture(1)]],
+                             texture2d<float, access::write> backMap [[texture(2)]],
                              texture2d<float, access::write> forwardMap [[texture(3)]],
                              uint2 gid [[thread_position_in_grid]]) {
   uint w = dye.get_width();
@@ -1317,10 +1241,10 @@ kernel void fluidDyeMapReset(texture2d<float, access::read>  dye        [[textur
   forwardMap.write(here, gid);
 }
 
-kernel void fluidDyeMapAccumulate(texture2d<float, access::sample>     dye        [[texture(0)]],
-                                  texture2d<float, access::sample>     lookedUp   [[texture(1)]],
-                                  texture2d<float, access::sample>     forwardMap [[texture(2)]],
-                                  texture2d<float, access::read_write> snapshot   [[texture(3)]],
+kernel void fluidDyeMapAccumulate(texture2d<float, access::sample> dye [[texture(0)]],
+                                  texture2d<float, access::sample> lookedUp [[texture(1)]],
+                                  texture2d<float, access::sample> forwardMap [[texture(2)]],
+                                  texture2d<float, access::read_write> snapshot [[texture(3)]],
                                   uint2 gid [[thread_position_in_grid]]) {
   uint w = snapshot.get_width();
   uint h = snapshot.get_height();
@@ -1336,14 +1260,10 @@ kernel void fluidDyeMapAccumulate(texture2d<float, access::sample>     dye      
 }
 
 template <bool filtered>
-inline void dyeMapAdvanceInto(texture2d<float, access::sample> velocity,
-                              texture2d<float, access::sample> backIn,
-                              texture2d<float, access::sample> forwardIn,
-                              texture2d<float, access::write> backOut,
-                              texture2d<float, access::write> forwardOut,
-                              constant DyeMapUniforms &uniforms,
-                              device atomic_uint *stats,
-                              uint2 gid) {
+inline void dyeMapAdvanceInto(texture2d<float, access::sample> velocity, texture2d<float, access::sample> backIn,
+                              texture2d<float, access::sample> forwardIn, texture2d<float, access::write> backOut,
+                              texture2d<float, access::write> forwardOut, constant DyeMapUniforms &uniforms,
+                              device atomic_uint *stats, uint2 gid) {
   uint w = backIn.get_width();
   uint h = backIn.get_height();
   uint backStray = 0u;
@@ -1357,13 +1277,12 @@ inline void dyeMapAdvanceInto(texture2d<float, access::sample> velocity,
     float2 to = forwardIn.read(gid).xy;
 
     float2 back = filtered ? backIn.sample(linearSampler, to / size).xy : sampleMapBilinear(backIn, to / size);
-    float2 forth = filtered ? forwardIn.sample(linearSampler, from / size).xy
-                            : sampleMapBilinear(forwardIn, from / size);
+    float2 forth =
+        filtered ? forwardIn.sample(linearSampler, from / size).xy : sampleMapBilinear(forwardIn, from / size);
     backStray = (distance(back, here) > uniforms.strayCells) ? 1u : 0u;
     forthStray = (distance(forth, here) > uniforms.strayCells) ? 1u : 0u;
 
-    float2 backPos = traceVelocity(velocity, linearSampler, here, size, -uniforms.dt,
-                                   uniforms.traceLimits, false);
+    float2 backPos = traceVelocity(velocity, linearSampler, here, size, -uniforms.dt, uniforms.traceLimits, false);
     float2 moved = filtered ? sampleCatmullRom(backIn, linearSampler, backPos / size, float2(w, h)).xy
                             : sampleMapCatmullRomManual(backIn, backPos / size, float2(w, h));
     backOut.write(float4(moved, 0, 0), gid);
@@ -1380,31 +1299,27 @@ inline void dyeMapAdvanceInto(texture2d<float, access::sample> velocity,
   }
 }
 
-kernel void fluidDyeMapAdvance(texture2d<float, access::sample> velocity   [[texture(0)]],
-                               texture2d<float, access::sample> backIn     [[texture(1)]],
-                               texture2d<float, access::sample> forwardIn  [[texture(2)]],
-                               texture2d<float, access::write>  backOut    [[texture(3)]],
-                               texture2d<float, access::write>  forwardOut [[texture(4)]],
-                               constant DyeMapUniforms &uniforms [[buffer(0)]],
-                               device atomic_uint *stats [[buffer(1)]],
+kernel void fluidDyeMapAdvance(texture2d<float, access::sample> velocity [[texture(0)]],
+                               texture2d<float, access::sample> backIn [[texture(1)]],
+                               texture2d<float, access::sample> forwardIn [[texture(2)]],
+                               texture2d<float, access::write> backOut [[texture(3)]],
+                               texture2d<float, access::write> forwardOut [[texture(4)]],
+                               constant DyeMapUniforms &uniforms [[buffer(0)]], device atomic_uint *stats [[buffer(1)]],
                                uint2 gid [[thread_position_in_grid]]) {
   dyeMapAdvanceInto<true>(velocity, backIn, forwardIn, backOut, forwardOut, uniforms, stats, gid);
 }
 
-kernel void fluidDyeMapAdvanceUnfiltered(texture2d<float, access::sample> velocity   [[texture(0)]],
-                                         texture2d<float, access::sample> backIn     [[texture(1)]],
-                                         texture2d<float, access::sample> forwardIn  [[texture(2)]],
-                                         texture2d<float, access::write>  backOut    [[texture(3)]],
-                                         texture2d<float, access::write>  forwardOut [[texture(4)]],
-                                         constant DyeMapUniforms &uniforms [[buffer(0)]],
-                                         device atomic_uint *stats [[buffer(1)]],
-                                         uint2 gid [[thread_position_in_grid]]) {
+kernel void fluidDyeMapAdvanceUnfiltered(
+    texture2d<float, access::sample> velocity [[texture(0)]], texture2d<float, access::sample> backIn [[texture(1)]],
+    texture2d<float, access::sample> forwardIn [[texture(2)]], texture2d<float, access::write> backOut [[texture(3)]],
+    texture2d<float, access::write> forwardOut [[texture(4)]], constant DyeMapUniforms &uniforms [[buffer(0)]],
+    device atomic_uint *stats [[buffer(1)]], uint2 gid [[thread_position_in_grid]]) {
   dyeMapAdvanceInto<false>(velocity, backIn, forwardIn, backOut, forwardOut, uniforms, stats, gid);
 }
 
-kernel void fluidDyeMapLookup(texture2d<float, access::sample> backMap  [[texture(0)]],
+kernel void fluidDyeMapLookup(texture2d<float, access::sample> backMap [[texture(0)]],
                               texture2d<float, access::sample> snapshot [[texture(1)]],
-                              texture2d<float, access::write>  dyeOut   [[texture(2)]],
+                              texture2d<float, access::write> dyeOut [[texture(2)]],
                               uint2 gid [[thread_position_in_grid]]) {
   uint w = snapshot.get_width();
   uint h = snapshot.get_height();
@@ -1419,10 +1334,10 @@ kernel void fluidDyeMapLookup(texture2d<float, access::sample> backMap  [[textur
   dyeOut.write(looked, gid);
 }
 
-kernel void fluidDyeMapError(texture2d<float, access::sample> lookedUp   [[texture(0)]],
-                             texture2d<float, access::read>   snapshot   [[texture(1)]],
+kernel void fluidDyeMapError(texture2d<float, access::sample> lookedUp [[texture(0)]],
+                             texture2d<float, access::read> snapshot [[texture(1)]],
                              texture2d<float, access::sample> forwardMap [[texture(2)]],
-                             texture2d<float, access::write>  errorOut   [[texture(3)]],
+                             texture2d<float, access::write> errorOut [[texture(3)]],
                              uint2 gid [[thread_position_in_grid]]) {
   uint w = snapshot.get_width();
   uint h = snapshot.get_height();
@@ -1434,12 +1349,11 @@ kernel void fluidDyeMapError(texture2d<float, access::sample> lookedUp   [[textu
   errorOut.write(0.5 * (lookedUp.sample(linearSampler, uv) - snapshot.read(gid)), gid);
 }
 
-kernel void fluidDyeMapCorrect(texture2d<half, access::read>    lookedUp [[texture(0)]],
-                               texture2d<float, access::sample> error    [[texture(1)]],
-                               texture2d<float, access::sample> backMap  [[texture(2)]],
-                               texture2d<half, access::write>   dyeOut   [[texture(3)]],
-                               uint2 gid [[thread_position_in_grid]],
-                               uint2 tid [[thread_position_in_threadgroup]],
+kernel void fluidDyeMapCorrect(texture2d<half, access::read> lookedUp [[texture(0)]],
+                               texture2d<float, access::sample> error [[texture(1)]],
+                               texture2d<float, access::sample> backMap [[texture(2)]],
+                               texture2d<half, access::write> dyeOut [[texture(3)]],
+                               uint2 gid [[thread_position_in_grid]], uint2 tid [[thread_position_in_threadgroup]],
                                uint2 tgid [[threadgroup_position_in_grid]]) {
   uint w = lookedUp.get_width();
   uint h = lookedUp.get_height();
@@ -1482,14 +1396,11 @@ kernel void fluidDyeMapCorrect(texture2d<half, access::read>    lookedUp [[textu
   dyeOut.write(clamp(corrected, lo, hi), gid);
 }
 
-kernel void fluidDyeDiffuse(texture2d<half, access::read>  dyeIn  [[texture(0)]],
+kernel void fluidDyeDiffuse(texture2d<half, access::read> dyeIn [[texture(0)]],
                             texture2d<half, access::write> dyeOut [[texture(1)]],
-                            constant float &baseStrengthF [[buffer(0)]],
-                            constant float &edgeBoostF    [[buffer(1)]],
-                            constant float2 &edgeFade     [[buffer(2)]],
-                            constant float &decay         [[buffer(3)]],
-                            uint2 gid [[thread_position_in_grid]],
-                            uint2 tid [[thread_position_in_threadgroup]],
+                            constant float &baseStrengthF [[buffer(0)]], constant float &edgeBoostF [[buffer(1)]],
+                            constant float2 &edgeFade [[buffer(2)]], constant float &decay [[buffer(3)]],
+                            uint2 gid [[thread_position_in_grid]], uint2 tid [[thread_position_in_threadgroup]],
                             uint2 tgid [[threadgroup_position_in_grid]]) {
   uint w = dyeIn.get_width();
   uint h = dyeIn.get_height();
@@ -1517,7 +1428,7 @@ kernel void fluidDyeDiffuse(texture2d<half, access::read>  dyeIn  [[texture(0)]]
   uint ly = tid.y + 1;
   uint myIdx = ly * TILE + lx;
 
-  half4 c  = tile[myIdx];
+  half4 c = tile[myIdx];
   half4 cL = tile[myIdx - 1];
   half4 cR = tile[myIdx + 1];
   half4 cD = tile[myIdx - TILE];
@@ -1555,8 +1466,7 @@ struct MGEntry {
 };
 
 inline float mgWalls(int2 cell, int2 size) {
-  return float(int(cell.x == 0) + int(cell.y == 0)
-             + int(cell.x == size.x - 1) + int(cell.y == size.y - 1));
+  return float(int(cell.x == 0) + int(cell.y == 0) + int(cell.x == size.x - 1) + int(cell.y == size.y - 1));
 }
 
 inline MGEntry mgEntry(uint index, int2 origin, int2 size) {
@@ -1577,15 +1487,13 @@ inline float mgNeighbours(threadgroup const float *p, uint i, float walls) {
   return p[i - 1u] + p[i + 1u] + p[i - uint(kMGTile)] + p[i + uint(kMGTile)] + walls * p[i];
 }
 
-inline void mgRelax(threadgroup float *p, threadgroup const float *f, MGEntry e, uint colour,
-                    int reach) {
+inline void mgRelax(threadgroup float *p, threadgroup const float *f, MGEntry e, uint colour, int reach) {
   if (e.ring > reach || e.colour != colour) return;
   p[e.index] = (mgNeighbours(p, e.index, e.walls) - f[e.index]) * 0.25f;
 }
 
 inline void mgWriteDescended(threadgroup const float *p, threadgroup const float *f,
-                             texture2d<float, access::write> pressureOut,
-                             texture2d<float, access::write> rhsCoarse,
+                             texture2d<float, access::write> pressureOut, texture2d<float, access::write> rhsCoarse,
                              int2 size, uint2 tid, uint2 gid) {
   int2 cell = int2(gid);
   if (any(cell >= size)) return;
@@ -1607,10 +1515,10 @@ inline void mgWriteDescended(threadgroup const float *p, threadgroup const float
   rhsCoarse.write(float4(sum, 0, 0, 0), gid / 2u);
 }
 
-kernel void fluidMGDescendDivergence(texture2d<float, access::read>  velocity    [[texture(0)]],
-                                     texture2d<float, access::write> rhsOut      [[texture(1)]],
+kernel void fluidMGDescendDivergence(texture2d<float, access::read> velocity [[texture(0)]],
+                                     texture2d<float, access::write> rhsOut [[texture(1)]],
                                      texture2d<float, access::write> pressureOut [[texture(2)]],
-                                     texture2d<float, access::write> rhsCoarse   [[texture(3)]],
+                                     texture2d<float, access::write> rhsCoarse [[texture(3)]],
                                      uint2 gid [[thread_position_in_grid]],
                                      uint2 tid [[thread_position_in_threadgroup]],
                                      uint2 tgid [[threadgroup_position_in_grid]]) {
@@ -1644,11 +1552,10 @@ kernel void fluidMGDescendDivergence(texture2d<float, access::read>  velocity   
   mgWriteDescended(p, f, pressureOut, rhsCoarse, size, tid, gid);
 }
 
-kernel void fluidMGDescendZero(texture2d<float, access::read>  rhs         [[texture(0)]],
+kernel void fluidMGDescendZero(texture2d<float, access::read> rhs [[texture(0)]],
                                texture2d<float, access::write> pressureOut [[texture(1)]],
-                               texture2d<float, access::write> rhsCoarse   [[texture(2)]],
-                               uint2 gid [[thread_position_in_grid]],
-                               uint2 tid [[thread_position_in_threadgroup]],
+                               texture2d<float, access::write> rhsCoarse [[texture(2)]],
+                               uint2 gid [[thread_position_in_grid]], uint2 tid [[thread_position_in_threadgroup]],
                                uint2 tgid [[threadgroup_position_in_grid]]) {
   threadgroup float p[kMGTile * kMGTile];
   threadgroup float f[kMGTile * kMGTile];
@@ -1675,12 +1582,11 @@ kernel void fluidMGDescendZero(texture2d<float, access::read>  rhs         [[tex
   mgWriteDescended(p, f, pressureOut, rhsCoarse, size, tid, gid);
 }
 
-kernel void fluidMGDescend(texture2d<float, access::read>  pressure    [[texture(0)]],
-                           texture2d<float, access::read>  rhs         [[texture(1)]],
+kernel void fluidMGDescend(texture2d<float, access::read> pressure [[texture(0)]],
+                           texture2d<float, access::read> rhs [[texture(1)]],
                            texture2d<float, access::write> pressureOut [[texture(2)]],
-                           texture2d<float, access::write> rhsCoarse   [[texture(3)]],
-                           uint2 gid [[thread_position_in_grid]],
-                           uint2 tid [[thread_position_in_threadgroup]],
+                           texture2d<float, access::write> rhsCoarse [[texture(3)]],
+                           uint2 gid [[thread_position_in_grid]], uint2 tid [[thread_position_in_threadgroup]],
                            uint2 tgid [[threadgroup_position_in_grid]]) {
   threadgroup float p[kMGTile * kMGTile];
   threadgroup float f[kMGTile * kMGTile];
@@ -1707,8 +1613,8 @@ kernel void fluidMGDescend(texture2d<float, access::read>  pressure    [[texture
   mgWriteDescended(p, f, pressureOut, rhsCoarse, size, tid, gid);
 }
 
-inline int2 mgLoadCoarse(threadgroup float *coarse, texture2d<float, access::read> pressureCoarse,
-                         int2 origin, uint lane) {
+inline int2 mgLoadCoarse(threadgroup float *coarse, texture2d<float, access::read> pressureCoarse, int2 origin,
+                         uint lane) {
   int2 coarseSize = int2(pressureCoarse.get_width(), pressureCoarse.get_height());
   int2 coarseOrigin = (origin + kMGMargin) / 2 - 2;
   if (lane < uint(kMGCoarseTile * kMGCoarseTile)) {
@@ -1719,11 +1625,9 @@ inline int2 mgLoadCoarse(threadgroup float *coarse, texture2d<float, access::rea
   return coarseOrigin;
 }
 
-inline void mgLoadCorrected(threadgroup float *p, threadgroup float *f,
-                            threadgroup const float *coarse,
-                            texture2d<float, access::read> pressure,
-                            texture2d<float, access::read> rhs,
-                            MGEntry e, int reach, int2 coarseOrigin) {
+inline void mgLoadCorrected(threadgroup float *p, threadgroup float *f, threadgroup const float *coarse,
+                            texture2d<float, access::read> pressure, texture2d<float, access::read> rhs, MGEntry e,
+                            int reach, int2 coarseOrigin) {
   if (!e.exists) return;
   float value = 0.0f;
   if (e.ring <= reach) {
@@ -1740,12 +1644,11 @@ inline void mgLoadCorrected(threadgroup float *p, threadgroup float *f,
   f[e.index] = e.ring < reach ? rhs.read(uint2(e.cell)).x : 0.0f;
 }
 
-kernel void fluidMGAscend(texture2d<float, access::read>  pressure       [[texture(0)]],
-                          texture2d<float, access::read>  pressureCoarse [[texture(1)]],
-                          texture2d<float, access::read>  rhs            [[texture(2)]],
-                          texture2d<float, access::write> pressureOut    [[texture(3)]],
-                          uint2 gid [[thread_position_in_grid]],
-                          uint2 tid [[thread_position_in_threadgroup]],
+kernel void fluidMGAscend(texture2d<float, access::read> pressure [[texture(0)]],
+                          texture2d<float, access::read> pressureCoarse [[texture(1)]],
+                          texture2d<float, access::read> rhs [[texture(2)]],
+                          texture2d<float, access::write> pressureOut [[texture(3)]],
+                          uint2 gid [[thread_position_in_grid]], uint2 tid [[thread_position_in_threadgroup]],
                           uint2 tgid [[threadgroup_position_in_grid]]) {
   threadgroup float p[kMGTile * kMGTile];
   threadgroup float f[kMGTile * kMGTile];
@@ -1772,11 +1675,9 @@ kernel void fluidMGAscend(texture2d<float, access::read>  pressure       [[textu
 
 template <typename Velocity>
 inline void mgAscendProjectInto(threadgroup float *p, threadgroup float *f, threadgroup float *coarse,
-                                texture2d<float, access::read> pressure,
-                                texture2d<float, access::read> pressureCoarse,
-                                texture2d<float, access::read> rhs,
-                                Velocity velocity, float maxSpeed,
-                                uint2 gid, uint2 tid, uint2 tgid) {
+                                texture2d<float, access::read> pressure, texture2d<float, access::read> pressureCoarse,
+                                texture2d<float, access::read> rhs, Velocity velocity, float maxSpeed, uint2 gid,
+                                uint2 tid, uint2 tgid) {
   int2 size = int2(pressure.get_width(), pressure.get_height());
   int2 origin = int2(tgid) * 16 - kMGMargin;
   uint lane = tid.y * 16u + tid.x;
@@ -1799,12 +1700,11 @@ inline void mgAscendProjectInto(threadgroup float *p, threadgroup float *f, thre
   storeField(velocity, subtractPressureGradient(loadField(velocity, gid), pC, pL, pB, gid, maxSpeed), gid);
 }
 
-kernel void fluidMGAscendProject(texture2d<float, access::read>       pressure       [[texture(0)]],
-                                 texture2d<float, access::read>       pressureCoarse [[texture(1)]],
-                                 texture2d<float, access::read>       rhs            [[texture(2)]],
-                                 texture2d<float, access::read_write> velocity       [[texture(3)]],
-                                 constant float &maxSpeed [[buffer(0)]],
-                                 uint2 gid [[thread_position_in_grid]],
+kernel void fluidMGAscendProject(texture2d<float, access::read> pressure [[texture(0)]],
+                                 texture2d<float, access::read> pressureCoarse [[texture(1)]],
+                                 texture2d<float, access::read> rhs [[texture(2)]],
+                                 texture2d<float, access::read_write> velocity [[texture(3)]],
+                                 constant float &maxSpeed [[buffer(0)]], uint2 gid [[thread_position_in_grid]],
                                  uint2 tid [[thread_position_in_threadgroup]],
                                  uint2 tgid [[threadgroup_position_in_grid]]) {
   threadgroup float p[kMGTile * kMGTile];
@@ -1813,12 +1713,11 @@ kernel void fluidMGAscendProject(texture2d<float, access::read>       pressure  
   mgAscendProjectInto(p, f, coarse, pressure, pressureCoarse, rhs, velocity, maxSpeed, gid, tid, tgid);
 }
 
-kernel void fluidMGAscendProjectPacked(texture2d<float, access::read>      pressure       [[texture(0)]],
-                                       texture2d<float, access::read>      pressureCoarse [[texture(1)]],
-                                       texture2d<float, access::read>      rhs            [[texture(2)]],
-                                       texture2d<uint, access::read_write> velocity       [[texture(3)]],
-                                       constant float &maxSpeed [[buffer(0)]],
-                                       uint2 gid [[thread_position_in_grid]],
+kernel void fluidMGAscendProjectPacked(texture2d<float, access::read> pressure [[texture(0)]],
+                                       texture2d<float, access::read> pressureCoarse [[texture(1)]],
+                                       texture2d<float, access::read> rhs [[texture(2)]],
+                                       texture2d<uint, access::read_write> velocity [[texture(3)]],
+                                       constant float &maxSpeed [[buffer(0)]], uint2 gid [[thread_position_in_grid]],
                                        uint2 tid [[thread_position_in_threadgroup]],
                                        uint2 tgid [[threadgroup_position_in_grid]]) {
   threadgroup float p[kMGTile * kMGTile];
@@ -1827,8 +1726,8 @@ kernel void fluidMGAscendProjectPacked(texture2d<float, access::read>      press
   mgAscendProjectInto(p, f, coarse, pressure, pressureCoarse, rhs, velocity, maxSpeed, gid, tid, tgid);
 }
 
-kernel void fluidDivergenceRHS(texture2d<float, access::read>  velocity [[texture(0)]],
-                               texture2d<float, access::write> rhsOut   [[texture(1)]],
+kernel void fluidDivergenceRHS(texture2d<float, access::read> velocity [[texture(0)]],
+                               texture2d<float, access::write> rhsOut [[texture(1)]],
                                uint2 gid [[thread_position_in_grid]]) {
   uint w = velocity.get_width();
   uint h = velocity.get_height();
@@ -1844,10 +1743,9 @@ inline float mgLocalRead(threadgroup const float *p, int x, int y, int w, int h)
   return p[y * w + x];
 }
 
-kernel void fluidMGCoarseSolve(texture2d<float, access::read>  rhs         [[texture(0)]],
+kernel void fluidMGCoarseSolve(texture2d<float, access::read> rhs [[texture(0)]],
                                texture2d<float, access::write> pressureOut [[texture(1)]],
-                               constant uint &sweeps [[buffer(0)]],
-                               uint tid [[thread_index_in_threadgroup]],
+                               constant uint &sweeps [[buffer(0)]], uint tid [[thread_index_in_threadgroup]],
                                uint threads [[threads_per_threadgroup]]) {
   constexpr uint MAX_CELLS = 2048;
   threadgroup float p[MAX_CELLS];
@@ -1870,8 +1768,9 @@ kernel void fluidMGCoarseSolve(texture2d<float, access::read>  rhs         [[tex
         int x = int(i % uint(w));
         int y = int(i / uint(w));
         if (uint((x + y) & 1) != colour) continue;
-        p[i] = (mgLocalRead(p, x - 1, y, w, h) + mgLocalRead(p, x + 1, y, w, h) +
-                mgLocalRead(p, x, y - 1, w, h) + mgLocalRead(p, x, y + 1, w, h) - f[i]) * 0.25;
+        p[i] = (mgLocalRead(p, x - 1, y, w, h) + mgLocalRead(p, x + 1, y, w, h) + mgLocalRead(p, x, y - 1, w, h)
+                + mgLocalRead(p, x, y + 1, w, h) - f[i])
+               * 0.25;
       }
       threadgroup_barrier(mem_flags::mem_threadgroup);
     }

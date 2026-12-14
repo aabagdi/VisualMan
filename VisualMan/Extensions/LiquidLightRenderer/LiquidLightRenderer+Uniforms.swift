@@ -9,17 +9,17 @@
 import simd
 
 struct LiquidLightDrops {
-  var d0: SIMD4<Float>
-  var d1: SIMD4<Float>
-  var d2: SIMD4<Float>
-  var d3: SIMD4<Float>
+  var ripple0: SIMD4<Float>
+  var ripple1: SIMD4<Float>
+  var ripple2: SIMD4<Float>
+  var ripple3: SIMD4<Float>
 }
 
 struct LiquidLightDropState {
-  var s0: SIMD4<Float>
-  var s1: SIMD4<Float>
-  var s2: SIMD4<Float>
-  var s3: SIMD4<Float>
+  var state0: SIMD4<Float>
+  var state1: SIMD4<Float>
+  var state2: SIMD4<Float>
+  var state3: SIMD4<Float>
 }
 
 struct LiquidLightPlate {
@@ -65,7 +65,7 @@ struct LiquidAdvectParams {
 }
 
 struct LiquidRelaxParams {
-  var dt: Float
+  var relaxDt: Float
   var mobility: Float
   var eps2: Float
   var acMobility: Float
@@ -95,7 +95,7 @@ struct BlurParams {
 }
 
 struct FeedbackParams {
-  var dt: Float
+  var frameDt: Float
   var time: Float
   var bass: Float
   var historyValid: UInt32

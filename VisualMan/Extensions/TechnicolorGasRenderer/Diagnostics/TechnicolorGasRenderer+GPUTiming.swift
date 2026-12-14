@@ -97,19 +97,19 @@ extension TechnicolorGasRenderer {
       var previous = ticks[GPUMark.frameStart.rawValue]
       var total: Double = 0
       for mark in GPUMark.allCases where mark != .frameStart {
-        let t = ticks[mark.rawValue]
-        let ms = Double(t &- previous) * nsPerTick / 1e6
-        passSamples[mark.rawValue].append(ms)
-        total += ms
-        previous = t
+        let markTick = ticks[mark.rawValue]
+        let passMilliseconds = Double(markTick &- previous) * nsPerTick / 1e6
+        passSamples[mark.rawValue].append(passMilliseconds)
+        total += passMilliseconds
+        previous = markTick
       }
       frameSamples.append(total)
       if frameSamples.count >= Self.reportEvery { report() }
     }
 
     private func report() {
-      func f(_ v: Double) -> String { String(format: "%.2f", v) }
-      func median(_ v: [Double]) -> Double { v.sorted()[v.count / 2] }
+      func f(_ milliseconds: Double) -> String { String(format: "%.2f", milliseconds) }
+      func median(_ samples: [Double]) -> Double { samples.sorted()[samples.count / 2] }
       let labels: [(GPUMark, String)] = [(.afterPredictorTrace, "predictor trace"),
                                          (.afterPredictorProjection, "predictor projection"),
                                          (.afterFlowStep, "flow step"),

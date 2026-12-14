@@ -8,38 +8,28 @@
 #include <metal_stdlib>
 #include "../Utilities/ShaderUtils.h"
 using namespace metal;
-#define GOLD 1.618033988749895
+#define GOLD      1.618033988749895
 #define MAX_SEEDS 20
 
-
-float2 getSeedPosition(int index,
-                       float time,
-                       float bassLevel,
-                       float midLevel,
-                       float trebleLevel) {
+float2 getSeedPosition(int index, float time, float bassLevel, float midLevel, float trebleLevel) {
   float t = time + float(index) * GOLD;
-  
+
   float angle = t * 0.5 + float(index) * PI * 2.0 / float(MAX_SEEDS);
   float radius = 0.3 + 0.2 * sin(t * 0.3 + float(index));
-  
+
   radius *= 1.0 + bassLevel * 0.5;
   angle += midLevel * sin(t * 2.0) * 0.5;
-  
+
   float2 pos = float2(cos(angle), sin(angle)) * radius;
-  
+
   float jitterTime = time * 0.8 + float(index) * 5.731;
-  float2 jitter = float2(sin(jitterTime * 1.3 + float(index) * 2.17),
-                          cos(jitterTime * 0.9 + float(index) * 3.51));
+  float2 jitter = float2(sin(jitterTime * 1.3 + float(index) * 2.17), cos(jitterTime * 0.9 + float(index) * 3.51));
   pos += jitter * trebleLevel * 0.05;
-  
+
   return pos;
 }
 
-half3 getSeedColor(int index,
-                   float bassLevel,
-                   float midLevel,
-                   float trebleLevel,
-                   float time) {
+half3 getSeedColor(int index, float bassLevel, float midLevel, float trebleLevel, float time) {
   int band = index % 3;
 
   half3 color;
@@ -50,27 +40,22 @@ half3 getSeedColor(int index,
   } else {
     color = half3(0.3, 0.5, 1.0) * (0.5 + trebleLevel * 0.5);
   }
-  
+
   float hueShift = time * 0.1;
   float cosH = cos(hueShift), sinH = sin(hueShift);
   float3 c = float3(color);
-  float3 shifted = float3(
-    c.r * (0.667 * cosH + 0.333) + c.g * (0.333 - 0.333 * cosH - 0.577 * sinH) + c.b * (0.333 - 0.333 * cosH + 0.577 * sinH),
-    c.r * (0.333 - 0.333 * cosH + 0.577 * sinH) + c.g * (0.667 * cosH + 0.333) + c.b * (0.333 - 0.333 * cosH - 0.577 * sinH),
-    c.r * (0.333 - 0.333 * cosH - 0.577 * sinH) + c.g * (0.333 - 0.333 * cosH + 0.577 * sinH) + c.b * (0.667 * cosH + 0.333)
-  );
+  float3 shifted = float3(c.r * (0.667 * cosH + 0.333) + c.g * (0.333 - 0.333 * cosH - 0.577 * sinH)
+                              + c.b * (0.333 - 0.333 * cosH + 0.577 * sinH),
+                          c.r * (0.333 - 0.333 * cosH + 0.577 * sinH) + c.g * (0.667 * cosH + 0.333)
+                              + c.b * (0.333 - 0.333 * cosH - 0.577 * sinH),
+                          c.r * (0.333 - 0.333 * cosH - 0.577 * sinH) + c.g * (0.333 - 0.333 * cosH + 0.577 * sinH)
+                              + c.b * (0.667 * cosH + 0.333));
 
   return half3(mix(c, shifted, 0.3));
 }
 
-[[ stitchable ]] half4 voronoi(float2 position,
-                               half4 inputColor,
-                               float time,
-                               float bassLevel,
-                               float midLevel,
-                               float trebleLevel,
-                               float3 bandTime,
-                               float2 viewSize) {
+[[stitchable]] half4 voronoi(float2 position, [[maybe_unused]] half4 inputColor, float time, float bassLevel,
+                             float midLevel, float trebleLevel, [[maybe_unused]] float3 bandTime, float2 viewSize) {
   float2 uv = normalizedUV(position, viewSize);
 
   float energy = audioEnergy(bassLevel, midLevel, trebleLevel);
@@ -97,11 +82,14 @@ half3 getSeedColor(int index,
 
     if (power < powers.x) {
       powers = float3(power, powers.x, powers.y);
-      pos3 = pos2; pos2 = pos1; pos1 = seedPos;
+      pos3 = pos2;
+      pos2 = pos1;
+      pos1 = seedPos;
       closestSeed = i;
     } else if (power < powers.y) {
       powers.yz = float2(power, powers.y);
-      pos3 = pos2; pos2 = seedPos;
+      pos3 = pos2;
+      pos2 = seedPos;
     } else if (power < powers.z) {
       powers.z = power;
       pos3 = seedPos;
@@ -110,8 +98,7 @@ half3 getSeedColor(int index,
 
   float gap2 = max(length(pos2 - pos1), 1e-4);
   float gap3 = max(length(pos3 - pos1), 1e-4);
-  float edgeDist = min((powers.y - powers.x) / (2.0 * gap2),
-                       (powers.z - powers.x) / (2.0 * gap3));
+  float edgeDist = min((powers.y - powers.x) / (2.0 * gap2), (powers.z - powers.x) / (2.0 * gap3));
 
   half3 cellColor = getSeedColor(closestSeed, bassLevel, midLevel, trebleLevel, time);
   cellColor *= 0.82 + 0.28 * fract(float(closestSeed) * GOLD);

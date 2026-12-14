@@ -41,11 +41,7 @@ struct TechnicolorGasRendererHarness {
   }
 
   func frame(_ encode: (GPUComputeEncoder) -> Void) throws {
-    var encoder = renderer.beginFrame()
-    for _ in 0..<300 where encoder == nil {
-      encoder = renderer.beginFrame()
-    }
-    let ready = try #require(encoder)
+    let ready = try GPUTextureTransfer.beginFrame(of: renderer)
     ready.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
     encode(ready)
     ready.endEncoding()
@@ -59,18 +55,19 @@ struct TechnicolorGasRendererHarness {
 
   func renderFrames(_ count: Int, bass: Float, mid: Float, high: Float,
                     drawableWidth: Int = TechnicolorGasRendererHarness.drawableSize,
-                    drawableHeight: Int = TechnicolorGasRendererHarness.drawableSize) throws -> MTLTexture? {
+                    drawableHeight: Int = TechnicolorGasRendererHarness.drawableSize) throws -> MTLTexture {
     var output: MTLTexture?
     for _ in 0..<count {
+      try GPUTextureTransfer.waitForFreeSlot(of: renderer)
       clock.advance(by: 1.0 / 60.0)
-      guard let texture = renderer.encodeFrame(bass: bass, mid: mid, high: high,
-                                               drawableWidth: drawableWidth,
-                                               drawableHeight: drawableHeight) else { continue }
+      let texture = try #require(renderer.encodeFrame(bass: bass, mid: mid, high: high,
+                                                      drawableWidth: drawableWidth,
+                                                      drawableHeight: drawableHeight))
       renderer.commitCompute()
       output = texture
     }
     try finish()
-    return output
+    return try #require(output)
   }
 
   func velocity() throws -> [Float] {
@@ -83,11 +80,11 @@ struct TechnicolorGasRendererHarness {
 
   func uploadVelocity(_ field: (_ x: Int, _ y: Int) -> SIMD2<Float>) throws {
     var values = [Float](repeating: 0, count: width * height * 2)
-    for y in 0..<height {
-      for x in 0..<width {
-        let v = field(x, y)
-        values[(y * width + x) * 2] = v.x
-        values[(y * width + x) * 2 + 1] = v.y
+    for row in 0..<height {
+      for column in 0..<width {
+        let cellVelocity = field(column, row)
+        values[(row * width + column) * 2] = cellVelocity.x
+        values[(row * width + column) * 2 + 1] = cellVelocity.y
       }
     }
     try transfer.upload(values, to: renderer.velocityA)
@@ -95,26 +92,26 @@ struct TechnicolorGasRendererHarness {
 
   func uploadDye(_ value: SIMD4<Float>) throws {
     var values = [Float](repeating: 0, count: width * height * 4)
-    for i in 0..<(width * height) {
-      values[i * 4] = value.x
-      values[i * 4 + 1] = value.y
-      values[i * 4 + 2] = value.z
-      values[i * 4 + 3] = value.w
+    for cellIndex in 0..<(width * height) {
+      values[cellIndex * 4] = value.x
+      values[cellIndex * 4 + 1] = value.y
+      values[cellIndex * 4 + 2] = value.z
+      values[cellIndex * 4 + 3] = value.w
     }
     try transfer.upload(values, to: renderer.dyeA)
   }
 
   func divergence(_ velocity: [Float]) -> [Float] {
     var result = [Float](repeating: 0, count: width * height)
-    func u(_ x: Int, _ y: Int) -> Float { velocity[(y * width + x) * 2] }
-    func v(_ x: Int, _ y: Int) -> Float { velocity[(y * width + x) * 2 + 1] }
-    for y in 0..<height {
-      for x in 0..<width {
-        let left = x == 0 ? 0 : u(x, y)
-        let bottom = y == 0 ? 0 : v(x, y)
-        let right = x + 1 < width ? u(x + 1, y) : 0
-        let top = y + 1 < height ? v(x, y + 1) : 0
-        result[y * width + x] = right - left + top - bottom
+    func u(_ column: Int, _ row: Int) -> Float { velocity[(row * width + column) * 2] }
+    func v(_ column: Int, _ row: Int) -> Float { velocity[(row * width + column) * 2 + 1] }
+    for row in 0..<height {
+      for column in 0..<width {
+        let left = column == 0 ? 0 : u(column, row)
+        let bottom = row == 0 ? 0 : v(column, row)
+        let right = column + 1 < width ? u(column + 1, row) : 0
+        let top = row + 1 < height ? v(column, row + 1) : 0
+        result[row * width + column] = right - left + top - bottom
       }
     }
     return result
@@ -124,13 +121,13 @@ struct TechnicolorGasRendererHarness {
     (values.reduce(0) { $0 + $1 * $1 } / Float(max(values.count, 1))).squareRoot()
   }
 
-  static func noise(_ x: Int, _ y: Int, salt: UInt32) -> Float {
-    var h = UInt32(truncatingIfNeeded: x) &* 0x8DA6B343
-    h ^= UInt32(truncatingIfNeeded: y) &* 0xD8163841 ^ salt &* 0xCB1AB31F
-    h ^= h >> 13
-    h = h &* 0x5BD1E995
-    h ^= h >> 15
-    return Float(h & 0xFFFF) / 65535 - 0.5
+  static func noise(_ column: Int, _ row: Int, salt: UInt32) -> Float {
+    var hash = UInt32(truncatingIfNeeded: column) &* 0x8DA6B343
+    hash ^= UInt32(truncatingIfNeeded: row) &* 0xD8163841 ^ salt &* 0xCB1AB31F
+    hash ^= hash >> 13
+    hash = hash &* 0x5BD1E995
+    hash ^= hash >> 15
+    return Float(hash & 0xFFFF) / 65535 - 0.5
   }
 }
 

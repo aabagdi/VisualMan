@@ -23,9 +23,9 @@ struct BarsVisualizerView: View {
 
   var body: some View {
     TimelineView(.animation) { timeline in
-      GeometryReader { g in
+      GeometryReader { geometry in
         let totalSpacing = barSpacing * CGFloat(barCount - 1)
-        let barWidth = (g.size.width - 32 - totalSpacing) / CGFloat(barCount)
+        let barWidth = (geometry.size.width - 32 - totalSpacing) / CGFloat(barCount)
         let cornerRadius = barWidth * 0.2077922078
         HStack(spacing: barSpacing) {
           ForEach(0..<barCount, id: \.self) { index in
@@ -33,7 +33,7 @@ struct BarsVisualizerView: View {
               level: smoothedBars[index],
               index: index,
               totalBars: barCount,
-              maxHeight: g.size.height,
+              maxHeight: geometry.size.height,
               minHeight: minBarHeight,
               cornerRadius: cornerRadius
             )
@@ -42,23 +42,23 @@ struct BarsVisualizerView: View {
         .padding(.horizontal)
       }
       .onChange(of: timeline.date) { oldValue, newValue in
-        let dt = min(Float(newValue.timeIntervalSince(oldValue)), 0.1)
-        updateSmoothedBars(dt: dt)
+        let frameDt = min(Float(newValue.timeIntervalSince(oldValue)), 0.1)
+        updateSmoothedBars(frameDt: frameDt)
       }
     }
     .background(Color.black)
     .accessibilityHidden(true)
   }
 
-  private func updateSmoothedBars(dt: Float) {
-    let attackFactor = 1 - exp(-dt / attackTime)
-    let releaseFactor = 1 - exp(-dt / releaseTime)
+  private func updateSmoothedBars(frameDt: Float) {
+    let attackFactor = 1 - exp(-frameDt / attackTime)
+    let releaseFactor = 1 - exp(-frameDt / releaseTime)
     var bars = smoothedBars
     let targets = audioManager.visualizerBars
-    for i in 0..<barCount {
-      let target = targets[i]
-      let factor = target > bars[i] ? attackFactor : releaseFactor
-      bars[i] += (target - bars[i]) * factor
+    for barIndex in 0..<barCount {
+      let target = targets[barIndex]
+      let factor = target > bars[barIndex] ? attackFactor : releaseFactor
+      bars[barIndex] += (target - bars[barIndex]) * factor
     }
     smoothedBars = bars
     if recorder.isRecording {

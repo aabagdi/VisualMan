@@ -12,7 +12,7 @@ import Dependencies
 final class LockScreenControlManager: NowPlayingControls {
   @Dependency(AudioEngineManager.self) private var audioManager
   private let placeholder = UIImage(resource: .artPlaceholder)
-  
+
   var onPlay: (() -> Void)?
   var onPause: (() -> Void)?
   var onPlayPause: (() -> Void)?
@@ -71,17 +71,17 @@ final class LockScreenControlManager: NowPlayingControls {
       return .success
     })
   }
-  
+
   private func seek(to time: TimeInterval) {
     audioManager.seek(to: time)
   }
-  
+
   func updateTrackInfo(title: String?,
                        artist: String?,
                        albumArt: UIImage?,
                        duration: TimeInterval) {
     let artwork: UIImage = albumArt ?? placeholder
-    
+
     var nowPlayingInfo = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
     nowPlayingInfo[MPMediaItemPropertyTitle] = title ?? "Unknown"
     nowPlayingInfo[MPMediaItemPropertyArtist] = artist ?? "Unknown"
@@ -89,18 +89,18 @@ final class LockScreenControlManager: NowPlayingControls {
     nowPlayingInfo[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { @Sendable _ in
       artwork
     }
-    
+
     MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlayingInfo
   }
-  
+
   func updatePlaybackPosition(currentTime: TimeInterval, isPlaying: Bool) {
     var nowPlayingInfo = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
     nowPlayingInfo[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
     nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
-    
+
     MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlayingInfo
   }
-  
+
   func activate() {
     if commandTargets.isEmpty {
       setupRemoteTransportControls()
@@ -114,7 +114,7 @@ final class LockScreenControlManager: NowPlayingControls {
       commandCenter.changePlaybackPositionCommand.isEnabled = true
     }
   }
-  
+
   func cleanup() {
     let commandCenter = MPRemoteCommandCenter.shared()
     for target in commandTargets {

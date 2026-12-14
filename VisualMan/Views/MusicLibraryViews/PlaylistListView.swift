@@ -11,13 +11,13 @@ import MediaPlayer
 struct PlaylistListView: View {
   @State private var searchText: String = ""
   @State private var filteredPlaylists: [MPMediaItemCollection]?
-  
+
   let playlists: [MPMediaItemCollection]
-  
+
   private var displayedPlaylists: [MPMediaItemCollection] {
     filteredPlaylists ?? playlists
   }
-  
+
   var body: some View {
     Group {
       if !playlists.isEmpty {

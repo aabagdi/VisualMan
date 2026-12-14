@@ -3,3 +3,4 @@ Traces/
 .DS_Store
 Docs/
 ARCHITECTURE.md
+.clang-format

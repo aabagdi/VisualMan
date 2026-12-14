@@ -11,8 +11,8 @@ import os
 import UIKit
 
 struct GameOfLifeViewTables {
-  let off: MTLTexture
-  let on: MTLTexture
+  let offTable: MTLTexture
+  let onTable: MTLTexture
   let isLoaded: Bool
 }
 
@@ -41,8 +41,8 @@ extension GameOfLifeRenderer {
     desc.depth = data == nil ? 1 : viewTableDirections
     desc.usage = .shaderRead
     desc.storageMode = .shared
-    guard let off = device.makeTexture(descriptor: desc),
-          let on = device.makeTexture(descriptor: desc) else {
+    guard let offTable = device.makeTexture(descriptor: desc),
+          let onTable = device.makeTexture(descriptor: desc) else {
       return nil
     }
 
@@ -51,13 +51,13 @@ extension GameOfLifeRenderer {
                            size: MTLSize(width: desc.width, height: desc.height, depth: desc.depth))
     (data ?? Data(count: length * 2)).withUnsafeBytes { buffer in
       guard let base = buffer.baseAddress else { return }
-      for (index, texture) in [off, on].enumerated() {
+      for (index, texture) in [offTable, onTable].enumerated() {
         texture.replace(region: region, mipmapLevel: 0, slice: 0,
                         withBytes: base + index * length,
                         bytesPerRow: desc.width * 4, bytesPerImage: desc.width * desc.height * 4)
       }
     }
-    return GameOfLifeViewTables(off: off, on: on, isLoaded: data != nil)
+    return GameOfLifeViewTables(offTable: offTable, onTable: onTable, isLoaded: data != nil)
   }
 }
 

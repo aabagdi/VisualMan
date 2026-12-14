@@ -12,7 +12,7 @@ import QuartzCore
 struct GameOfLifeRippleParams {
   var touches = InlineArray<8, SIMD4<Float>>(repeating: .zero)
   var touchCount: UInt32 = 0
-  var dt: Float = 0
+  var rippleDt: Float = 0
   var gridWidth: UInt32 = 0
   var gridHeight: UInt32 = 0
   var settleRate: Float = 0
@@ -40,8 +40,8 @@ struct GameOfLifeCellLayout {
 }
 
 struct GameOfLifeRippleTextures {
-  let a: MTLTexture
-  let b: MTLTexture
+  let gapA: MTLTexture
+  let gapB: MTLTexture
   let press: MTLTexture
   let warmthA: MTLTexture
   let warmthB: MTLTexture
@@ -106,8 +106,10 @@ extension GameOfLifeRenderer {
                                       range: Self.rippleLengthScaleRange)
   }
 
+  var usesTilt: Bool { viewTables.isLoaded }
+
   func setTilt(_ tilt: SIMD2<Float>) {
-    self.tilt = viewTables.isLoaded ? tilt : .zero
+    self.tilt = usesTilt ? tilt : .zero
   }
 
   func setDisplayDensity(pixelsPerCentimetre: Float) {
@@ -158,8 +160,8 @@ extension GameOfLifeRenderer {
     warmthDesc.usage = [.shaderRead, .shaderWrite]
     warmthDesc.storageMode = .shared
 
-    guard let a = device.makeTexture(descriptor: gapDesc),
-          let b = device.makeTexture(descriptor: gapDesc),
+    guard let gapA = device.makeTexture(descriptor: gapDesc),
+          let gapB = device.makeTexture(descriptor: gapDesc),
           let press = device.makeTexture(descriptor: pressDesc),
           let warmthA = device.makeTexture(descriptor: warmthDesc),
           let warmthB = device.makeTexture(descriptor: warmthDesc) else {
@@ -176,12 +178,12 @@ extension GameOfLifeRenderer {
     let region = MTLRegion(origin: MTLOrigin(x: 0, y: 0, z: 0),
                            size: MTLSize(width: width, height: height, depth: 1))
     let zeros = [UInt8](repeating: 0, count: width * height * 16)
-    a.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 16)
-    b.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 16)
+    gapA.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 16)
+    gapB.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 16)
     press.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 2)
     warmthA.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 4)
     warmthB.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 4)
-    return GameOfLifeRippleTextures(a: a, b: b, press: press, warmthA: warmthA, warmthB: warmthB,
+    return GameOfLifeRippleTextures(gapA: gapA, gapB: gapB, press: press, warmthA: warmthA, warmthB: warmthB,
                                     bendCoarse: bendCoarse, bendDelta: bendDelta)
   }
 
@@ -199,7 +201,7 @@ extension GameOfLifeRenderer {
   }
 
   func relaxRippleTouches() {
-    let contactBlend = 1 - exp(-dt / Self.rippleContactSmoothingSeconds)
+    let contactBlend = 1 - exp(-frameDt / Self.rippleContactSmoothingSeconds)
     for index in rippleTouches.indices {
       rippleTouches[index].contactRadius += (rippleTouches[index].radius - rippleTouches[index].contactRadius)
         * contactBlend
@@ -208,17 +210,28 @@ extension GameOfLifeRenderer {
       let touch = rippleTouches[index]
       let target: Float = touch.isDown ? Self.rippleLoad(for: touch) : 0
       let tau = target > touch.load ? Self.ripplePressSeconds : Self.rippleReleaseSeconds
-      rippleTouches[index].load += (target - touch.load) * (1 - exp(-dt / tau))
+      rippleTouches[index].load += (target - touch.load) * (1 - exp(-frameDt / tau))
     }
     rippleTouches.removeAll { !$0.isDown && $0.load < 0.002 }
   }
 
   func refreshBendKernel(for lengthScale: Float) {
-    guard bendKernelTask == nil, abs(lengthScale - bendKernel.lengthScale) > 1e-3 else { return }
+    if let building = buildingBendLengthScale {
+      queuedBendLengthScale = abs(lengthScale - building) > 1e-3 ? lengthScale : nil
+      return
+    }
+    guard abs(lengthScale - bendKernel.lengthScale) > 1e-3 else { return }
+    buildingBendLengthScale = lengthScale
     bendKernelTask = Task { [weak self] in
       let weights = await PlateBendKernel.backgroundWeights(lengthScale: lengthScale)
-      self?.bendKernel = (lengthScale, weights)
-      self?.bendKernelTask = nil
+      guard let self, !Task.isCancelled else { return }
+      bendKernel = (lengthScale, weights)
+      bendKernelTask = nil
+      buildingBendLengthScale = nil
+      if let queued = queuedBendLengthScale {
+        queuedBendLengthScale = nil
+        refreshBendKernel(for: queued)
+      }
     }
   }
 
@@ -226,7 +239,7 @@ extension GameOfLifeRenderer {
     relaxRippleTouches()
 
     var params = GameOfLifeRippleParams(
-      dt: Self.rippleStepSeconds,
+      rippleDt: Self.rippleStepSeconds,
       gridWidth: UInt32(simWidth * Self.rippleTexelsPerCell),
       gridHeight: UInt32(simHeight * Self.rippleTexelsPerCell))
 
@@ -257,7 +270,7 @@ extension GameOfLifeRenderer {
       return (0, params)
     }
 
-    rippleAccumulator += dt
+    rippleAccumulator += frameDt
     let steps = min(Int(rippleAccumulator / Self.rippleStepSeconds), Self.rippleMaxSteps)
     rippleAccumulator -= Float(steps) * Self.rippleStepSeconds
     if rippleAccumulator > Self.rippleStepSeconds {
@@ -273,7 +286,7 @@ extension GameOfLifeRenderer {
     }
     guard now < warmthActiveUntil else { return nil }
     var params = ripple
-    params.dt = dt
+    params.rippleDt = frameDt
     params.settleRate = now >= warmthActiveUntil - Self.rippleFadeSeconds ? Self.rippleFadeRate : 0
     return params
   }

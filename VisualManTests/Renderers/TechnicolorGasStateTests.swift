@@ -49,6 +49,7 @@ extension BaseSuite {
       let target = TechnicolorGasRenderer.targetGridSize(drawableWidth: size, drawableHeight: size * 2,
                                                          detail: TechnicolorGasRendererHarness.detail)
       try #require(target.height != TechnicolorGasRendererHarness.gridSize)
+      renderer.gridWaitMS = (1, 1)
 
       renderer.frameNumber += 1
       renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
@@ -66,6 +67,44 @@ extension BaseSuite {
       renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
       #expect(!renderer.gridRebuildRetry.isPending)
       #expect(renderer.gridWidth == target.width && renderer.gridHeight == target.height)
+    }
+
+    @Test func failedAllocationsRetryUntilExhaustedThenKeepTheGridUntilTheSizeChanges() async throws {
+      let harness = try await TechnicolorGasRendererHarness()
+      let renderer = harness.renderer
+      let size = TechnicolorGasRendererHarness.drawableSize
+      let target = TechnicolorGasRenderer.targetGridSize(drawableWidth: size, drawableHeight: size * 2,
+                                                         detail: TechnicolorGasRendererHarness.detail)
+      var allocations = 0
+      renderer.makeGridTextures = { _, _, _ in
+        allocations += 1
+        return nil
+      }
+
+      for _ in 0..<(RetryBackoff.firstWait << RetryBackoff.maxAttempts) {
+        renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
+      }
+      #expect(allocations == RetryBackoff.maxAttempts)
+      #expect(renderer.gridRebuildRetry.isExhausted)
+      #expect(renderer.gridHeight == TechnicolorGasRendererHarness.gridSize)
+
+      renderer.makeGridTextures = { TechnicolorGasRenderer.createTextures(device: $0, width: $1, height: $2) }
+      renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
+      #expect(renderer.gridHeight == TechnicolorGasRendererHarness.gridSize)
+
+      renderer.ensureSimulationGrid(drawableWidth: size * 2, drawableHeight: size)
+      #expect(!renderer.gridRebuildRetry.isPending)
+      #expect(renderer.gridWidth == target.height && renderer.gridHeight == target.width)
+    }
+
+    @Test func gridRebuildFailuresAreLoggedOnTheFirstAndTheLastAttempt() {
+      let messages = (1...RetryBackoff.maxAttempts).map {
+        TechnicolorGasRenderer.gridRebuildFailureMessage(failures: $0, failure: "texture allocation failed",
+                                                         width: 128, height: 256)
+      }
+      #expect(messages.first??.contains("128x256 failed (texture allocation failed); retrying") == true)
+      #expect(messages.dropFirst().dropLast().allSatisfy { $0 == nil })
+      #expect(messages.last??.contains("failed \(RetryBackoff.maxAttempts) times (texture allocation failed)") == true)
     }
 
     @Test func overlappingSplatsShareOneClusterAndDistantOnesDoNot() async throws {
@@ -90,7 +129,7 @@ extension BaseSuite {
     @Test func aSuddenHitExcitesTheJetsAndASteadyLevelDoesNot() async throws {
       let harness = try await TechnicolorGasRendererHarness()
       let renderer = harness.renderer
-      renderer.dt = 1.0 / 60.0
+      renderer.frameDt = 1.0 / 60.0
       try harness.frame { encoder in
         for _ in 0..<240 {
           renderer.injectAudioSplats(encoder: encoder, bass: 0.2, mid: 0.2, high: 0.1, suppressed: true)
@@ -151,13 +190,13 @@ extension BaseSuite {
 
     @Test func buoyancyAccumulatesSinceReinitAndConfinementFollowsLoudness() async throws {
       let renderer = try await TechnicolorGasRendererHarness().renderer
-      renderer.dt = 1.0 / 60.0
+      renderer.frameDt = 1.0 / 60.0
       renderer.stepSinceReinit = 0
       renderer.bassEnvelope = 0
       renderer.midEnvelope = 0
       renderer.highEnvelope = 0
       let quiet = renderer.advanceBuoyancy()
-      let step = renderer.dt * TechnicolorGasRenderer.advectionTimeScale
+      let step = renderer.frameDt * TechnicolorGasRenderer.advectionTimeScale
       #expect(abs(quiet.x - step * TechnicolorGasRenderer.buoyancyStrength) < 1e-5)
       #expect(quiet.y == TechnicolorGasRenderer.buoyancySettleSpeed)
       #expect(quiet.z == 0)
@@ -174,7 +213,7 @@ extension BaseSuite {
 
     @Test func technicolorCeilingEasesTowardTheCappedHeadroom() async throws {
       let renderer = try await TechnicolorGasRendererHarness().renderer
-      renderer.dt = 1.0 / 60.0
+      renderer.frameDt = 1.0 / 60.0
       renderer.setDisplayHeadroom(5)
       var previous = renderer.technicolorCeiling
       for _ in 0..<600 {
@@ -192,12 +231,12 @@ extension BaseSuite {
 
     @Test func historyBlendLoosensWithAudioEnergyAndScalesWithFrameTime() async throws {
       let renderer = try await TechnicolorGasRendererHarness().renderer
-      renderer.dt = 1.0 / 60.0
+      renderer.frameDt = 1.0 / 60.0
       let calm = renderer.makeFrameUniforms(bass: 0, mid: 0, high: 0, audioEnergy: 0).taaBlend
       let loud = renderer.makeFrameUniforms(bass: 1, mid: 1, high: 1, audioEnergy: 1).taaBlend
       #expect(abs(calm - renderer.taaBlendFactor) < 1e-4)
       #expect(abs(loud - 0.55) < 1e-4)
-      renderer.dt = 1.0 / 30.0
+      renderer.frameDt = 1.0 / 30.0
       let slow = renderer.makeFrameUniforms(bass: 0, mid: 0, high: 0, audioEnergy: 0).taaBlend
       #expect(abs(slow - renderer.taaBlendFactor * renderer.taaBlendFactor) < 1e-4)
     }
@@ -222,6 +261,54 @@ extension BaseSuite {
       #expect(renderer.gpuTiming == nil)
       #expect(renderer.solver == .pressureMultigrid)
     }
+  }
+}
+
+extension BaseSuite.TechnicolorGasStateTests {
+  @Test func missingEncoderFailsTheGridRebuildAndKeepsTheOldTextures() async throws {
+    let harness = try await TechnicolorGasRendererHarness()
+    let renderer = harness.renderer
+    let size = TechnicolorGasRendererHarness.drawableSize
+    let oldDye = renderer.dyeA
+    let frameNumber = renderer.frameNumber
+    var allocations = 0
+    renderer.makeGridTextures = {
+      allocations += 1
+      return TechnicolorGasRenderer.createTextures(device: $0, width: $1, height: $2)
+    }
+    renderer.beginGridFrame = { _ in nil }
+
+    renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
+    #expect(allocations == 1)
+    #expect(renderer.gridRebuildRetry.failures == 1)
+    #expect(renderer.frameNumber == frameNumber)
+    #expect(renderer.dyeA === oldDye)
+    #expect(renderer.gridWidth == TechnicolorGasRendererHarness.gridSize)
+    #expect(renderer.gridHeight == TechnicolorGasRendererHarness.gridSize)
+  }
+
+  @Test func busyGPUWaitsOutTheDefaultFirstAndRetryLimits() async throws {
+    let harness = try await TechnicolorGasRendererHarness()
+    let renderer = harness.renderer
+    let size = TechnicolorGasRendererHarness.drawableSize
+    let clock = ContinuousClock()
+
+    renderer.frameNumber += 1
+    defer { renderer.frameNumber -= 1 }
+    let first = clock.measure {
+      renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
+    }
+    #expect(renderer.gridRebuildRetry.failures == 1)
+    for _ in 0..<RetryBackoff.firstWait {
+      renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
+    }
+    let retry = clock.measure {
+      renderer.ensureSimulationGrid(drawableWidth: size, drawableHeight: size * 2)
+    }
+    #expect(renderer.gridRebuildRetry.failures == 2)
+
+    #expect(first >= .milliseconds(renderer.gridWaitMS.first) * 0.95 && first < .milliseconds(1500))
+    #expect(retry >= .milliseconds(renderer.gridWaitMS.retry) * 0.95 && retry < .milliseconds(750))
   }
 }
 

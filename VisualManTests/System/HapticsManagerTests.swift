@@ -31,7 +31,7 @@ private func pulse(at start: TimeInterval, duration: TimeInterval = 0.25, knock:
     envelope: [
       BassPulse.Point(time: 0, intensity: 0),
       BassPulse.Point(time: duration / 2, intensity: 0.8),
-      BassPulse.Point(time: duration, intensity: 0)
+      BassPulse.Point(time: duration, intensity: 0),
     ],
     reference: 1
   )

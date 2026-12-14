@@ -50,23 +50,7 @@ nonisolated enum VisualizerOption: String, AppEnum {
 
 extension VisualizerOption {
   init(_ visualizer: VMVisualizer) {
-    self = switch visualizer {
-    case .bars: .bars
-    case .threeD: .threeDimensionalBars
-    case .album: .album
-    case .julia: .julia
-    case .fireworks: .fireworks
-    case .interference: .interference
-    case .voronoi: .voronoi
-    case .aurora: .aurora
-    case .oscilloscope: .oscilloscope
-    case .plasma: .plasma
-    case .metaball: .metaball
-    case .technicolorGas: .technicolorGas
-    case .liquidLight: .liquidLight
-    case .gameOfLife: .gameOfLife
-    case .abstractExpressionism: .abstractExpressionism
-    }
+    self = Self.allCases.first { $0.visualizer == visualizer } ?? .bars
   }
 
   var visualizer: VMVisualizer {

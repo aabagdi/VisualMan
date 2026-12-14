@@ -9,12 +9,8 @@
 #include <SwiftUI/SwiftUI.h>
 using namespace metal;
 
-[[ stitchable ]] half4 crtEffect(float2 position,
-                                  SwiftUI::Layer layer,
-                                  float2 viewSize,
-                                  float curvature,
-                                  float scanlineIntensity,
-                                  float vignetteStrength) {
+[[stitchable]] half4 crtEffect(float2 position, SwiftUI::Layer layer, float2 viewSize, float curvature,
+                               float scanlineIntensity, float vignetteStrength) {
   float2 uv = position / viewSize;
   float2 centered = uv * 2.0 - 1.0;
 

@@ -157,11 +157,11 @@ extension ThreeDBarsVisualizerView {
     private func updateCameraPosition() {
       guard let cameraEntity else { return }
 
-      let x = sin(rotationAngle) * cos(verticalAngle) * cameraDistance
-      let y = sin(verticalAngle) * cameraDistance + 5.0
-      let z = cos(rotationAngle) * cos(verticalAngle) * cameraDistance
+      let cameraX = sin(rotationAngle) * cos(verticalAngle) * cameraDistance
+      let cameraY = sin(verticalAngle) * cameraDistance + 5.0
+      let cameraZ = cos(rotationAngle) * cos(verticalAngle) * cameraDistance
 
-      cameraEntity.look(at: [0, 0, 0], from: [x, y, z], relativeTo: nil)
+      cameraEntity.look(at: [0, 0, 0], from: [cameraX, cameraY, cameraZ], relativeTo: nil)
     }
 
     func startSmoothing() {
@@ -189,7 +189,7 @@ extension ThreeDBarsVisualizerView {
 
     private func updateSmoothedValues() {
       let now = CACurrentMediaTime()
-      let dt = min(0.1, max(1.0 / 240.0, Float(now - lastFrameTime)))
+      let frameDt = min(0.1, max(1.0 / 240.0, Float(now - lastFrameTime)))
       lastFrameTime = now
 
       let entities = barEntities
@@ -198,7 +198,7 @@ extension ThreeDBarsVisualizerView {
         let targetHeight = max(Self.minimumBarScale, targetValues[index] * 10)
 
         let timeConstant = targetHeight > smoothedValues[index] ? attackTime : releaseTime
-        let factor = 1.0 - exp(-dt / timeConstant)
+        let factor = 1.0 - exp(-frameDt / timeConstant)
 
         smoothedValues[index] += (targetHeight - smoothedValues[index]) * factor
 

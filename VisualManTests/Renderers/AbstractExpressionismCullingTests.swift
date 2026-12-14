@@ -68,9 +68,9 @@ extension BaseSuite {
 
       let (region, kept) = renderer.paintRegion(full: false, strokes: [visible, hidden])
       #expect(kept.count == 1 && kept[0].type == .gestural)
-      #expect(region.x > 0 && region.x + region.width < 1700)
-      #expect(region.y == 0 && region.height == 1700)
-      #expect(region.x.isMultiple(of: 2) && region.width.isMultiple(of: 2))
+      #expect(region.originX > 0 && region.originX + region.width < 1700)
+      #expect(region.originY == 0 && region.height == 1700)
+      #expect(region.originX.isMultiple(of: 2) && region.width.isMultiple(of: 2))
 
       let (whole, all) = renderer.paintRegion(full: true, strokes: [visible, hidden])
       #expect(whole.width == 1700 && whole.height == 1700 && all.count == 2)
@@ -82,12 +82,12 @@ extension BaseSuite {
       renderer.isFirstFrame = false
       renderer.pigmentFullRefreshFrames = 0
       renderer.pigmentBandIndex = 0
-      let whole = Renderer.CanvasRegion(x: 0, y: 0, width: 512, height: 512)
+      let whole = Renderer.CanvasRegion(originX: 0, originY: 0, width: 512, height: 512)
       var rows = [Int](repeating: 0, count: 512)
       for _ in 0..<Renderer.pigmentBands {
         for region in renderer.pigmentRegions(paintRegion: whole, strokes: []) {
-          #expect(region.x == 0 && region.width == 512)
-          for row in region.y..<(region.y + region.height) { rows[row] += 1 }
+          #expect(region.originX == 0 && region.width == 512)
+          for row in region.originY..<(region.originY + region.height) { rows[row] += 1 }
         }
       }
       #expect(rows.allSatisfy { $0 == 1 })
@@ -103,10 +103,13 @@ extension BaseSuite {
       renderer.isFirstFrame = false
       renderer.pigmentFullRefreshFrames = 0
       renderer.pigmentBandIndex = 0
-      let whole = Renderer.CanvasRegion(x: 0, y: 0, width: 512, height: 512)
+      let whole = Renderer.CanvasRegion(originX: 0, originY: 0, width: 512, height: 512)
       let regions = renderer.pigmentRegions(paintRegion: whole, strokes: [Harness.stroke(.gestural)])
-      func covered(_ x: Int, _ y: Int) -> Bool {
-        regions.contains { x >= $0.x && x < $0.x + $0.width && y >= $0.y && y < $0.y + $0.height }
+      func covered(_ pixelX: Int, _ pixelY: Int) -> Bool {
+        regions.contains { region in
+          pixelX >= region.originX && pixelX < region.originX + region.width
+            && pixelY >= region.originY && pixelY < region.originY + region.height
+        }
       }
       #expect(covered(256, 256))
       #expect(!covered(500, 500))
@@ -116,16 +119,16 @@ extension BaseSuite {
       let renderer = try await Harness().renderer
       renderer.canvasSize = 1000
       renderer.smearDirtyHistory = []
-      let whole = Renderer.CanvasRegion(x: 0, y: 0, width: 1000, height: 1000)
+      let whole = Renderer.CanvasRegion(originX: 0, originY: 0, width: 1000, height: 1000)
       #expect(renderer.smearPassRegion(within: whole) == nil)
 
       let stroke = Harness.stroke(.gestural)
       renderer.recordSmearBounds([stroke])
       let region = try #require(renderer.smearPassRegion(within: whole))
       let box = renderer.strokeAabb(stroke)
-      #expect(Float(region.x) <= box.x * 1000 && Float(region.x + region.width) >= box.y * 1000)
-      #expect(Float(region.y) <= box.z * 1000 && Float(region.y + region.height) >= box.w * 1000)
-      #expect(region.x.isMultiple(of: 2) && region.width.isMultiple(of: 2))
+      #expect(Float(region.originX) <= box.x * 1000 && Float(region.originX + region.width) >= box.y * 1000)
+      #expect(Float(region.originY) <= box.z * 1000 && Float(region.originY + region.height) >= box.w * 1000)
+      #expect(region.originX.isMultiple(of: 2) && region.width.isMultiple(of: 2))
 
       for _ in 0..<(Renderer.smearDirtyFrames - 1) { renderer.recordSmearBounds([]) }
       #expect(renderer.smearPassRegion(within: whole) != nil)
@@ -142,17 +145,17 @@ extension BaseSuite {
       renderer.framesSinceSmear = 20
       renderer.lastFrameSkippedPaint = false
       renderer.skippedPaintDt = 0
-      renderer.dt = 1.0 / 120.0
+      renderer.frameDt = 1.0 / 120.0
       #expect(renderer.shouldSkipPaint(split: quiet, fullCanvas: false, isClearing: false))
 
       renderer.lastFrameSkippedPaint = true
       #expect(!renderer.shouldSkipPaint(split: quiet, fullCanvas: false, isClearing: false))
       renderer.lastFrameSkippedPaint = false
 
-      renderer.dt = 1.0 / 30.0
+      renderer.frameDt = 1.0 / 30.0
       renderer.skippedPaintDt = 1.0 / 30.0
       #expect(!renderer.shouldSkipPaint(split: quiet, fullCanvas: false, isClearing: false))
-      renderer.dt = 1.0 / 120.0
+      renderer.frameDt = 1.0 / 120.0
       renderer.skippedPaintDt = 0
 
       let busy = Renderer.SplitStrokes(deposit: [Harness.stroke(.wash)], smear: [])

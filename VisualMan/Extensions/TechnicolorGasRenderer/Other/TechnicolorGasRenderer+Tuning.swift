@@ -40,7 +40,7 @@ extension TechnicolorGasRenderer {
   static let renderTechnicolorHeadroomLamp: Float = 0.5
   static let renderTechnicolorMisregistrationShift: Float = 0.0014
   static let renderTechnicolorMisregistrationRotation: Float = 0.0005
-  static let renderTechnicolorMisregistrationMagnification: Float = 0.0007
+  static let renderTechnicolorMisregistrationScale: Float = 0.0007
   static let renderTechnicolorGateWeave: Float = 0.00575
   static let renderTechnicolorGateWeaveRotation: Float = 0.00127
   static let renderTechnicolorGateJump: Float = 0.0048

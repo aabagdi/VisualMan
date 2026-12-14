@@ -39,7 +39,7 @@ extension TechnicolorGasRenderer {
     let uniforms = DyeMapUniforms(
       gridSize: SIMD2<Float>(Float(gridWidth), Float(gridHeight)),
       traceLimits: SIMD2<Float>(Self.flowMapTraceStepCells, Self.flowMapTraceMaxSteps),
-      dt: dt * Self.advectionTimeScale,
+      advectionDt: frameDt * Self.advectionTimeScale,
       strayCells: Self.dyeMapStrayCells)
     encoder.setComputePipelineState(pipelines.dyeMapAdvanceUnfiltered ?? pipelines.dyeMapAdvance)
     argumentTable.setTexture(dyeVelocityB, index: 0)
@@ -96,7 +96,7 @@ extension TechnicolorGasRenderer {
     let edgeBoost: Float = 0.075 + bass * 0.025 + mid * 0.010
     argumentTable.setAddress(writeUniform(base), index: 0)
     argumentTable.setAddress(writeUniform(edgeBoost), index: 1)
-    let edgeRate = 1.0 - pow(1.0 - Self.dyeEdgeFadeRate, dt * 60.0)
+    let edgeRate = 1.0 - pow(1.0 - Self.dyeEdgeFadeRate, frameDt * 60.0)
     argumentTable.setAddress(writeUniform(SIMD2<Float>(Self.dyeEdgeFadeCells, edgeRate)), index: 2)
     argumentTable.setAddress(writeUniform(decay), index: 3)
     dispatchGrid(encoder: encoder)

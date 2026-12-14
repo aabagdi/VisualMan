@@ -8,12 +8,8 @@
 #include <metal_stdlib>
 using namespace metal;
 
-[[ stitchable ]] float2 albumArtWave(float2 position,
-                                 float time,
-                                 float bassLevel,
-                                 float midLevel,
-                                 float trebleLevel,
-                                 float2 viewSize) {
+[[stitchable]] float2 albumArtWave(float2 position, float time, float bassLevel, float midLevel, float trebleLevel,
+                                   float2 viewSize) {
   float scale = min(viewSize.x, viewSize.y);
   float2 center = viewSize * 0.5;
   float2 toCenter = position - center;
@@ -33,6 +29,6 @@ using namespace metal;
   float shimmerX = sin(normY * 48.0 + time * 11.0) * trebleLevel * scale * 0.02;
   float shimmerY = cos(normX * 40.0 + time * 13.0) * trebleLevel * scale * 0.02;
   position += float2(shimmerX, shimmerY);
-  
+
   return position;
 }

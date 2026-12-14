@@ -23,7 +23,7 @@ struct HapticPatternParts {
           eventType: .hapticContinuous,
           parameters: [
             CHHapticEventParameter(parameterID: .hapticIntensity, value: Float(min(strength, 1))),
-            CHHapticEventParameter(parameterID: .hapticSharpness, value: pulse.sharpness)
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: pulse.sharpness),
           ],
           relativeTime: offset,
           duration: pulse.duration
@@ -39,7 +39,7 @@ struct HapticPatternParts {
                 parameterID: .hapticIntensity,
                 value: min(transient.intensity * Float(strength), 1)
               ),
-              CHHapticEventParameter(parameterID: .hapticSharpness, value: transient.sharpness)
+              CHHapticEventParameter(parameterID: .hapticSharpness, value: transient.sharpness),
             ],
             relativeTime: offset
           )

@@ -22,23 +22,8 @@ extension BaseSuite {
     let model: MusicPlayerViewModel
 
     init() {
-      model = withDependencies { [engine, playlist, selection, usage, snapshotter, recorder, notice] in
-        $0.continuousClock = ImmediateClock()
-        $0.playbackEngine = engine
-        $0.nowPlayingControls = FakeNowPlayingControls()
-        $0[AudioPlaylistManager.self] = playlist
-        $0[VisualizerSelection.self] = selection
-        $0[VisualizerUsageManager.self] = usage
-        $0[VisualizerSnapshotter.self] = snapshotter
-        $0[VisualizerRecorder.self] = recorder
-        $0[RecordingNotice.self] = notice
-      } operation: {
-        withDependencies {
-          $0[PlaybackController.self] = PlaybackController()
-        } operation: {
-          MusicPlayerViewModel(audioSources: .songs("A", "B"), startingIndex: 1)
-        }
-      }
+      model = Self.makeModel(engine: engine, playlist: playlist, selection: selection, usage: usage,
+                             snapshotter: snapshotter, recorder: recorder, notice: notice)
     }
 
     @Test func appearingStartsPlaybackAtTheStartingIndex() async {
@@ -207,40 +192,6 @@ extension BaseSuite {
       }
     }
 
-    @Test func aLateSaveShowsItsResultInThePlayerWhileItIsOnScreen() async {
-      let clock = TestClock()
-
-      await withDependencies {
-        $0.continuousClock = clock
-      } operation: {
-        model.onAppear()
-        recorder.lateSaveHandler?(true)
-        #expect(await waitUntil { model.recordingToast == .saved })
-        #expect(notice.toast == nil)
-
-        await clock.advance(by: .seconds(2))
-        #expect(await waitUntil { model.recordingToast == nil })
-        model.onDisappear()
-      }
-    }
-
-    @Test func aLateSaveShowsItsResultOutsideThePlayerOnceItHasDisappeared() async {
-      let clock = TestClock()
-
-      await withDependencies {
-        $0.continuousClock = clock
-      } operation: {
-        model.onAppear()
-        model.onDisappear()
-        recorder.lateSaveHandler?(false)
-        #expect(await waitUntil { notice.toast == .failed })
-        #expect(model.recordingToast == nil)
-
-        await clock.advance(by: .seconds(2))
-        #expect(await waitUntil { notice.toast == nil })
-      }
-    }
-
     @Test func aSecondRecordingToastStaysForTwoSecondsFromItsOwnStart() async {
       let clock = TestClock()
       var canStart = true
@@ -294,6 +245,91 @@ extension BaseSuite {
 
         await clock.advance(by: .seconds(2))
         #expect(await waitUntil { notice.toast == nil })
+      }
+    }
+  }
+}
+
+extension BaseSuite.MusicPlayerViewModelTests {
+  @Test func aLateSaveShowsItsResultInThePlayerWhileItIsOnScreen() async {
+    let clock = TestClock()
+
+    await withDependencies {
+      $0.continuousClock = clock
+    } operation: {
+      model.onAppear()
+      recorder.lateSaveHandler?(true)
+      #expect(await waitUntil { model.recordingToast == .saved })
+      #expect(notice.toast == nil)
+
+      await clock.advance(by: .seconds(2))
+      #expect(await waitUntil { model.recordingToast == nil })
+      model.onDisappear()
+    }
+  }
+
+  @Test func aLateSaveShowsItsResultOutsideThePlayerOnceItHasDisappeared() async {
+    let clock = TestClock()
+
+    await withDependencies {
+      $0.continuousClock = clock
+    } operation: {
+      model.onAppear()
+      model.onDisappear()
+      recorder.lateSaveHandler?(false)
+      #expect(await waitUntil { notice.toast == .failed })
+      #expect(model.recordingToast == nil)
+
+      await clock.advance(by: .seconds(2))
+      #expect(await waitUntil { notice.toast == nil })
+    }
+  }
+
+  @Test func aLateSaveStillShowsItsResultAfterThePlayerIsReleased() async {
+    let clock = TestClock()
+
+    await withDependencies {
+      $0.continuousClock = clock
+    } operation: {
+      var released: MusicPlayerViewModel? = Self.makeModel(
+        engine: engine, playlist: playlist, selection: selection, usage: usage,
+        snapshotter: snapshotter, recorder: recorder, notice: notice)
+      weak let weakModel = released
+      released?.onAppear()
+      released?.onDisappear()
+      released = nil
+      #expect(weakModel == nil)
+
+      recorder.lateSaveHandler?(true)
+      #expect(await waitUntil { notice.toast == .saved })
+      #expect(model.recordingToast == nil)
+
+      await clock.advance(by: .seconds(2))
+      #expect(await waitUntil { notice.toast == nil })
+    }
+  }
+}
+
+extension BaseSuite.MusicPlayerViewModelTests {
+  fileprivate static func makeModel(engine: FakePlaybackEngine, playlist: AudioPlaylistManager,
+                                    selection: VisualizerSelection, usage: VisualizerUsageManager,
+                                    snapshotter: VisualizerSnapshotter, recorder: VisualizerRecorder,
+                                    notice: RecordingNotice) -> MusicPlayerViewModel {
+    withDependencies { [engine, playlist, selection, usage, snapshotter, recorder, notice] in
+      $0.continuousClock = ImmediateClock()
+      $0.playbackEngine = engine
+      $0.nowPlayingControls = FakeNowPlayingControls()
+      $0[AudioPlaylistManager.self] = playlist
+      $0[VisualizerSelection.self] = selection
+      $0[VisualizerUsageManager.self] = usage
+      $0[VisualizerSnapshotter.self] = snapshotter
+      $0[VisualizerRecorder.self] = recorder
+      $0[RecordingNotice.self] = notice
+    } operation: {
+      withDependencies {
+        $0[PlaybackController.self] = PlaybackController()
+      } operation: {
+        MusicPlayerViewModel(audioSources: .songs("A", "B"), startingIndex: 1)
       }
     }
   }

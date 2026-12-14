@@ -17,20 +17,20 @@ struct AlbumArtWaveVisualizerView: View {
   private static let placeholder = UIImage(resource: .artPlaceholder)
 
   var body: some View {
-    GeometryReader { g in
+    GeometryReader { geometry in
       TimelineView(.animation) { timeline in
         Image(uiImage: albumArt ?? Self.placeholder)
           .resizable()
           .scaledToFill()
           .scaleEffect(1.2)
-          .frame(width: g.size.width, height: g.size.height)
+          .frame(width: geometry.size.width, height: geometry.size.height)
           .albumArtWaveShader(time: audio.time,
                               smoothedBass: audio.bass,
                               smoothedMid: audio.mid,
                               smoothedHigh: audio.high)
           .onChange(of: timeline.date) { oldValue, newValue in
-            let dt = min(Float(newValue.timeIntervalSince(oldValue)), 1.0 / 30.0)
-            audio.update(from: audioManager.audioLevels, dt: dt)
+            let frameDt = min(Float(newValue.timeIntervalSince(oldValue)), 1.0 / 30.0)
+            audio.update(from: audioManager.audioLevels, frameDt: frameDt)
           }
           .ignoresSafeArea()
       }

@@ -32,7 +32,7 @@ struct AlbumDetailView: View {
       ($0.discNumber, $0.albumTrackNumber) < ($1.discNumber, $1.albumTrackNumber)
     }
     let discNumbers = Set(sortedSongs.map(\.discNumber)).sorted()
-    
+
     List {
       Section {
         VStack(spacing: 12) {
@@ -44,13 +44,13 @@ struct AlbumDetailView: View {
             .frame(maxWidth: 300)
             .accessibilityHidden(true)
             .accessibilityIgnoresInvertColors()
-          
+
           VStack(spacing: 4) {
             Text(album.representativeItem?.albumTitle ?? String(localized: "Unknown"))
               .font(.title2)
               .fontWeight(.semibold)
               .multilineTextAlignment(.center)
-            
+
             if album.representativeItem?.isCompilation == true {
               Text("Various Artists")
                 .font(.body)
@@ -60,7 +60,7 @@ struct AlbumDetailView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
             }
-            
+
             HStack {
               Text(album.representativeItem?.genre ?? String(localized: "Unknown"))
               Text("•")
@@ -75,7 +75,7 @@ struct AlbumDetailView: View {
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
       }
-      
+
       ForEach(discNumbers, id: \.self) { disc in
         Section {
           ForEach(
@@ -112,13 +112,13 @@ struct AlbumDetailView: View {
             .foregroundStyle(.secondary)
             .frame(minWidth: 20, alignment: .center)
         }
-              
+
         VStack(alignment: .leading, spacing: 2) {
           Text(song.title ?? String(localized: "Unknown"))
             .font(.body)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
             .foregroundStyle(isCurrentSong ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                
+
           if album.representativeItem?.isCompilation == true,
              let artist = song.artist {
             Text(artist)
@@ -127,9 +127,9 @@ struct AlbumDetailView: View {
               .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
           }
         }
-              
+
         Spacer()
-              
+
         if let duration = song.playbackDuration.formattedDuration() {
           Text(duration)
             .font(.subheadline)

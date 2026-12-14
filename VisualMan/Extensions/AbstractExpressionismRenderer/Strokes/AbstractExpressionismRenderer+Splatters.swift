@@ -22,9 +22,9 @@ extension AbstractExpressionismRenderer {
     }
     var best = candidates[0]
     var bestDist: Float = -1
-    for c in candidates {
-      let d = recentSplats.map { simd_distance_squared($0, c) }.min() ?? 1
-      if d > bestDist { bestDist = d; best = c }
+    for candidate in candidates {
+      let nearestDistance = recentSplats.map { simd_distance_squared($0, candidate) }.min() ?? 1
+      if nearestDistance > bestDist { bestDist = nearestDistance; best = candidate }
     }
     recentSplats.append(best)
     if recentSplats.count > Self.splatHistoryLimit {
@@ -56,11 +56,12 @@ extension AbstractExpressionismRenderer {
     return (radius, opacityBase + high * 0.06)
   }
 
-  private func splatterShape(radius: Float, at p: SIMD2<Float>, burstRoll: Float) -> (variant: Float, angle: Float) {
+  private func splatterShape(radius: Float, at position: SIMD2<Float>, burstRoll: Float)
+  -> (variant: Float, angle: Float) {
     if radius < 0.012 {
       return (burstRoll < 0.50 ? 2.0 : 0.0, 0)
     } else if burstRoll < 0.15 {
-      let local = localStrokeAngle(at: p)
+      let local = localStrokeAngle(at: position)
       let angle = (nextSeed() < 0.60)
         ? local + (nextSeed() - 0.5) * 0.8
         : nextSeed() * .pi * 2
@@ -74,14 +75,14 @@ extension AbstractExpressionismRenderer {
 
   private func makeSplatterStroke(high: Float, focus: SIMD2<Float>,
                                   burstShapeRoll: Float, burstTypeRoll: Float) -> AbExStroke {
-    let (x, y) = splatterPosition(focus: focus)
+    let (splatX, splatY) = splatterPosition(focus: focus)
     let (radius, opacity) = splatterSizeAndOpacity(high: high)
-    let (shapeVariant, angle) = splatterShape(radius: radius, at: SIMD2(x, y), burstRoll: burstShapeRoll)
+    let (shapeVariant, angle) = splatterShape(radius: radius, at: SIMD2(splatX, splatY), burstRoll: burstShapeRoll)
     let bristleSeed = nextSeed() * 100
-    let color = pickColorBiased(at: SIMD2(x, y))
+    let color = pickColorBiased(at: SIMD2(splatX, splatY))
     let dur = pickDurability(permanentChance: 0.12, stickyChance: 0.28)
     return AbExStroke(
-      posAngle: SIMD4(x, y, angle, radius),
+      posAngle: SIMD4(splatX, splatY, angle, radius),
       sizeOpacity: SIMD4(burstTypeRoll, opacity, bristleSeed, AbExStrokeType.splatter.shaderValue),
       color: SIMD4(color.x, color.y, color.z,
                    packColorW(shape: shapeVariant, durability: dur) + color.w),
@@ -130,7 +131,7 @@ extension AbstractExpressionismRenderer {
       rollPearlescent(&mainStroke)
       let mainRadius = mainStroke.posAngle.w
       strokes.append(mainStroke)
-      
+
       let landed = SIMD2(mainStroke.posAngle.x, mainStroke.posAngle.y)
       depositDensity(at: landed, weight: Self.splatDensityWeight(typeRoll: burstTypeRoll))
 

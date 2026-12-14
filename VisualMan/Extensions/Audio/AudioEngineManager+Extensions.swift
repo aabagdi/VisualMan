@@ -148,12 +148,12 @@ extension AudioEngineManager {
       }
     }
   }
-  
+
   func stopNowPlayingTimer() {
     nowPlayingTask?.cancel()
     nowPlayingTask = nil
   }
-  
+
   func startDisplayLink() {
     stopDisplayLink()
     stopPauseDecay()
@@ -181,7 +181,7 @@ extension AudioEngineManager {
       }
     }
   }
-  
+
   func stopDisplayLink() {
     displayLinkTask?.cancel()
     displayLinkTask = nil
@@ -189,7 +189,7 @@ extension AudioEngineManager {
     displayLinkStream = nil
     hapticsManager.halt()
   }
-  
+
   private func updateTime() {
     guard let anchor = renderedPlaybackAnchor() else { return }
     let newTime = anchor.position
@@ -250,7 +250,7 @@ extension AudioEngineManager {
       try session.setActive(false, options: .notifyOthersOnDeactivation)
     }
   }
-  
+
   func startPauseDecay() {
     stopPauseDecay()
     let stream = DisplayLinkStream()
@@ -313,19 +313,19 @@ extension AudioEngineManager {
 
     let wasPlaying = playbackState == .playing
     playbackState = .seeking
-    
+
     currentPlaybackID = uuid()
-    
+
     let sampleRate = audioFile.fileFormat.sampleRate
     let newFrame = AVAudioFramePosition(time * sampleRate)
-    
+
     let clampedFrame = max(0, min(newFrame, audioFile.length))
-    
+
     lastSeekFrame = clampedFrame
     hapticsManager.resync(at: Double(clampedFrame) / sampleRate)
-    
+
     player.stop()
-    
+
     if clampedFrame < audioFile.length {
       let playbackID = currentPlaybackID
       player.scheduleSegment(
@@ -339,7 +339,7 @@ extension AudioEngineManager {
           self?.handleScheduledAudioFinished(playbackID: playbackID)
         }
       }
-      
+
       if wasPlaying {
         if startPlayerIfEngineRunning() {
           playbackState = .playing
@@ -352,7 +352,7 @@ extension AudioEngineManager {
       } else {
         playbackState = .paused
       }
-      
+
       currentTime = time
     } else {
       currentTime = duration

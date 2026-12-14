@@ -15,7 +15,7 @@ extension BaseSuite {
   @Suite struct GameOfLifeDisplayTests {
     @Test func fingerWarmsTheContactPatchOnly() async throws {
       let harness = try await GameOfLifeRendererHarness()
-      try harness.runWarmth(seconds: 1, params: harness.rippleParams(pressed: true, dt: 1.0 / 60.0))
+      try harness.runWarmth(seconds: 1, params: harness.rippleParams(pressed: true, rippleDt: 1.0 / 60.0))
       let warmth = try harness.warmth()
       let press = GameOfLifeRendererHarness.pressCell
       let centre = harness.value(warmth, cellX: press.x, cellY: press.y)
@@ -26,9 +26,9 @@ extension BaseSuite {
     @Test func warmthFadesAfterTheFingerLifts() async throws {
       let harness = try await GameOfLifeRendererHarness()
       let press = GameOfLifeRendererHarness.pressCell
-      try harness.runWarmth(seconds: 1, params: harness.rippleParams(pressed: true, dt: 1.0 / 60.0))
+      try harness.runWarmth(seconds: 1, params: harness.rippleParams(pressed: true, rippleDt: 1.0 / 60.0))
       let heated = harness.value(try harness.warmth(), cellX: press.x, cellY: press.y)
-      try harness.runWarmth(seconds: 5, params: harness.rippleParams(pressed: false, dt: 1.0 / 60.0))
+      try harness.runWarmth(seconds: 5, params: harness.rippleParams(pressed: false, rippleDt: 1.0 / 60.0))
       let cooled = harness.value(try harness.warmth(), cellX: press.x, cellY: press.y)
       #expect(cooled > 0 && cooled < heated * 0.5)
     }
@@ -48,7 +48,7 @@ extension BaseSuite {
 
     @Test func viewTablesLoadAtFullSize() async throws {
       let tables = try await GameOfLifeRendererHarness().renderer.viewTables
-      for table in [tables.off, tables.on] {
+      for table in [tables.offTable, tables.onTable] {
         #expect(table.textureType == .type3D)
         #expect(table.width == 49 && table.height == 17 && table.depth == 17)
       }

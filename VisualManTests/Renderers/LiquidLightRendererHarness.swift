@@ -37,22 +37,18 @@ struct LiquidLightRendererHarness {
                          format: MTLPixelFormat? = nil) throws -> (MTLTexture, MTLTexture) {
     let descriptor = LiquidLightRenderer.phaseTextureDescriptor(width: width, height: height)
     if let format { descriptor.pixelFormat = format }
-    let a = try #require(renderer.device.makeTexture(descriptor: descriptor))
-    let b = try #require(renderer.device.makeTexture(descriptor: descriptor))
-    renderer.residencySet.addAllocation(a)
-    renderer.residencySet.addAllocation(b)
+    let firstPhase = try #require(renderer.device.makeTexture(descriptor: descriptor))
+    let secondPhase = try #require(renderer.device.makeTexture(descriptor: descriptor))
+    renderer.residencySet.addAllocation(firstPhase)
+    renderer.residencySet.addAllocation(secondPhase)
     renderer.residencySet.commit()
     renderer.simWidth = width
     renderer.simHeight = height
-    return (a, b)
+    return (firstPhase, secondPhase)
   }
 
   func frame(_ encode: (GPUComputeEncoder) -> Void) throws {
-    var encoder = renderer.beginFrame()
-    for _ in 0..<300 where encoder == nil {
-      encoder = renderer.beginFrame()
-    }
-    let ready = try #require(encoder)
+    let ready = try GPUTextureTransfer.beginFrame(of: renderer)
     ready.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
     encode(ready)
     ready.endEncoding()
@@ -65,9 +61,9 @@ struct LiquidLightRendererHarness {
   }
 
   @discardableResult
-  func relax(from a: MTLTexture, scratch b: MTLTexture, steps: Int) throws -> MTLTexture {
-    var src = a
-    var dst = b
+  func relax(from phase: MTLTexture, scratch scratchPhase: MTLTexture, steps: Int) throws -> MTLTexture {
+    var src = phase
+    var dst = scratchPhase
     var remaining = steps
     while remaining > 0 {
       let batch = min(remaining, 50)
@@ -89,13 +85,13 @@ struct LiquidLightRendererHarness {
     return (0..<4).map { mean(channel(values, $0, of: 4)) }
   }
 
-  func elapse(_ dt: Double) {
+  func elapse(_ frameDt: Double) {
     if renderer.lastFrameTime == 0 { renderer.lastFrameTime = clock.time }
-    clock.advance(by: dt)
+    clock.advance(by: frameDt)
   }
 
-  func step(audio: SIMD3<Float> = .zero, dt: Double = 1.0 / 60.0) -> SIMD3<Float> {
-    elapse(dt)
+  func step(audio: SIMD3<Float> = .zero, frameDt: Double = 1.0 / 60.0) -> SIMD3<Float> {
+    elapse(frameDt)
     return renderer.processAudio(bass: audio.x, mid: audio.y, high: audio.z)
   }
 
@@ -103,9 +99,10 @@ struct LiquidLightRendererHarness {
                     width: Int = drawableWidth, height: Int = drawableHeight) throws -> MTLTexture {
     var output: MTLTexture?
     for _ in 0..<count {
+      try GPUTextureTransfer.waitForFreeSlot(of: renderer)
       elapse(1.0 / 60.0)
-      guard let texture = renderer.encodeFrame(bass: audio.x, mid: audio.y, high: audio.z,
-                                               drawableWidth: width, drawableHeight: height) else { continue }
+      let texture = try #require(renderer.encodeFrame(bass: audio.x, mid: audio.y, high: audio.z,
+                                                      drawableWidth: width, drawableHeight: height))
       renderer.commitCompute()
       output = texture
     }

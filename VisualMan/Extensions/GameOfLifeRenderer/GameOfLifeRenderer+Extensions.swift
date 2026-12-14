@@ -45,11 +45,11 @@ extension GameOfLifeRenderer {
     desc.usage = [.shaderRead, .shaderWrite]
     desc.storageMode = .shared
 
-    guard let a = device.makeTexture(descriptor: desc),
-          let b = device.makeTexture(descriptor: desc) else {
+    guard let simA = device.makeTexture(descriptor: desc),
+          let simB = device.makeTexture(descriptor: desc) else {
       return nil
     }
-    return (a, b)
+    return (simA, simB)
   }
 
   struct WarmUpTextures {
@@ -93,7 +93,7 @@ extension GameOfLifeRenderer {
       return nil
     }
     return WarmUpTextures(simA: dummySimA, simB: dummySimB, display: dummyDisplay,
-                          gapA: ripple.a, gapB: ripple.b, press: ripple.press, lineLoad: lineLoad,
+                          gapA: ripple.gapA, gapB: ripple.gapB, press: ripple.press, lineLoad: lineLoad,
                           warmthA: ripple.warmthA, warmthB: ripple.warmthB,
                           bendCoarse: ripple.bendCoarse, bendDelta: ripple.bendDelta)
   }
@@ -182,8 +182,8 @@ extension GameOfLifeRenderer {
     argumentTable.setTexture(textures.gapB, index: 2)
     argumentTable.setTexture(textures.lineLoad, index: 3)
     argumentTable.setTexture(textures.warmthB, index: 4)
-    argumentTable.setTexture(viewTables.off, index: 5)
-    argumentTable.setTexture(viewTables.on, index: 6)
+    argumentTable.setTexture(viewTables.offTable, index: 5)
+    argumentTable.setTexture(viewTables.onTable, index: 6)
     argumentTable.setAddress(writeUniform(params), index: 0)
     let renderTG = MTLSize(width: 16, height: 16, depth: 1)
     let renderGrid = MTLSize(width: textures.display.width, height: textures.display.height, depth: 1)
@@ -193,7 +193,7 @@ extension GameOfLifeRenderer {
   func encodeRippleWarmUpPasses(encoder: GPUComputeEncoder, textures: WarmUpTextures) {
     let simTG = MTLSize(width: 16, height: 16, depth: 1)
     let simGrid = MTLSize(width: textures.simA.width, height: textures.simA.height, depth: 1)
-    let rippleParams = GameOfLifeRippleParams(dt: Self.rippleStepSeconds, gridWidth: 64, gridHeight: 64)
+    let rippleParams = GameOfLifeRippleParams(rippleDt: Self.rippleStepSeconds, gridWidth: 64, gridHeight: 64)
     let rippleAddress = writeUniform(rippleParams)
 
     encoder.setComputePipelineState(pressPipeline)
@@ -251,14 +251,15 @@ extension GameOfLifeRenderer {
         sharedEvent.wait(untilSignaledValue: targetValue, timeoutMS: 1000)
       }
     }
-    let w = simWidth
-    let h = simHeight
-    var pixels = [UInt8](repeating: 0, count: w * h * 2)
+    let gridWidth = simWidth
+    let gridHeight = simHeight
+    var pixels = [UInt8](repeating: 0, count: gridWidth * gridHeight * 2)
 
-    for y in 0..<h {
-      for x in 0..<w {
-        let idx = (y * w + x) * 2
-        let hash = UInt32(truncatingIfNeeded: x) &* 374761393 &+ UInt32(truncatingIfNeeded: y) &* 668265263 &+ 12345
+    for row in 0..<gridHeight {
+      for column in 0..<gridWidth {
+        let idx = (row * gridWidth + column) * 2
+        let hash = UInt32(truncatingIfNeeded: column) &* 374761393
+          &+ UInt32(truncatingIfNeeded: row) &* 668265263 &+ 12345
         let rng = Float((hash ^ (hash >> 13)) &* 1274126177 & 0x00FFFFFF) / Float(0x00FFFFFF)
         if rng < 0.25 {
           pixels[idx] = 255
@@ -268,8 +269,8 @@ extension GameOfLifeRenderer {
     }
 
     let region = MTLRegion(origin: MTLOrigin(x: 0, y: 0, z: 0),
-                           size: MTLSize(width: w, height: h, depth: 1))
-    simA.replace(region: region, mipmapLevel: 0, withBytes: &pixels, bytesPerRow: w * 2)
+                           size: MTLSize(width: gridWidth, height: gridHeight, depth: 1))
+    simA.replace(region: region, mipmapLevel: 0, withBytes: &pixels, bytesPerRow: gridWidth * 2)
   }
 }
 

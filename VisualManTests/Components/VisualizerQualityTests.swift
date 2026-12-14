@@ -20,7 +20,7 @@ extension BaseSuite {
       ("iPhone14,5", .balanced),
       ("iPhone15,4", .balanced),
       ("iPhone16,1", .full),
-      ("iPhone18,1", .full)
+      ("iPhone18,1", .full),
     ])
     func iPhonesFollowTheirGeneration(identifier: String, expected: VisualizerQuality) {
       let low = VisualizerQuality.recommended(modelIdentifier: identifier, physicalMemory: 4 * Self.gigabyte)
@@ -34,7 +34,7 @@ extension BaseSuite {
       ("iPad14,1", 6, .balanced),
       ("iPad16,3", 8, .full),
       ("arm64", 16, .full),
-      ("", 3, .light)
+      ("", 3, .light),
     ])
     func otherDevicesFollowTheirMemory(identifier: String, gigabytes: UInt64, expected: VisualizerQuality) {
       let level = VisualizerQuality.recommended(

@@ -10,7 +10,6 @@ import Dependencies
 import Foundation
 import Metal
 import Observation
-import Photos
 import Sharing
 import UIKit
 import os
@@ -196,35 +195,11 @@ final class VisualizerRecorder {
   private func stopForTermination() {
     #if !targetEnvironment(simulator)
     guard let session = detachSession() else { return }
-    let url = session.writer.url
-    let finished = DispatchSemaphore(value: 0)
-    let completed = OSAllocatedUnfairLock(initialState: false)
-    session.writer.finish { success in
-      completed.withLock { $0 = success }
-      finished.signal()
-    }
-    guard finished.wait(timeout: .now() + Self.terminationFinishTimeout) == .success,
-          completed.withLock({ $0 }) else {
-      recordingLogger.info("Recording left for recovery at termination")
-      return
-    }
-    let saved = DispatchSemaphore(value: 0)
-    PHPhotoLibrary.shared().performChanges({
-      PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: url, options: nil)
-    }, completionHandler: { success, error in
-      if success {
-        try? FileManager.default.removeItem(at: url)
-      } else if let error {
-        recordingLogger.error("Could not save at termination: \(error.localizedDescription, privacy: .public)")
-      }
-      saved.signal()
-    })
-    _ = saved.wait(timeout: .now() + Self.terminationSaveTimeout)
+    session.writer.finish { _ in }
+    recordingLogger.info("Recording left for recovery at termination")
     #endif
   }
 
-  private static let terminationFinishTimeout: Double = 2.5
-  private static let terminationSaveTimeout: Double = 2
   private static let finishTimeout: Double = 4
   nonisolated private static let abandonedExtension = "saved"
 

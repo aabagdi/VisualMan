@@ -17,7 +17,7 @@ extension LiquidLightRenderer {
     let bassBaseline: Float = 0.08
     let bassUpTau: Float = 0.06
     let bassDownTau: Float = 0.20
-    let bassA = 1 - exp(-dt / (bass > smoothedBass ? bassUpTau : bassDownTau))
+    let bassA = 1 - exp(-frameDt / (bass > smoothedBass ? bassUpTau : bassDownTau))
     smoothedBass += (bass - smoothedBass) * bassA
 
     if wallClock >= nextPipetteMoveWallTime {
@@ -44,16 +44,16 @@ extension LiquidLightRenderer {
 
   private func insideBeam(_ pos: SIMD2<Float>) -> SIMD2<Float> {
     let halfExtent = visibleHalfExtent
-    var p = pos.clamped(lowerBound: -halfExtent * 0.85, upperBound: halfExtent * 0.85)
+    var point = pos.clamped(lowerBound: -halfExtent * 0.85, upperBound: halfExtent * 0.85)
     let maxRadius = Self.apertureRadius * 0.78
-    let r = (p.x * p.x + p.y * p.y).squareRoot()
-    if r > maxRadius { p *= maxRadius / r }
-    return p
+    let distance = (point.x * point.x + point.y * point.y).squareRoot()
+    if distance > maxRadius { point *= maxRadius / distance }
+    return point
   }
 
   private func hashUnit(_ salt: Float) -> Float {
-    let v = sin(Float(frameNumber) * 0.6180339 * salt * 12.9898) * 43758.5453
-    return v - v.rounded(.down)
+    let hashed = sin(Float(frameNumber) * 0.6180339 * salt * 12.9898) * 43758.5453
+    return hashed - hashed.rounded(.down)
   }
 
   private var visibleHalfExtent: SIMD2<Float> {
@@ -90,18 +90,18 @@ extension LiquidLightRenderer {
     let slot = Int(sharedEvent.signaledValue % UInt64(Self.probeSlots))
     let probes = (probeBuffer.contents() + slot * Self.probeSlotStride)
       .bindMemory(to: SIMD4<Float>.self, capacity: Self.probeCount)
-    let d = pos - pipettePos
+    let offset = pos - pipettePos
     var index = 0
-    if abs(d.x) > Self.dripScatter * 0.5 || abs(d.y) > Self.dripScatter * 0.5 {
-      index = abs(d.x) >= abs(d.y) ? (d.x > 0 ? 1 : 2) : (d.y > 0 ? 3 : 4)
+    if abs(offset.x) > Self.dripScatter * 0.5 || abs(offset.y) > Self.dripScatter * 0.5 {
+      index = abs(offset.x) >= abs(offset.y) ? (offset.x > 0 ? 1 : 2) : (offset.y > 0 ? 3 : 4)
     }
     return probes[index]
   }
 
   static var probeSlotStride: Int { probeCount * MemoryLayout<SIMD4<Float>>.stride }
 
-  func dropAge(_ i: Int) -> Float? {
-    let birth = drops[i].z
+  func dropAge(_ slot: Int) -> Float? {
+    let birth = drops[slot].z
     let age = wallClock - birth
     guard birth >= 0, age >= 0, age <= Self.dropLifetime else { return nil }
     return age
@@ -109,20 +109,20 @@ extension LiquidLightRenderer {
 
   func dropStateUniforms() -> LiquidLightDropState {
     let longSide = Float(max(simWidth, simHeight))
-    func state(_ i: Int) -> SIMD4<Float> {
-      guard let age = dropAge(i) else { return .zero }
-      let sign: Float = dropSizes[i] < 0 ? -1 : 1
-      return SIMD4<Float>(abs(dropSizes[i]) * longSide, sign, age, dropSwellGains[i])
+    func state(_ slot: Int) -> SIMD4<Float> {
+      guard let age = dropAge(slot) else { return .zero }
+      let sign: Float = dropSizes[slot] < 0 ? -1 : 1
+      return SIMD4<Float>(abs(dropSizes[slot]) * longSide, sign, age, dropSwellGains[slot])
     }
-    return LiquidLightDropState(s0: state(0), s1: state(1), s2: state(2), s3: state(3))
+    return LiquidLightDropState(state0: state(0), state1: state(1), state2: state(2), state3: state(3))
   }
 
   func rippleUniforms() -> LiquidLightDrops {
-    func ripple(_ i: Int) -> SIMD4<Float> {
-      guard let age = dropAge(i) else { return SIMD4<Float>(0, 0, -1, 0) }
-      return SIMD4<Float>(drops[i].x, drops[i].y, age, abs(dropSizes[i]))
+    func ripple(_ slot: Int) -> SIMD4<Float> {
+      guard let age = dropAge(slot) else { return SIMD4<Float>(0, 0, -1, 0) }
+      return SIMD4<Float>(drops[slot].x, drops[slot].y, age, abs(dropSizes[slot]))
     }
-    return LiquidLightDrops(d0: ripple(0), d1: ripple(1), d2: ripple(2), d3: ripple(3))
+    return LiquidLightDrops(ripple0: ripple(0), ripple1: ripple(1), ripple2: ripple(2), ripple3: ripple(3))
   }
 
   func probePipette(encoder: GPUComputeEncoder, phase: MTLTexture) {

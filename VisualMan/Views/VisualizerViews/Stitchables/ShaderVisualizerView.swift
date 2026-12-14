@@ -20,8 +20,8 @@ struct ShaderVisualizerView: View {
       Rectangle()
         .stitchableShader(shader, audio: audio)
         .onChange(of: timeline.date) { oldValue, newValue in
-          let dt = min(Float(newValue.timeIntervalSince(oldValue)), 1.0 / 30.0)
-          audio.update(from: audioManager.audioLevels, dt: dt)
+          let frameDt = min(Float(newValue.timeIntervalSince(oldValue)), 1.0 / 30.0)
+          audio.update(from: audioManager.audioLevels, frameDt: frameDt)
         }
         .ignoresSafeArea()
     }

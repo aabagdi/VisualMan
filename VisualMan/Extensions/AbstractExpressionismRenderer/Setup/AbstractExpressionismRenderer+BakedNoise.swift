@@ -13,7 +13,7 @@ extension AbstractExpressionismRenderer {
 
   func rebuildNoiseTextures(size: Int) -> Bool {
     for old in [grainNoiseTexture, fieldNoiseTexture] {
-      if let t = old { pendingTextureReleases.append((frame: frameNumber, texture: t)) }
+      if let oldTexture = old { pendingTextureReleases.append((frame: frameNumber, texture: oldTexture)) }
     }
     grainNoiseTexture = nil
     fieldNoiseTexture = nil

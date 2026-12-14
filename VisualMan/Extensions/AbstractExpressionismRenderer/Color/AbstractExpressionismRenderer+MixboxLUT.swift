@@ -61,16 +61,16 @@ extension AbstractExpressionismRenderer {
       let body = (offset + 8)..<(offset + 8 + length)
       guard body.upperBound <= png.count else { break }
       if type == chunkIHDR {
-        let w = Int(readUInt32(png, body.lowerBound))
-        let h = Int(readUInt32(png, body.lowerBound + 4))
+        let width = Int(readUInt32(png, body.lowerBound))
+        let height = Int(readUInt32(png, body.lowerBound + 4))
         let bitDepth = png[body.lowerBound + 8]
         let colourType = png[body.lowerBound + 9]
         let interlace = png[body.lowerBound + 12]
-        headerOK = (w == lutSize && h == lutSize && bitDepth == 8
+        headerOK = (width == lutSize && height == lutSize && bitDepth == 8
                     && colourType == 6 && interlace == 0)
         if !headerOK {
           logger.error("""
-            Mixbox LUT layout unexpected: \(w)x\(h) depth \(bitDepth) \
+            Mixbox LUT layout unexpected: \(width)x\(height) depth \(bitDepth) \
             type \(colourType) interlace \(interlace)
             """)
           return nil
@@ -95,8 +95,9 @@ extension AbstractExpressionismRenderer {
     return unfilterPNGRows(raw)
   }
 
-  nonisolated private static func readUInt32(_ d: Data, _ at: Int) -> UInt32 {
-    (UInt32(d[at]) << 24) | (UInt32(d[at + 1]) << 16) | (UInt32(d[at + 2]) << 8) | UInt32(d[at + 3])
+  nonisolated private static func readUInt32(_ data: Data, _ offset: Int) -> UInt32 {
+    (UInt32(data[offset]) << 24) | (UInt32(data[offset + 1]) << 16)
+      | (UInt32(data[offset + 2]) << 8) | UInt32(data[offset + 3])
   }
 
   nonisolated private static func unfilterPNGRows(_ raw: Data) -> [UInt8]? {
@@ -109,50 +110,57 @@ extension AbstractExpressionismRenderer {
     var out = [UInt8](repeating: 0, count: stride * size)
     let src = [UInt8](raw)
     var pos = 0
-    for y in 0..<size {
+    for row in 0..<size {
       let filter = src[pos]; pos += 1
-      let rowStart = y * stride
+      let rowStart = row * stride
       let prevStart = rowStart - stride
-      for x in 0..<stride {
-        let v = src[pos + x]
-        let a = x >= 4 ? Int(out[rowStart + x - 4]) : 0
-        let b = y > 0 ? Int(out[prevStart + x]) : 0
-        let c = (x >= 4 && y > 0) ? Int(out[prevStart + x - 4]) : 0
+      for byteIndex in 0..<stride {
+        let filteredByte = src[pos + byteIndex]
+        let left = byteIndex >= 4 ? Int(out[rowStart + byteIndex - 4]) : 0
+        let above = row > 0 ? Int(out[prevStart + byteIndex]) : 0
+        let upperLeft = (byteIndex >= 4 && row > 0) ? Int(out[prevStart + byteIndex - 4]) : 0
         let predictor: Int
         switch filter {
         case 0: predictor = 0
-        case 1: predictor = a
-        case 2: predictor = b
-        case 3: predictor = (a + b) / 2
+        case 1: predictor = left
+        case 2: predictor = above
+        case 3: predictor = (left + above) / 2
         default:
-          let p = a + b - c
-          let pa = abs(p - a), pb = abs(p - b), pc = abs(p - c)
-          predictor = (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c)
+          let paethEstimate = left + above - upperLeft
+          let leftDistance = abs(paethEstimate - left)
+          let aboveDistance = abs(paethEstimate - above)
+          let upperLeftDistance = abs(paethEstimate - upperLeft)
+          predictor = (leftDistance <= aboveDistance && leftDistance <= upperLeftDistance)
+            ? left : (aboveDistance <= upperLeftDistance ? above : upperLeft)
         }
-        out[rowStart + x] = UInt8((Int(v) + predictor) & 0xFF)
+        out[rowStart + byteIndex] = UInt8((Int(filteredByte) + predictor) & 0xFF)
       }
       pos += stride
     }
     return out
   }
-  
+
   nonisolated private static func orientMixboxLUT(_ pixels: inout [UInt8]) {
     let size = lutSize
     let bytesPerRow = size * 4
     let bottomLeftBlue = pixels[(size - 1) * bytesPerRow + 2]
     if pixels[2] < 26 && bottomLeftBlue >= 26 {
       var flipped = [UInt8](repeating: 0, count: pixels.count)
-      for y in 0..<size {
-        let s = (size - 1 - y) * bytesPerRow
-        let d = y * bytesPerRow
-        flipped.replaceSubrange(d..<(d + bytesPerRow), with: pixels[s..<(s + bytesPerRow)])
+      for row in 0..<size {
+        let sourceStart = (size - 1 - row) * bytesPerRow
+        let destinationStart = row * bytesPerRow
+        flipped.replaceSubrange(destinationStart..<(destinationStart + bytesPerRow),
+                                with: pixels[sourceStart..<(sourceStart + bytesPerRow)])
       }
       pixels = flipped
       logger.info("Mixbox LUT rows were bottom-up; flipped to top-left origin")
     }
-    let u = 128 * bytesPerRow + 326 * 4
+    let ultramarineOffset = 128 * bytesPerRow + 326 * 4
     let topLeft = "(\(pixels[0]),\(pixels[1]),\(pixels[2]))"
-    let ultra = "(\(pixels[u]),\(pixels[u + 1]),\(pixels[u + 2]))"
+    let ultraRed = pixels[ultramarineOffset]
+    let ultraGreen = pixels[ultramarineOffset + 1]
+    let ultraBlue = pixels[ultramarineOffset + 2]
+    let ultra = "(\(ultraRed),\(ultraGreen),\(ultraBlue))"
     logger.info("Mixbox LUT check: top-left=\(topLeft) ultramarine texel=\(ultra)")
   }
 }

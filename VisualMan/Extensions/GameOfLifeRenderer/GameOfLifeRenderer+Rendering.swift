@@ -78,9 +78,9 @@ extension GameOfLifeRenderer {
   (shouldStep: Bool, params: GameOfLifeParams) {
     let now = frameClock()
     if lastFrameTime == 0 {
-      dt = 1.0 / 60.0
+      frameDt = 1.0 / 60.0
     } else {
-      dt = Float(min(max(now - lastFrameTime, 1.0 / 240.0), 1.0 / 30.0))
+      frameDt = Float(min(max(now - lastFrameTime, 1.0 / 240.0), 1.0 / 30.0))
     }
     lastFrameTime = now
 
@@ -91,13 +91,13 @@ extension GameOfLifeRenderer {
     } else {
       let bassTau: Float = bass > smoothedBass ? 0.04 : 0.15
       let midTau: Float = mid > smoothedMid ? 0.05 : 0.18
-      smoothedBass += (bass - smoothedBass) * (1 - exp(-dt / bassTau))
-      smoothedMid += (mid - smoothedMid) * (1 - exp(-dt / midTau))
+      smoothedBass += (bass - smoothedBass) * (1 - exp(-frameDt / bassTau))
+      smoothedMid += (mid - smoothedMid) * (1 - exp(-frameDt / midTau))
     }
 
     let stepInterval = max(Self.minStepSeconds,
                            Self.baseStepSeconds - smoothedBass * Self.bassStepSpeedup)
-    stepAccumulator += dt
+    stepAccumulator += frameDt
     let shouldStep = stepAccumulator >= stepInterval
 
     let spawnRate: Float = 0.0004 + smoothedBass * 0.002
@@ -110,7 +110,7 @@ extension GameOfLifeRenderer {
       frameCount: simFrameCount,
       spawnRate: spawnRate
     )
-    params.lineBlend = 1 - exp(-dt / Self.lineLoadSmoothingSeconds)
+    params.lineBlend = 1 - exp(-frameDt / Self.lineLoadSmoothingSeconds)
     params.lengthScale = displayLengthScale
     params.tilt = tilt
     if let cellLayout {
@@ -173,8 +173,8 @@ extension GameOfLifeRenderer {
     argumentTable.setTexture(gapSource, index: 2)
     argumentTable.setTexture(lineLoad, index: 3)
     argumentTable.setTexture(warmth, index: 4)
-    argumentTable.setTexture(viewTables.off, index: 5)
-    argumentTable.setTexture(viewTables.on, index: 6)
+    argumentTable.setTexture(viewTables.offTable, index: 5)
+    argumentTable.setTexture(viewTables.onTable, index: 6)
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     let renderTG = MTLSize(width: 16, height: 16, depth: 1)

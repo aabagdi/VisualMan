@@ -34,11 +34,11 @@ extension BaseSuite {
       let height = 37
       let (phase, _) = try harness.makePhaseTextures(width: width, height: height)
       var values = [Float]()
-      for y in 0..<height {
-        for x in 0..<width {
-          let u = Float(x) / Float(width)
-          let v = Float(y) / Float(height)
-          values += [sin(6.1 * u + 2.3 * v), 0.8 * cos(4.7 * v), u - v, 0.35]
+      for row in 0..<height {
+        for column in 0..<width {
+          let fractionX = Float(column) / Float(width)
+          let fractionY = Float(row) / Float(height)
+          values += [sin(6.1 * fractionX + 2.3 * fractionY), 0.8 * cos(4.7 * fractionY), fractionX - fractionY, 0.35]
         }
       }
       values = values.map { Float(Float16($0)) }

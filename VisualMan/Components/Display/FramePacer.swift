@@ -17,6 +17,7 @@ nonisolated final class FramePacer: Sendable {
   static let blockedDrawableLoad = 0.5
   static let offGridPeriod = 0.9
   static let offGridTicks = 24
+  static let offGridWindowShare = 0.5
 
   private struct State {
     var lastCompletion: CFTimeInterval = 0
@@ -92,6 +93,8 @@ nonisolated final class FramePacer: Sendable {
     private var probeWait = Governor.firstProbeWait
     private var regridWait = 1
     private var offGridTicks = 0
+    private var windowTicks = 0
+    private var windowOffGridTicks = 0
 
     private var isSettlingUp: Bool { raised && isSettling }
 
@@ -106,18 +109,23 @@ nonisolated final class FramePacer: Sendable {
     }
 
     mutating func tick(isOffGrid: Bool) -> Int {
+      windowTicks += 1
       guard isOffGrid else {
         offGridTicks = 0
         return rate
       }
       offGridTicks += 1
+      windowOffGridTicks += 1
       guard offGridTicks >= FramePacer.offGridTicks,
             let lower = FramePacer.rates.first(where: { $0 < rate }) else { return rate }
       return regrid(to: lower)
     }
 
-    mutating func update(cost: CFTimeInterval, displayPeriod: CFTimeInterval, isOffGrid: Bool) -> Int {
-      if isOffGrid, !isSettlingUp, let lower = FramePacer.rates.first(where: { $0 < rate }) {
+    mutating func update(cost: CFTimeInterval, displayPeriod: CFTimeInterval) -> Int {
+      let offGridShare = windowTicks > 0 ? Double(windowOffGridTicks) / Double(windowTicks) : 0
+      windowTicks = 0
+      windowOffGridTicks = 0
+      if offGridShare >= FramePacer.offGridWindowShare, let lower = FramePacer.rates.first(where: { $0 < rate }) {
         return regrid(to: lower)
       }
       guard !isSettling else {
@@ -176,6 +184,8 @@ nonisolated final class FramePacer: Sendable {
       calm = 0
       proven = 0
       offGridTicks = 0
+      windowTicks = 0
+      windowOffGridTicks = 0
       return rate
     }
   }

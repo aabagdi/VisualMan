@@ -43,34 +43,34 @@ final class AudioTapProcessor: Sendable {
       return
     }
 
-    let n = min(frameCount, Self.ringCapacity)
-    let skip = frameCount - n
+    let mixCount = min(frameCount, Self.ringCapacity)
+    let skip = frameCount - mixCount
 
     ringLock.withLockUnchecked {
       monoScratch.withUnsafeElementPointer { dst in
         var scale: Float = 1.0 / Float(channelCount)
         if channelCount == 2 {
-          vDSP_vasm(channels[0] + skip, 1, channels[1] + skip, 1, &scale, dst, 1, vDSP_Length(n))
+          vDSP_vasm(channels[0] + skip, 1, channels[1] + skip, 1, &scale, dst, 1, vDSP_Length(mixCount))
         } else {
-          vDSP_vsmul(channels[0] + skip, 1, &scale, dst, 1, vDSP_Length(n))
-          for c in 1..<channelCount {
-            vDSP_vsma(channels[c] + skip, 1, &scale, dst, 1, dst, 1, vDSP_Length(n))
+          vDSP_vsmul(channels[0] + skip, 1, &scale, dst, 1, vDSP_Length(mixCount))
+          for channelIndex in 1..<channelCount {
+            vDSP_vsma(channels[channelIndex] + skip, 1, &scale, dst, 1, dst, 1, vDSP_Length(mixCount))
           }
         }
-        let buf = UnsafeBufferPointer(start: dst, count: n)
+        let buf = UnsafeBufferPointer(start: dst, count: mixCount)
         writeToRing(buf, sampleRate: sampleRate)
       }
     }
   }
-  
+
   nonisolated private func writeToRing(_ samples: UnsafeBufferPointer<Float>, sampleRate: Float) {
-    let n = samples.count
-    guard n > 0, let src = samples.baseAddress else { return }
+    let sampleCount = samples.count
+    guard sampleCount > 0, let src = samples.baseAddress else { return }
 
     sampleRateBits.store(sampleRate.bitPattern, ordering: .releasing)
 
-    let effective = min(n, Self.ringCapacity)
-    let srcStart = src + (n - effective)
+    let effective = min(sampleCount, Self.ringCapacity)
+    let srcStart = src + (sampleCount - effective)
 
     let write = writeIndex.load(ordering: .relaxed)
     let writePos = write & Self.ringMask
@@ -89,19 +89,19 @@ final class AudioTapProcessor: Sendable {
   }
 
   private func drainAndProcess(dsp: isolated DSPProcessor) -> DSPProcessor.DSPResult? {
-    let w = writeIndex.load(ordering: .acquiring)
-    var r = readIndex.load(ordering: .relaxed)
-    var count = w &- r
+    let writeCursor = writeIndex.load(ordering: .acquiring)
+    var readCursor = readIndex.load(ordering: .relaxed)
+    var count = writeCursor &- readCursor
     guard count > 0 else { return nil }
 
     if count > Self.ringCapacity {
-      r = w &- Self.ringCapacity
+      readCursor = writeCursor &- Self.ringCapacity
       count = Self.ringCapacity
     }
 
     let rate = Float(bitPattern: sampleRateBits.load(ordering: .acquiring))
     guard rate > 0 else {
-      readIndex.store(w, ordering: .releasing)
+      readIndex.store(writeCursor, ordering: .releasing)
       return nil
     }
 
@@ -110,7 +110,7 @@ final class AudioTapProcessor: Sendable {
                                             sampleRate: Double(rate),
                                             now: ProcessInfo.processInfo.systemUptime)
     guard consumed > 0 else { return nil }
-    let capturedR = r
+    let capturedR = readCursor
     let capturedCount = consumed
     ringLock.withLock {
       drainScratch.withUnsafeMutableBufferPointer { dst in
@@ -127,7 +127,7 @@ final class AudioTapProcessor: Sendable {
       }
     }
 
-    readIndex.store(r &+ consumed, ordering: .releasing)
+    readIndex.store(readCursor &+ consumed, ordering: .releasing)
     return dsp.processSamples(drainScratch[0..<consumed], sampleRate: rate)
   }
 

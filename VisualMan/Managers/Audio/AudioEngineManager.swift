@@ -22,12 +22,12 @@ final class AudioEngineManager: PlaybackEngine {
     case seeking
     case completed
   }
-  
+
   enum Constants {
     static let pauseDecayThreshold: Float = 0.001
     static let completionTolerance: TimeInterval = 1.0
   }
-  
+
   var audioLevels: [1024 of Float] = .init(repeating: 0.0)
   var visualizerBars: [32 of Float] = .init(repeating: 0.0)
   var waveform: [1024 of Float] = .init(repeating: 0.0)
@@ -43,20 +43,20 @@ final class AudioEngineManager: PlaybackEngine {
   var failedToInitialize = false
   var initializationError: VMError?
   var currentAudioSourceURL: URL?
-  
+
   var isPlaying: Bool { playbackState == .playing }
-  
+
   @ObservationIgnored @Dependency(\.uuid) var uuid
   @ObservationIgnored @Dependency(HapticsManager.self) var hapticsManager
   @ObservationIgnored @Dependency(AccessibilityManager.self) var accessibilityManager
   @ObservationIgnored var audioConditioner = VisualizerAudioConditioner()
-  
+
   @ObservationIgnored private(set) var engine: AVAudioEngine?
   @ObservationIgnored private var securityScopedURL: URL?
   @ObservationIgnored var playbackCompletionContinuations: [UUID: AsyncStream<Void>.Continuation] = [:]
   @ObservationIgnored var pauseDecayTask: Task<Void, Never>?
   @ObservationIgnored var pauseDecayStream: DisplayLinkStream?
-  
+
   @ObservationIgnored var player: AVAudioPlayerNode?
   @ObservationIgnored var audioFile: AVAudioFile?
   @ObservationIgnored var displayLinkStream: DisplayLinkStream?
@@ -69,7 +69,7 @@ final class AudioEngineManager: PlaybackEngine {
   @ObservationIgnored var routeChangeObserver: (any NSObjectProtocol)?
   @ObservationIgnored var configChangeObserver: (any NSObjectProtocol)?
   @ObservationIgnored var resumesAfterInterruption = false
-  
+
   let audioTapProcessor = AudioTapProcessor()
   let recordingAudioSink = OSAllocatedUnfairLock<(@Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void)?>(
     initialState: nil)
@@ -89,7 +89,7 @@ final class AudioEngineManager: PlaybackEngine {
     }
     observeAudioSessionInterruptions()
   }
-  
+
   isolated deinit {
     sessionDeactivationTask?.cancel()
     engineLock.withLock {
@@ -114,7 +114,7 @@ final class AudioEngineManager: PlaybackEngine {
       try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
   }
-  
+
   private func setupAudioEngine() throws {
     let session = AVAudioSession.sharedInstance()
     do {
@@ -124,22 +124,22 @@ final class AudioEngineManager: PlaybackEngine {
     } catch {
       throw VMError.invalidSession(underlying: error)
     }
-    
+
     engine = AVAudioEngine()
-    
+
     player = AVAudioPlayerNode()
-    
+
     guard let engine,
           let player else {
       throw VMError.nilEngineOrPlayer
     }
-    
+
     _ = engine.mainMixerNode
 
     engine.attach(player)
     engine.connect(player, to: engine.mainMixerNode, format: nil)
   }
-  
+
   func play(_ source: AudioSource) async throws {
     if currentAudioSourceURL == source.getPlaybackURL() && playbackState == .playing { return }
 
@@ -214,7 +214,7 @@ final class AudioEngineManager: PlaybackEngine {
       playbackState = .idle
       throw VMError.failedToPlay(underlying: error)
     }
-    
+
     guard currentPlaybackID == playbackID else { throw CancellationError() }
 
     do {
@@ -257,7 +257,7 @@ final class AudioEngineManager: PlaybackEngine {
       throw VMError.failedToPlay(underlying: error)
     }
   }
-  
+
   nonisolated struct OpenedAudioFile {
     let file: AVAudioFile
     let duration: TimeInterval
@@ -277,7 +277,7 @@ final class AudioEngineManager: PlaybackEngine {
       }
     }
   }
-  
+
   func installAudioTap(on engine: AVAudioEngine) {
     let format = engine.mainMixerNode.outputFormat(forBus: 0)
     let tapProcessor = audioTapProcessor
@@ -299,7 +299,7 @@ final class AudioEngineManager: PlaybackEngine {
       )
     }
   }
-  
+
   func stopSecurityScopedAccess() {
     if let url = securityScopedURL {
       url.stopAccessingSecurityScopedResource()

@@ -20,13 +20,13 @@ extension InlineArray<1024, Float> {
     static let midRange = 10..<50
     static let highRange = 50..<350
   }
-  
+
   var bassLevel: Float {
     var bassResult: Float = 0.0
-    for i in FrequencyBands.bassRange { bassResult += self[i] }
+    for binIndex in FrequencyBands.bassRange { bassResult += self[binIndex] }
     return bassResult / Float(FrequencyBands.bassRange.count)
   }
-  
+
   var midLevel: Float {
     withUnsafeBorrowedElementPointer { levels in
       let band = levels + FrequencyBands.midRange.lowerBound
@@ -38,7 +38,7 @@ extension InlineArray<1024, Float> {
       return midAvg * 0.5 + midMax * 0.5
     }
   }
-  
+
   var highLevel: Float {
     withUnsafeBorrowedElementPointer { levels in
       let band = levels + FrequencyBands.highRange.lowerBound

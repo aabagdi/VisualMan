@@ -15,7 +15,7 @@ extension LiquidLightRenderer {
     let isResume = (lastFrameTime == 0) || gapResume
 
     if isResume {
-      dt = 0
+      frameDt = 0
       if gapResume {
         resumeSuppressionRemaining = Self.resumeFadeDuration
         envelope = .zero
@@ -28,7 +28,7 @@ extension LiquidLightRenderer {
         }
       }
     } else {
-      dt = Float(max(1.0 / 240.0, min(1.0 / 30.0, gap)))
+      frameDt = Float(max(1.0 / 240.0, min(1.0 / 30.0, gap)))
     }
   }
 
@@ -37,41 +37,41 @@ extension LiquidLightRenderer {
     let gap = lastFrameTime == 0 ? 0 : (now - lastFrameTime)
     handleResumeState(gap: gap)
     lastFrameTime = now
-    wallClock += dt
+    wallClock += frameDt
 
-    resumeSuppressionRemaining = max(0, resumeSuppressionRemaining - dt)
+    resumeSuppressionRemaining = max(0, resumeSuppressionRemaining - frameDt)
     let inResumeGrace = resumeSuppressionRemaining > 0
 
     let input = SIMD3<Float>(bass, mid, high)
 
-    let fastAttackA = 1 - exp(-dt / 0.012)
-    let fastDecayA  = 1 - exp(-dt / 0.12)
+    let fastAttackA = 1 - exp(-frameDt / 0.012)
+    let fastDecayA  = 1 - exp(-frameDt / 0.12)
     var fastRate = SIMD3<Float>(repeating: fastDecayA)
     fastRate.replace(with: SIMD3<Float>(repeating: fastAttackA), where: input .> envelope)
     envelope += (input - envelope) * fastRate
 
-    let slowA = 1 - exp(-dt / 0.35)
+    let slowA = 1 - exp(-frameDt / 0.35)
     slowEnvelope += (input - slowEnvelope) * slowA
 
     let audioEnergy = slowEnvelope.sum() / 3.0
     let targetSpeed = 0.09 + audioEnergy * 0.22
-    let speedA = 1 - exp(-dt / (targetSpeed > smoothedSpeed ? 0.3 : 0.5))
+    let speedA = 1 - exp(-frameDt / (targetSpeed > smoothedSpeed ? 0.3 : 0.5))
     smoothedSpeed += (targetSpeed - smoothedSpeed) * speedA
-    time += dt * smoothedSpeed
+    time += frameDt * smoothedSpeed
 
-    tiltPhase += dt * (0.08 + audioEnergy * 0.12)
-    tiltAxis += dt * 0.025
+    tiltPhase += frameDt * (0.08 + audioEnergy * 0.12)
+    tiltAxis += frameDt * 0.025
 
     detectAndEmitDrop(bass: bass, inResumeGrace: inResumeGrace)
 
     let targetCeiling = max(1, min(displayHeadroom, Self.maxHeadroom))
-    outputCeiling += (targetCeiling - outputCeiling) * (1 - exp(-dt / 0.5))
+    outputCeiling += (targetCeiling - outputCeiling) * (1 - exp(-frameDt / 0.5))
 
     if resumeFadeIn < 1 {
-      resumeFadeIn = min(1, resumeFadeIn + dt / Self.resumeFadeDuration)
+      resumeFadeIn = min(1, resumeFadeIn + frameDt / Self.resumeFadeDuration)
     }
-    let u = resumeFadeIn
-    let fade = u * u * (3 - 2 * u)
+    let fadeProgress = resumeFadeIn
+    let fade = fadeProgress * fadeProgress * (3 - 2 * fadeProgress)
     return envelope * fade
   }
 
@@ -90,9 +90,9 @@ extension LiquidLightRenderer {
   }
 
   private func dispatch(_ encoder: GPUComputeEncoder, width: Int, height: Int) {
-    let tg = MTLSize(width: 16, height: 16, depth: 1)
+    let threadgroupSize = MTLSize(width: 16, height: 16, depth: 1)
     let grid = MTLSize(width: width, height: height, depth: 1)
-    encoder.dispatchThreads(threadsPerGrid: grid, threadsPerThreadgroup: tg)
+    encoder.dispatchThreads(threadsPerGrid: grid, threadsPerThreadgroup: threadgroupSize)
   }
 
   func seedPhase(encoder: GPUComputeEncoder, phaseOut: MTLTexture) {
@@ -133,12 +133,12 @@ extension LiquidLightRenderer {
     let params = LiquidAdvectParams(
       simSize: simSize,
       tilt: tilt,
-      frames: dt * 60,
+      frames: frameDt * 60,
       time: time,
       swirl: 0.04 + audio.y * 0.12,
       press: press,
       eps: Self.interfaceEps,
-      drops: LiquidLightDrops(d0: drops[0], d1: drops[1], d2: drops[2], d3: drops[3]),
+      drops: LiquidLightDrops(ripple0: drops[0], ripple1: drops[1], ripple2: drops[2], ripple3: drops[3]),
       dropState: dropStateUniforms()
     )
     argumentTable.setAddress(writeUniform(params), index: 0)
@@ -178,7 +178,7 @@ extension LiquidLightRenderer {
     encoder.setComputePipelineState(relaxPipeline)
     argumentTable.setTexture(phaseIn, index: 0)
     argumentTable.setTexture(phaseOut, index: 1)
-    let params = LiquidRelaxParams(dt: Self.relaxStep, mobility: Self.mobility,
+    let params = LiquidRelaxParams(relaxDt: Self.relaxStep, mobility: Self.mobility,
                                    eps2: Self.interfaceEps * Self.interfaceEps,
                                    acMobility: Self.acMobility)
     argumentTable.setAddress(writeUniform(params), index: 0)
@@ -240,31 +240,31 @@ extension LiquidLightRenderer {
     let next = (index + 1) % plates.count
     let frac = cycle - cycle.rounded(.down)
     let fadeStart = 1 - Self.plateCrossfade / Self.plateDuration
-    let u = max(0, min(1, (frac - fadeStart) / (1 - fadeStart)))
-    let blend = u * u * (3 - 2 * u)
+    let crossfadeProgress = max(0, min(1, (frac - fadeStart) / (1 - fadeStart)))
+    let blend = crossfadeProgress * crossfadeProgress * (3 - 2 * crossfadeProgress)
 
-    let a = plates[index], b = plates[next]
+    let fromPlate = plates[index], toPlate = plates[next]
     let hue = wallClock * Self.hueDriftRate
-    func mix(_ x: SIMD4<Float>, _ y: SIMD4<Float>) -> SIMD4<Float> {
-      Self.rotateHue(x + (y - x) * blend, by: hue)
+    func mix(_ from: SIMD4<Float>, _ target: SIMD4<Float>) -> SIMD4<Float> {
+      Self.rotateHue(from + (target - from) * blend, by: hue)
     }
-    return LiquidLightPlate(dyeA: mix(a.dyeA, b.dyeA), dyeB: mix(a.dyeB, b.dyeB),
-                            dyeC: mix(a.dyeC, b.dyeC), dyeD: mix(a.dyeD, b.dyeD),
-                            water: mix(a.water, b.water),
-                            lamp: a.lamp + (b.lamp - a.lamp) * blend)
+    return LiquidLightPlate(dyeA: mix(fromPlate.dyeA, toPlate.dyeA), dyeB: mix(fromPlate.dyeB, toPlate.dyeB),
+                            dyeC: mix(fromPlate.dyeC, toPlate.dyeC), dyeD: mix(fromPlate.dyeD, toPlate.dyeD),
+                            water: mix(fromPlate.water, toPlate.water),
+                            lamp: fromPlate.lamp + (toPlate.lamp - fromPlate.lamp) * blend)
   }
 
-  static func rotateHue(_ c: SIMD4<Float>, by angle: Float) -> SIMD4<Float> {
-    let y = 0.299 * c.x + 0.587 * c.y + 0.114 * c.z
-    let i = 0.596 * c.x - 0.274 * c.y - 0.322 * c.z
-    let q = 0.211 * c.x - 0.523 * c.y + 0.312 * c.z
-    let cs = cos(angle), sn = sin(angle)
-    let i2 = i * cs - q * sn
-    let q2 = i * sn + q * cs
-    let r = y + 0.956 * i2 + 0.621 * q2
-    let g = y - 0.272 * i2 - 0.647 * q2
-    let b = y - 1.106 * i2 + 1.703 * q2
-    return SIMD4<Float>(max(0.02, min(1, r)), max(0.02, min(1, g)), max(0.02, min(1, b)), c.w)
+  static func rotateHue(_ colour: SIMD4<Float>, by angle: Float) -> SIMD4<Float> {
+    let luma = 0.299 * colour.x + 0.587 * colour.y + 0.114 * colour.z
+    let inPhase = 0.596 * colour.x - 0.274 * colour.y - 0.322 * colour.z
+    let quadrature = 0.211 * colour.x - 0.523 * colour.y + 0.312 * colour.z
+    let cosine = cos(angle), sine = sin(angle)
+    let rotatedInPhase = inPhase * cosine - quadrature * sine
+    let rotatedQuadrature = inPhase * sine + quadrature * cosine
+    let red = luma + 0.956 * rotatedInPhase + 0.621 * rotatedQuadrature
+    let green = luma - 0.272 * rotatedInPhase - 0.647 * rotatedQuadrature
+    let blue = luma - 1.106 * rotatedInPhase + 1.703 * rotatedQuadrature
+    return SIMD4<Float>(max(0.02, min(1, red)), max(0.02, min(1, green)), max(0.02, min(1, blue)), colour.w)
   }
 
   func renderFeedback(encoder: GPUComputeEncoder,
@@ -279,7 +279,7 @@ extension LiquidLightRenderer {
     argumentTable.setTexture(historyIn, index: 1)
     argumentTable.setTexture(historyOut, index: 2)
 
-    let params = FeedbackParams(dt: dt, time: time, bass: audio.x,
+    let params = FeedbackParams(frameDt: frameDt, time: time, bass: audio.x,
                                 historyValid: historyValid ? 1 : 0)
     argumentTable.setAddress(writeUniform(params), index: 0)
     dispatch(encoder, width: historyOut.width, height: historyOut.height)

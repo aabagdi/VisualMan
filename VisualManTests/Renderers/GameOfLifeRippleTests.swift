@@ -41,6 +41,7 @@ extension BaseSuite {
       let reference = try await GameOfLifeRendererHarness()
       try reference.runRipple(seconds: 0.7, params: reference.rippleParams(pressed: true))
       let scaled = try await GameOfLifeRendererHarness()
+      scaled.useBendKernel(lengthScale: scale)
       try scaled.runRipple(seconds: 0.7, params: scaled.rippleParams(pressed: true, lengthScale: scale))
       let scaledCrest = scaled.crestDistance(try scaled.gaps())
       let referenceCrest = reference.crestDistance(try reference.gaps())

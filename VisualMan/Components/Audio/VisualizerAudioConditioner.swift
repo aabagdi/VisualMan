@@ -49,8 +49,8 @@ struct VisualizerAudioConditioner {
     limitsFlashing: Bool,
     now: CFTimeInterval = CACurrentMediaTime()
   ) {
-    let dt = advance(to: now)
-    let stage = makeStage(dt: dt, intensity: intensity, limitsFlashing: limitsFlashing)
+    let frameDt = advance(to: now)
+    let stage = makeStage(frameDt: frameDt, intensity: intensity, limitsFlashing: limitsFlashing)
 
     inputLevels.withUnsafeElementPointer { input in
       levels.withUnsafeElementPointer { state in
@@ -85,9 +85,9 @@ struct VisualizerAudioConditioner {
     limitsFlashing: Bool,
     now: CFTimeInterval = CACurrentMediaTime()
   ) {
-    let dt = advance(to: now)
-    let stage = makeStage(dt: dt, intensity: intensity, limitsFlashing: limitsFlashing)
-    var factor = pow(Constants.fadeFactorPerSecond, dt)
+    let frameDt = advance(to: now)
+    let stage = makeStage(frameDt: frameDt, intensity: intensity, limitsFlashing: limitsFlashing)
+    var factor = pow(Constants.fadeFactorPerSecond, frameDt)
 
     inputLevels.withUnsafeElementPointer { input in
       levels.withUnsafeElementPointer { state in
@@ -111,22 +111,22 @@ struct VisualizerAudioConditioner {
   }
 
   private mutating func advance(to now: CFTimeInterval) -> Float {
-    let dt = lastTime.map { min(max(Float(now - $0), 0), Constants.maxFrameInterval) }
+    let frameDt = lastTime.map { min(max(Float(now - $0), 0), Constants.maxFrameInterval) }
       ?? Constants.defaultFrameInterval
     lastTime = now
-    return dt
+    return frameDt
   }
 
-  private func makeStage(dt: Float, intensity: VisualizerIntensity, limitsFlashing: Bool) -> Stage {
+  private func makeStage(frameDt: Float, intensity: VisualizerIntensity, limitsFlashing: Bool) -> Stage {
     let flashSeconds = limitsFlashing ? Constants.flashLimitSeconds : 0
     let riseSeconds = max(intensity.riseSeconds, flashSeconds)
     let fallSeconds = max(intensity.fallSeconds, flashSeconds)
     return Stage(
       gain: intensity.gain,
       transientBoost: intensity.transientBoost,
-      averageAlpha: 1 - exp(-dt / Constants.transientAverageSeconds),
-      maxRise: riseSeconds > 0 ? dt / riseSeconds : .infinity,
-      maxFall: fallSeconds > 0 ? dt / fallSeconds : .infinity
+      averageAlpha: 1 - exp(-frameDt / Constants.transientAverageSeconds),
+      maxRise: riseSeconds > 0 ? frameDt / riseSeconds : .infinity,
+      maxFall: fallSeconds > 0 ? frameDt / fallSeconds : .infinity
     )
   }
 
@@ -148,15 +148,15 @@ struct VisualizerAudioConditioner {
     maxFall: Float,
     count: Int
   ) {
-    let n = vDSP_Length(count)
+    let vectorLength = vDSP_Length(count)
     var factor = factor
-    vDSP_vsmul(input, 1, &factor, input, 1, n)
+    vDSP_vsmul(input, 1, &factor, input, 1, vectorLength)
     if maxFall.isFinite {
       var lower = -maxFall
       var upper: Float = 0
-      vDSP_vsub(state, 1, input, 1, input, 1, n)
-      vDSP_vclip(input, 1, &lower, &upper, input, 1, n)
-      vDSP_vadd(state, 1, input, 1, input, 1, n)
+      vDSP_vsub(state, 1, input, 1, input, 1, vectorLength)
+      vDSP_vclip(input, 1, &lower, &upper, input, 1, vectorLength)
+      vDSP_vadd(state, 1, input, 1, input, 1, vectorLength)
     }
     state.update(from: input, count: count)
   }
@@ -168,12 +168,12 @@ struct VisualizerAudioConditioner {
     average: UnsafeMutablePointer<Float>,
     count: Int
   ) {
-    let n = vDSP_Length(count)
-    for i in 0..<count {
-      let deviation = input[i] - average[i]
-      average[i] += deviation * stage.averageAlpha
+    let vectorLength = vDSP_Length(count)
+    for valueIndex in 0..<count {
+      let deviation = input[valueIndex] - average[valueIndex]
+      average[valueIndex] += deviation * stage.averageAlpha
       if stage.transientBoost > 0 {
-        input[i] = min(max(input[i] + deviation * stage.transientBoost, 0), 1)
+        input[valueIndex] = min(max(input[valueIndex] + deviation * stage.transientBoost, 0), 1)
       }
     }
     if stage.gain != 1 {
@@ -184,18 +184,18 @@ struct VisualizerAudioConditioner {
     if maxRise.isFinite || maxFall.isFinite {
       var lower = -maxFall
       var upper = maxRise
-      vDSP_vsub(state, 1, input, 1, input, 1, n)
-      vDSP_vclip(input, 1, &lower, &upper, input, 1, n)
-      vDSP_vadd(state, 1, input, 1, input, 1, n)
+      vDSP_vsub(state, 1, input, 1, input, 1, vectorLength)
+      vDSP_vclip(input, 1, &lower, &upper, input, 1, vectorLength)
+      vDSP_vadd(state, 1, input, 1, input, 1, vectorLength)
     }
     state.update(from: input, count: count)
   }
 
   private static func softLimit(_ values: UnsafeMutablePointer<Float>, count: Int, gain: Float) {
     let knee = gain - 1
-    for i in 0..<count {
-      let x = min(max(values[i], -1), 1)
-      values[i] = gain * x / (1 + knee * abs(x))
+    for valueIndex in 0..<count {
+      let clamped = min(max(values[valueIndex], -1), 1)
+      values[valueIndex] = gain * clamped / (1 + knee * abs(clamped))
     }
   }
 
@@ -206,12 +206,12 @@ struct VisualizerAudioConditioner {
     lower: Float,
     upper: Float
   ) {
-    let n = vDSP_Length(count)
+    let vectorLength = vDSP_Length(count)
     var gain = gain
-    vDSP_vsmul(values, 1, &gain, values, 1, n)
+    vDSP_vsmul(values, 1, &gain, values, 1, vectorLength)
     guard gain > 1 else { return }
     var lower = lower
     var upper = upper
-    vDSP_vclip(values, 1, &lower, &upper, values, 1, n)
+    vDSP_vclip(values, 1, &lower, &upper, values, 1, vectorLength)
   }
 }

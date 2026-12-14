@@ -12,15 +12,15 @@ import MediaPlayer
 struct SongsListView: View {
   @State private var searchText: String = ""
   @State private var filteredSongs: [MPMediaItem]?
-  
+
   @Dependency(AudioEngineManager.self) private var audioManager
-  
+
   let songs: [MPMediaItem]
-  
+
   private var displayedSongs: [MPMediaItem] {
     filteredSongs ?? songs
   }
-  
+
   var body: some View {
     Group {
       if !songs.isEmpty {

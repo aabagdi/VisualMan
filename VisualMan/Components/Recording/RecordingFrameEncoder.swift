@@ -135,10 +135,10 @@ final class RecordingFrameEncoder {
     let constants = MTLFunctionConstantValues()
     var hdr = isHDR
     var linear = kind.isLinear
-    var p3 = kind.isDisplayP3
+    var isDisplayP3 = kind.isDisplayP3
     constants.setConstantValue(&hdr, type: .bool, index: 0)
     constants.setConstantValue(&linear, type: .bool, index: 1)
-    constants.setConstantValue(&p3, type: .bool, index: 2)
+    constants.setConstantValue(&isDisplayP3, type: .bool, index: 2)
     do {
       let made = Pipelines(
         luma: try compiler.makeRenderPipelineState(vertex: "recordVertex", fragment: "recordLumaFragment",

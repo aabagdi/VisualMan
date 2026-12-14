@@ -11,7 +11,7 @@ import os
 
 extension TechnicolorGasRenderer {
   func advanceBuoyancy() -> SIMD4<Float> {
-    stepSinceReinit += dt * Self.advectionTimeScale
+    stepSinceReinit += frameDt * Self.advectionTimeScale
     let loudness = max(bassEnvelope, midEnvelope, highEnvelope)
     let confinement = Self.vortexConfinement * min(loudness / Self.vortexConfinementLoudness, 1)
     return SIMD4<Float>(stepSinceReinit * Self.buoyancyStrength, Self.buoyancySettleSpeed,
@@ -53,8 +53,8 @@ extension TechnicolorGasRenderer {
 
   func lightCloud(encoder: GPUComputeEncoder) {
     let uniforms = CloudUniforms(
-      advectStep: dt * Self.advectionTimeScale,
-      regrow: 1 - exp(-dt / Self.renderCloudBillowRegrowTime),
+      advectStep: frameDt * Self.advectionTimeScale,
+      regrow: 1 - exp(-frameDt / Self.renderCloudBillowRegrowTime),
       time: time,
       billow: Self.renderCloudBillow,
       billowScale: Self.renderCloudBillowScale,
@@ -99,7 +99,7 @@ extension TechnicolorGasRenderer {
     argumentTable.setTexture(velocityA, index: 0)
     argumentTable.setTexture(psiA, index: 1)
     argumentTable.setTexture(psiB, index: 2)
-    argumentTable.setAddress(writeUniform(dt * Self.advectionTimeScale * stepFraction), index: 0)
+    argumentTable.setAddress(writeUniform(frameDt * Self.advectionTimeScale * stepFraction), index: 0)
     let traceLimits = SIMD2<Float>(Self.flowMapTraceStepCells, Self.flowMapTraceMaxSteps)
     argumentTable.setAddress(writeUniform(traceLimits), index: 1)
     dispatchGrid(encoder: encoder)
@@ -112,7 +112,7 @@ extension TechnicolorGasRenderer {
                         forces: SIMD4<Float> = .zero) {
     encoder.setComputePipelineState(pipelines.covectorPullback)
     argumentTable.setTexture(psi, index: 0)
-    argumentTable.setTexture(u0, index: 1)
+    argumentTable.setTexture(flowMapStartVelocity, index: 1)
     argumentTable.setTexture(velocityB, index: 2)
     argumentTable.setTexture(dyeA, index: 3)
     argumentTable.setTexture(vortexField, index: 4)
@@ -196,7 +196,7 @@ extension TechnicolorGasRenderer {
   func reinitFlowMap(encoder: GPUComputeEncoder) {
     encoder.setComputePipelineState(pipelines.copyRG)
     argumentTable.setTexture(velocityA, index: 0)
-    argumentTable.setTexture(u0, index: 1)
+    argumentTable.setTexture(flowMapStartVelocity, index: 1)
     dispatchGrid(encoder: encoder)
 
     encoder.setComputePipelineState(pipelines.psiInit)
@@ -225,10 +225,10 @@ extension TechnicolorGasRenderer {
     encoder.setComputePipelineState(pipelines.divergence)
     argumentTable.setTexture(velocityA, index: 0)
     argumentTable.setTexture(divergenceTexture, index: 1)
-    
+
     dispatchGrid(encoder: encoder)
   }
-  
+
   func gradientSubtract(encoder: GPUComputeEncoder, pressure: MTLTexture) {
     let pass = velocityPass(pipelines.gradientSubtract, packed: pipelines.gradientSubtractPacked,
                             velocity: velocityA)
@@ -239,7 +239,7 @@ extension TechnicolorGasRenderer {
 
     dispatchGrid(encoder: encoder)
   }
-  
+
   func render(encoder: GPUComputeEncoder,
               historyIn: MTLTexture,
               historyOut: MTLTexture) {
@@ -266,12 +266,12 @@ extension TechnicolorGasRenderer {
 
   func makeFrameUniforms(bass: Float, mid: Float, high: Float, audioEnergy: Float) -> FrameUniforms {
     let blendPerFrame60 = max(0.55, taaBlendFactor - audioEnergy * 0.30)
-    let blend = dt > 0 ? pow(blendPerFrame60, dt * 60.0) : blendPerFrame60
+    let blend = frameDt > 0 ? pow(blendPerFrame60, frameDt * 60.0) : blendPerFrame60
     let targetCeiling = max(1, min(displayHeadroom, Self.renderTechnicolorMaxHeadroom))
-    technicolorCeiling += (targetCeiling - technicolorCeiling) * (1 - exp(-dt / 0.5))
+    technicolorCeiling += (targetCeiling - technicolorCeiling) * (1 - exp(-frameDt / 0.5))
     return FrameUniforms(
       bass: bass, mid: mid, high: high,
-      time: time, dt: dt,
+      time: time, frameDt: frameDt,
       taaBlend: blend,
       historyValid: taaHistoryValid ? 1 : 0,
       bloom: Self.renderBloomStrength,
@@ -314,7 +314,7 @@ extension TechnicolorGasRenderer {
     consumeStretchStats()
 
     let suppress = resumeSuppressionRemaining > 0
-    let dissipation = pow(Self.velocityDissipation, dt * 60.0)
+    let dissipation = pow(Self.velocityDissipation, frameDt * 60.0)
 
     gpuTiming?.beginFrame(frameNumber: frameNumber)
     gpuMark(encoder, .frameStart)
@@ -354,7 +354,7 @@ extension TechnicolorGasRenderer {
     gpuMark(encoder, .afterDyeMap)
 
     let dyeDecay = min(Self.dyeDissipation + bass * 0.004 + mid * 0.003, 0.997)
-    diffuseDye(encoder: encoder, bass: bass, mid: mid, decay: pow(dyeDecay, dt * 60.0))
+    diffuseDye(encoder: encoder, bass: bass, mid: mid, decay: pow(dyeDecay, frameDt * 60.0))
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     gpuMark(encoder, .afterDyeDiffuse)
 
@@ -371,10 +371,10 @@ extension TechnicolorGasRenderer {
   }
 
   func dispatchGrid(encoder: GPUComputeEncoder, width: Int? = nil, height: Int? = nil) {
-    let w = width ?? gridWidth
-    let h = height ?? gridHeight
+    let dispatchWidth = width ?? gridWidth
+    let dispatchHeight = height ?? gridHeight
     let threadGroupSize = MTLSize(width: 16, height: 16, depth: 1)
-    let gridDimensions = MTLSize(width: w, height: h, depth: 1)
+    let gridDimensions = MTLSize(width: dispatchWidth, height: dispatchHeight, depth: 1)
     encoder.dispatchThreads(threadsPerGrid: gridDimensions,
                             threadsPerThreadgroup: threadGroupSize)
   }

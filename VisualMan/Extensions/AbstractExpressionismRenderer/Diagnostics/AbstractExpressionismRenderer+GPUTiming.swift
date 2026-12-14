@@ -100,11 +100,11 @@ extension AbstractExpressionismRenderer {
       var previous = ticks[GPUMark.frameStart.rawValue]
       var total: Double = 0
       for mark in GPUMark.allCases where mark != .frameStart && flags[mark.rawValue] {
-        let t = ticks[mark.rawValue]
-        let ms = Double(t &- previous) * nsPerTick / 1e6
-        passTotals[mark.rawValue] += ms
-        total += ms
-        previous = t
+        let timestamp = ticks[mark.rawValue]
+        let passMilliseconds = Double(timestamp &- previous) * nsPerTick / 1e6
+        passTotals[mark.rawValue] += passMilliseconds
+        total += passMilliseconds
+        previous = timestamp
       }
       frameTotal += total
       frameMax = max(frameMax, total)
@@ -114,15 +114,15 @@ extension AbstractExpressionismRenderer {
     }
 
     private func report() {
-      let n = Double(frames)
-      func f(_ v: Double) -> String { String(format: "%.2f", v) }
+      let frameCount = Double(frames)
+      func f(_ milliseconds: Double) -> String { String(format: "%.2f", milliseconds) }
       let labels: [(GPUMark, String)] = [(.afterFilm, "film"), (.afterPaint, "paint"),
                                          (.afterVelocity, "velocity"),
                                          (.afterSmear, "smear"), (.afterPigment, "pigment"),
                                          (.afterCompose, "compose")]
-      let parts = labels.map { "\($0.1) \(f(passTotals[$0.0.rawValue] / n))" }.joined(separator: "  ")
+      let parts = labels.map { "\($0.1) \(f(passTotals[$0.0.rawValue] / frameCount))" }.joined(separator: "  ")
       let line = "AbEx GPU ms/frame over \(frames) frames (\(skippedFrames) paint-skipped): "
-        + "\(parts)  | total \(f(frameTotal / n))  max \(f(frameMax))"
+        + "\(parts)  | total \(f(frameTotal / frameCount))  max \(f(frameMax))"
       AbstractExpressionismRenderer.logger.notice("\(line, privacy: .public)")
       passTotals = Array(repeating: 0, count: GPUMark.allCases.count)
       frameTotal = 0; frameMax = 0; frames = 0; skippedFrames = 0

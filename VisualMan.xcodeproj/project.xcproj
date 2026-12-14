@@ -79,6 +79,21 @@
             "",
           ],
         },
+        {
+          "kind": "script",
+          "name": "clang-format (Metal)",
+          "run-on-every-build": true,
+          "shell": "/bin/sh",
+          "script": [
+            "CLANG_FORMAT=\"$(xcrun --find clang-format 2>/dev/null)\"",
+            "if [ -z \"$CLANG_FORMAT\" ]; then",
+            "    echo \"warning: clang-format not found in the Xcode toolchain\"",
+            "    exit 0",
+            "fi",
+            "find \"$SRCROOT/VisualMan/Shaders\" \\( -name '*.metal' -o -name '*.h' \\) -print0 | xargs -0 \"$CLANG_FORMAT\" --dry-run",
+            "",
+          ],
+        },
       ],
       "package-product-members": [
         {
@@ -120,6 +135,8 @@
         ],
         "MARKETING_VERSION": "1.12",
         "MTLLINKER_FLAGS": "",
+        "MTL_COMPILER_FLAGS": "-Wall -Wextra",
+        "MTL_TREAT_WARNINGS_AS_ERRORS": "YES",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.aabagdi.VisualMan",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "STRING_CATALOG_GENERATE_SYMBOLS": "YES",

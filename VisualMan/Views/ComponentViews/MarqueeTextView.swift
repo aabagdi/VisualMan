@@ -14,7 +14,7 @@ struct MarqueeTextView<ResetID: Equatable>: View {
   let spacing: CGFloat
   let initialDelay: Duration
   let speed: Double
-  
+
   @State private var scrollToEnd = false
   @State private var textSize: CGSize = .zero
   @State private var containerSize: CGSize = .zero
@@ -38,15 +38,15 @@ struct MarqueeTextView<ResetID: Equatable>: View {
     self.initialDelay = initialDelay
     self.speed = speed
   }
-  
+
   private var shouldScroll: Bool {
     textSize.width > containerSize.width
   }
-  
+
   private var scrollDuration: Double {
     Double(textSize.width) / speed
   }
-  
+
   var body: some View {
     ScrollView(.horizontal) {
       HStack(spacing: shouldScroll ? spacing : 0) {

@@ -11,13 +11,13 @@ import MediaPlayer
 struct CompilationListView: View {
   @State private var searchText: String = ""
   @State private var filteredCompilations: [MPMediaItemCollection]?
-  
+
   let compilations: [MPMediaItemCollection]
-  
+
   private var displayedCompilations: [MPMediaItemCollection] {
     filteredCompilations ?? compilations
   }
-  
+
   var body: some View {
     Group {
       if !compilations.isEmpty {

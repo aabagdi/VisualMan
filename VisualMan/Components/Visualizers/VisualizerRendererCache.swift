@@ -73,21 +73,21 @@ final class VisualizerRendererCache {
 
   func preWarm() async {
     guard let device = getOrCreateDevice() else { return }
-    async let ns: TechnicolorGasRenderer? = renderer(
+    async let technicolorGas: TechnicolorGasRenderer? = renderer(
       TechnicolorGasRenderer.self
     ) { await TechnicolorGasRenderer.create(device: device) }
-    async let ll: LiquidLightRenderer? = renderer(
+    async let liquidLight: LiquidLightRenderer? = renderer(
       LiquidLightRenderer.self
     ) { await LiquidLightRenderer.create(device: device) }
-    async let gol: GameOfLifeRenderer? = renderer(
+    async let gameOfLife: GameOfLifeRenderer? = renderer(
       GameOfLifeRenderer.self
     ) { await GameOfLifeRenderer.create(device: device) }
-    async let abex: AbstractExpressionismRenderer? = renderer(
+    async let abstractExpressionism: AbstractExpressionismRenderer? = renderer(
       AbstractExpressionismRenderer.self
     ) { await AbstractExpressionismRenderer.create(device: device) }
-    _ = await (ns, ll, gol, abex)
+    _ = await (technicolorGas, liquidLight, gameOfLife, abstractExpressionism)
   }
-  
+
   func purge() {
     for (key, task) in inFlightTasks where useCounts[key] == nil {
       task.cancel()

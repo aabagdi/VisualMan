@@ -16,13 +16,13 @@ struct HomeScreenView: View {
   @State private var selectedAudioSource: FileAudioSource?
   @State private var fileError: VMError?
   @State private var path = NavigationPath()
-  
+
   @Dependency(AudioEngineManager.self) private var audioManager
   @Dependency(MusicLibraryAccessManager.self) private var library
   @Dependency(AudioPlaylistManager.self) private var playlistManager
   @Dependency(VisualizerSelection.self) private var visualizerSelection
   @Dependency(RecordingNotice.self) private var recordingNotice
-  
+
   var body: some View {
     NavigationStack(path: $path) {
       AlbumListView(albums: library.albums)
@@ -76,7 +76,7 @@ struct HomeScreenView: View {
     visualizerSelection.nowPlayingRequested = false
     path.append(NowPlayingDestination())
   }
-  
+
   private func fileImporterCompleted(_ result: Result<URL, any Error>) {
     switch result {
     case .success(let url):

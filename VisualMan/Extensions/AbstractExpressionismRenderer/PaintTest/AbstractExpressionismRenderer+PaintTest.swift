@@ -80,18 +80,18 @@ extension AbstractExpressionismRenderer {
     }
   }
 
-  static func shaderHash11(_ v: Float) -> Float {
-    var x = v * 0.1031
-    x -= x.rounded(.down)
-    x *= x + 33.33
-    x *= x + x
-    return x - x.rounded(.down)
+  static func shaderHash11(_ input: Float) -> Float {
+    var hash = input * 0.1031
+    hash -= hash.rounded(.down)
+    hash *= hash + 33.33
+    hash *= hash + hash
+    return hash - hash.rounded(.down)
   }
 
   static func gesturalSeed(_ load: GesturalLoad, variant: Int = 0) -> Float {
     var remaining = variant
-    for i in 0..<400 {
-      let seed = Float(i) * 0.25 + 0.125
+    for candidate in 0..<400 {
+      let seed = Float(candidate) * 0.25 + 0.125
       if load.rollRange.contains(shaderHash11(seed * 2.39)) {
         if remaining == 0 { return seed }
         remaining -= 1
@@ -105,12 +105,12 @@ extension AbstractExpressionismRenderer {
                            pigment: TestPigment, load: GesturalLoad,
                            variant: Int = 0,
                            curvature: Float = 0) -> AbExStroke {
-    let c = pigment.linearRgb
+    let linearColor = pigment.linearRgb
     return AbExStroke(
       posAngle: SIMD4(pos.x, pos.y, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, 0.95, gesturalSeed(load, variant: variant),
                          AbExStrokeType.gestural.shaderValue),
-      color: SIMD4(c.x, c.y, c.z, 0),
+      color: SIMD4(linearColor.x, linearColor.y, linearColor.z, 0),
       animation: SIMD4(0, 1, 0, curvature))
   }
 
@@ -118,34 +118,34 @@ extension AbstractExpressionismRenderer {
                        halfLen: Float, halfWidth: Float,
                        opacity: Float, pigment: TestPigment,
                        seed: Float) -> AbExStroke {
-    let c = pigment.linearRgb
+    let linearColor = pigment.linearRgb
     return AbExStroke(
       posAngle: SIMD4(pos.x, pos.y, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, opacity, seed, AbExStrokeType.wash.shaderValue),
-      color: SIMD4(c.x, c.y, c.z, 0),
+      color: SIMD4(linearColor.x, linearColor.y, linearColor.z, 0),
       animation: SIMD4(0, 1, 0, 0))
   }
 
   static func testSplatter(at pos: SIMD2<Float>, radius: Float,
                            pigment: TestPigment, heavy: Bool,
                            seed: Float) -> AbExStroke {
-    let c = pigment.linearRgb
+    let linearColor = pigment.linearRgb
     let typeRoll: Float = heavy ? 0.94 : 0.50
     return AbExStroke(
       posAngle: SIMD4(pos.x, pos.y, 0, radius),
       sizeOpacity: SIMD4(typeRoll, 0.95, seed, AbExStrokeType.splatter.shaderValue),
-      color: SIMD4(c.x, c.y, c.z, 0),
+      color: SIMD4(linearColor.x, linearColor.y, linearColor.z, 0),
       animation: SIMD4(0, 1, 0, 0))
   }
 
   static func testPollockTrail(at pos: SIMD2<Float>, angle: Float,
                                length: Float, topWidth: Float,
                                srgb: SIMD3<Float>, seed: Float) -> AbExStroke {
-    let c = srgbToLinear(srgb)
+    let linearColor = srgbToLinear(srgb)
     return AbExStroke(
       posAngle: SIMD4(pos.x, pos.y, angle, length),
       sizeOpacity: SIMD4(topWidth, 0.97, seed, AbExStrokeType.pollockTrail.shaderValue),
-      color: SIMD4(c.x, c.y, c.z, 0),
+      color: SIMD4(linearColor.x, linearColor.y, linearColor.z, 0),
       animation: SIMD4(0, 1, 0, 0))
   }
 
@@ -153,11 +153,11 @@ extension AbstractExpressionismRenderer {
                         halfLen: Float, halfWidth: Float,
                         pigment: TestPigment, seed: Float,
                         curvature: Float = 0) -> AbExStroke {
-    let c = pigment.linearRgb
+    let linearColor = pigment.linearRgb
     return AbExStroke(
       posAngle: SIMD4(pos.x, pos.y, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, 0.95, seed, AbExStrokeType.knife.shaderValue),
-      color: SIMD4(c.x, c.y, c.z, 0),
+      color: SIMD4(linearColor.x, linearColor.y, linearColor.z, 0),
       animation: SIMD4(0, 1, 0, curvature))
   }
 
@@ -165,11 +165,11 @@ extension AbstractExpressionismRenderer {
                           halfLen: Float, halfWidth: Float,
                           opacity: Float, pigment: TestPigment,
                           seed: Float) -> AbExStroke {
-    let c = pigment.linearRgb
+    let linearColor = pigment.linearRgb
     return AbExStroke(
       posAngle: SIMD4(pos.x, pos.y, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, opacity, seed, AbExStrokeType.scumble.shaderValue),
-      color: SIMD4(c.x, c.y, c.z, 0),
+      color: SIMD4(linearColor.x, linearColor.y, linearColor.z, 0),
       animation: SIMD4(0, 1, 0, 0))
   }
 
@@ -177,11 +177,11 @@ extension AbstractExpressionismRenderer {
                        halfLen: Float, halfWidth: Float,
                        grey: Float, seed: Float,
                        curvature: Float) -> AbExStroke {
-    let c = srgbToLinear(SIMD3(grey, grey, grey))
+    let linearColor = srgbToLinear(SIMD3(grey, grey, grey))
     return AbExStroke(
       posAngle: SIMD4(pos.x, pos.y, angle, halfLen),
       sizeOpacity: SIMD4(halfWidth, 0.9, seed, AbExStrokeType.line.shaderValue),
-      color: SIMD4(c.x, c.y, c.z, 0),
+      color: SIMD4(linearColor.x, linearColor.y, linearColor.z, 0),
       animation: SIMD4(0, 1, 0, curvature))
   }
 
@@ -328,7 +328,7 @@ extension AbstractExpressionismRenderer {
     advanceAnimatingStrokes()
 
     paintTestDryMultiplier = Self.paintTestDryMultiplier
-    paintTestClock += dt
+    paintTestClock += frameDt
 
     var instant = [AbExStroke]()
     var animated = [AbExStroke]()
@@ -338,10 +338,10 @@ extension AbstractExpressionismRenderer {
       let event = script[paintTestEventIndex]
       paintTestEventIndex += 1
       paintTestStatus = String(format: "%4.1fs  %@", event.time, event.label)
-      for s in event.strokes {
-        switch s.type {
-        case .gestural, .wash, .knife, .scumble: animated.append(s)
-        default:                                 instant.append(s)
+      for stroke in event.strokes {
+        switch stroke.type {
+        case .gestural, .wash, .knife, .scumble: animated.append(stroke)
+        default:                                 instant.append(stroke)
         }
       }
     }
@@ -358,9 +358,9 @@ extension AbstractExpressionismRenderer {
     paintTestEventIndex = 0
     paintTestStatus = "Clearing canvas…"
     animatingStrokes.removeAll()
-    for i in flowField.indices { flowField[i] = .zero }
-    for i in densityGrid.indices { densityGrid[i] = 0 }
-    for i in paintedGrid.indices { paintedGrid[i] = 0 }
+    for cellIndex in flowField.indices { flowField[cellIndex] = .zero }
+    for cellIndex in densityGrid.indices { densityGrid[cellIndex] = 0 }
+    for cellIndex in paintedGrid.indices { paintedGrid[cellIndex] = 0 }
     pendingClearFrames = Int(Self.maxFramesInFlight) + 1
   }
 }

@@ -27,14 +27,14 @@ struct BarView: View {
   static func barColor(index: Int, totalBars: Int) -> Color {
     let position = Float(index) / Float(totalBars)
     if position < 0.33 {
-      let t = position / 0.33
-      return Color(red: Double(t), green: 1.0, blue: 0.0)
+      let segmentProgress = position / 0.33
+      return Color(red: Double(segmentProgress), green: 1.0, blue: 0.0)
     } else if position < 0.66 {
-      let t = (position - 0.33) / 0.33
-      return Color(red: 1.0, green: Double(1.0 - t * 0.5), blue: 0.0)
+      let segmentProgress = (position - 0.33) / 0.33
+      return Color(red: 1.0, green: Double(1.0 - segmentProgress * 0.5), blue: 0.0)
     } else {
-      let t = (position - 0.66) / 0.34
-      return Color(red: 1.0, green: Double(0.5 - t * 0.5), blue: 0.0)
+      let segmentProgress = (position - 0.66) / 0.34
+      return Color(red: 1.0, green: Double(0.5 - segmentProgress * 0.5), blue: 0.0)
     }
   }
 

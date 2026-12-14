@@ -25,18 +25,18 @@ actor DSPProcessor {
   private var currentGain: Float = 1.0
   private var hannWindow: [2048 of Float] = .init(repeating: 0.0)
   private var cachedSampleRate: Float = 0.0
-  
+
   var weightingDBTable: [1024 of Float] = .init(repeating: 0.0)
   var cachedBarBinRanges: [32 of BarBinRange] = .init(
     repeating: BarBinRange(startBin: 0, endBin: 1, fracBinLow: 0, fracBinHigh: 0)
   )
   var barBoostTable: [32 of Float] = .init(repeating: 0.0)
-  
+
   private var ringBuffer: [2048 of Float] = .init(repeating: 0.0)
   private var ringWriteIndex: Int = 0
-  
+
   private var windowBuffer: [2048 of Float] = .init(repeating: 0.0)
-  
+
   private var realIn: [1024 of Float] = .init(repeating: 0.0)
   private var imagIn: [1024 of Float] = .init(repeating: 0.0)
   private var realOut: [1024 of Float] = .init(repeating: 0.0)
@@ -97,8 +97,8 @@ actor DSPProcessor {
       let hopEnd = min(hopStart + Constants.hopSize, analyzed.endIndex)
       let hop = analyzed[hopStart..<hopEnd]
       pendingSamples += hop.count
-      let dt = sampleRate > 0 ? Float(pendingSamples) / sampleRate : 1.0 / 60.0
-      analyzeHop(hop, sampleRate: sampleRate, dt: dt)
+      let hopDt = sampleRate > 0 ? Float(pendingSamples) / sampleRate : 1.0 / 60.0
+      analyzeHop(hop, sampleRate: sampleRate, hopDt: hopDt)
       pendingSamples = 0
       hopStart = hopEnd
     }
@@ -106,62 +106,62 @@ actor DSPProcessor {
     return DSPResult(audioLevels: audioLevels, visualizerBars: visualizerBars, waveform: waveformBuffer)
   }
 
-  private func analyzeHop(_ samples: ArraySlice<Float>, sampleRate: Float, dt: Float) {
+  private func analyzeHop(_ samples: ArraySlice<Float>, sampleRate: Float, hopDt: Float) {
     writeToRing(samples)
 
     captureWaveform()
     computePowerSpectrum()
-    
+
     normalizeToLogScale(sampleRate: sampleRate)
-    
-    audioLevels.withUnsafeElementPointer { al in
-      normalizedSpectrum.withUnsafeElementPointer { lm in
-        var interpolation: Float = 1 - exp(-max(dt, 1e-4) / Constants.levelsTau)
-        vDSP_vintb(al, 1, lm, 1, &interpolation, al, 1, vDSP_Length(Constants.spectrumSize))
+
+    audioLevels.withUnsafeElementPointer { levels in
+      normalizedSpectrum.withUnsafeElementPointer { spectrum in
+        var interpolation: Float = 1 - exp(-max(hopDt, 1e-4) / Constants.levelsTau)
+        vDSP_vintb(levels, 1, spectrum, 1, &interpolation, levels, 1, vDSP_Length(Constants.spectrumSize))
       }
     }
-    
+
     let newBars = createVisualizerBars(from: audioLevels)
 
-    updateAutomaticGainControl(bars: newBars, dt: dt)
-    smoothVisualizerBars(newBars, dt: dt)
+    updateAutomaticGainControl(bars: newBars, hopDt: hopDt)
+    smoothVisualizerBars(newBars, hopDt: hopDt)
   }
-  
+
   private func writeToRing(_ samples: ArraySlice<Float>) {
-    let n = samples.count
-    guard n > 0 else { return }
-    
-    let effective = min(n, Constants.fftSize)
-    let skipFront = n - effective
-    
+    let sampleCount = samples.count
+    guard sampleCount > 0 else { return }
+
+    let effective = min(sampleCount, Constants.fftSize)
+    let skipFront = sampleCount - effective
+
     ringBuffer.withUnsafeElementPointer { ring in
       samples.withUnsafeBufferPointer { src in
         guard let base = src.baseAddress else { return }
         let srcStart = base + skipFront
-        
+
         let firstChunk = min(effective, Constants.fftSize - ringWriteIndex)
         (ring + ringWriteIndex).update(from: srcStart, count: firstChunk)
-        
+
         let remaining = effective - firstChunk
         if remaining > 0 {
           ring.update(from: srcStart + firstChunk, count: remaining)
         }
       }
     }
-    
+
     ringWriteIndex = (ringWriteIndex + effective) & Constants.ringMask
   }
-  
+
   private func captureWaveform() {
     let halfFFT = Constants.fftSize / 2
     let start = (ringWriteIndex + Constants.fftSize - halfFFT) & Constants.ringMask
     ringBuffer.withUnsafeElementPointer { ring in
-      waveformBuffer.withUnsafeElementPointer { wf in
+      waveformBuffer.withUnsafeElementPointer { waveform in
         let tailCount = min(halfFFT, Constants.fftSize - start)
-        wf.update(from: ring + start, count: tailCount)
+        waveform.update(from: ring + start, count: tailCount)
         let remaining = halfFFT - tailCount
         if remaining > 0 {
-          (wf + tailCount).update(from: ring, count: remaining)
+          (waveform + tailCount).update(from: ring, count: remaining)
         }
       }
     }
@@ -170,97 +170,97 @@ actor DSPProcessor {
   private func computePowerSpectrum() {
     let splitPoint = ringWriteIndex
     ringBuffer.withUnsafeElementPointer { ring in
-      windowBuffer.withUnsafeElementPointer { wb in
+      windowBuffer.withUnsafeElementPointer { windowed in
         hannWindow.withUnsafeElementPointer { hann in
           let tailCount = Constants.fftSize - splitPoint
-          vDSP_vmul(ring + splitPoint, 1, hann, 1, wb, 1, vDSP_Length(tailCount))
+          vDSP_vmul(ring + splitPoint, 1, hann, 1, windowed, 1, vDSP_Length(tailCount))
           if splitPoint > 0 {
-            vDSP_vmul(ring, 1, hann + tailCount, 1, wb + tailCount, 1, vDSP_Length(splitPoint))
+            vDSP_vmul(ring, 1, hann + tailCount, 1, windowed + tailCount, 1, vDSP_Length(splitPoint))
           }
         }
       }
     }
-    
-    windowBuffer.withUnsafeElementPointer { wb in
-      realIn.withUnsafeElementPointer { ri in
-        imagIn.withUnsafeElementPointer { ii in
-          var split = DSPSplitComplex(realp: ri, imagp: ii)
-          wb.withMemoryRebound(to: DSPComplex.self, capacity: Constants.spectrumSize) { complexPtr in
+
+    windowBuffer.withUnsafeElementPointer { windowed in
+      realIn.withUnsafeElementPointer { realInput in
+        imagIn.withUnsafeElementPointer { imagInput in
+          var split = DSPSplitComplex(realp: realInput, imagp: imagInput)
+          windowed.withMemoryRebound(to: DSPComplex.self, capacity: Constants.spectrumSize) { complexPtr in
             vDSP_ctoz(complexPtr, 2, &split, 1, vDSP_Length(Constants.spectrumSize))
           }
         }
       }
     }
-    
-    realIn.withUnsafeElementPointer { ri in
-      imagIn.withUnsafeElementPointer { ii in
-        realOut.withUnsafeElementPointer { ro in
-          imagOut.withUnsafeElementPointer { io in
-            vDSP_DFT_Execute(dftSetup, ri, ii, ro, io)
+
+    realIn.withUnsafeElementPointer { realInput in
+      imagIn.withUnsafeElementPointer { imagInput in
+        realOut.withUnsafeElementPointer { realOutput in
+          imagOut.withUnsafeElementPointer { imagOutput in
+            vDSP_DFT_Execute(dftSetup, realInput, imagInput, realOutput, imagOutput)
           }
         }
       }
     }
-    
+
     realOut[0] = 0
     imagOut[0] = 0
-    
-    realOut.withUnsafeElementPointer { ro in
-      imagOut.withUnsafeElementPointer { io in
+
+    realOut.withUnsafeElementPointer { realOutput in
+      imagOut.withUnsafeElementPointer { imagOutput in
         powerSpectrum.withUnsafeElementPointer { power in
-          var complex = DSPSplitComplex(realp: ro, imagp: io)
+          var complex = DSPSplitComplex(realp: realOutput, imagp: imagOutput)
           vDSP_zvmags(&complex, 1, power, 1, vDSP_Length(Constants.spectrumSize))
         }
       }
     }
   }
-  
+
   private func normalizeToLogScale(sampleRate: Float) {
     if sampleRate != cachedSampleRate {
       rebuildWeightingDBTable(sampleRate: sampleRate)
       rebuildBarBinRanges(sampleRate: sampleRate)
       cachedSampleRate = sampleRate
     }
-    
+
     powerSpectrum.withUnsafeElementPointer { power in
       weightingDBTable.withUnsafeElementPointer { weighting in
-        normalizedSpectrum.withUnsafeElementPointer { lm in
+        normalizedSpectrum.withUnsafeElementPointer { spectrum in
           var ref: Float = 1.0
           let specLen = vDSP_Length(Constants.spectrumSize)
-          vDSP_vdbcon(power, 1, &ref, lm, 1, specLen, 0)
+          vDSP_vdbcon(power, 1, &ref, spectrum, 1, specLen, 0)
 
           var invRange: Float = 1.0 / Constants.dbRange
-          vDSP_vasm(lm, 1, weighting, 1, &invRange, lm, 1, specLen)
+          vDSP_vasm(spectrum, 1, weighting, 1, &invRange, spectrum, 1, specLen)
 
           var low: Float = 0.0
           var high: Float = 1.0
-          vDSP_vclip(lm, 1, &low, &high, lm, 1, specLen)
+          vDSP_vclip(spectrum, 1, &low, &high, spectrum, 1, specLen)
         }
       }
     }
   }
-  
-  private func smoothVisualizerBars(_ newBars: borrowing [32 of Float], dt: Float) {
-    let safeDt = max(dt, 1e-4)
+
+  private func smoothVisualizerBars(_ newBars: borrowing [32 of Float], hopDt: Float) {
+    let safeDt = max(hopDt, 1e-4)
     let attackRetention = exp(-safeDt / Constants.attackTau)
     let releaseRetention = exp(-safeDt / Constants.releaseTau)
-    
-    for i in 0..<Constants.barCount {
-      let current = visualizerBars[i]
-      let target = newBars[i] * currentGain
+
+    for barIndex in 0..<Constants.barCount {
+      let current = visualizerBars[barIndex]
+      let target = newBars[barIndex] * currentGain
       let retention = target > current ? attackRetention : releaseRetention
       let next = target + (current - target) * retention
-      visualizerBars[i] = min(1.0, next)
+      visualizerBars[barIndex] = min(1.0, next)
     }
   }
-  
-  private func updateAutomaticGainControl(bars: borrowing [32 of Float], dt: Float) {
+
+  private func updateAutomaticGainControl(bars: borrowing [32 of Float], hopDt: Float) {
     var maxBar: Float = 0
-    bars.withUnsafeBorrowedElementPointer { b in
-      vDSP_maxv(b, 1, &maxBar, vDSP_Length(Constants.barCount))
+    bars.withUnsafeBorrowedElementPointer { barLevels in
+      vDSP_maxv(barLevels, 1, &maxBar, vDSP_Length(Constants.barCount))
     }
 
-    let safeDt = max(dt, 1e-4)
+    let safeDt = max(hopDt, 1e-4)
     let retention = exp(-safeDt / Constants.gainTau)
 
     if maxBar < 0.01 {
@@ -279,8 +279,8 @@ actor DSPProcessor {
       gainHistoryWriteIndex = (gainHistoryWriteIndex + 1) % Constants.gainHistorySize
       gainHistoryEvictionsSinceRebuild += 1
       if gainHistoryEvictionsSinceRebuild >= Constants.gainHistoryRebuildInterval {
-        gainHistory.withUnsafeElementPointer { gh in
-          vDSP_sve(gh, 1, &gainHistorySum, vDSP_Length(Constants.gainHistorySize))
+        gainHistory.withUnsafeElementPointer { history in
+          vDSP_sve(history, 1, &gainHistorySum, vDSP_Length(Constants.gainHistorySize))
         }
         gainHistoryEvictionsSinceRebuild = 0
       }

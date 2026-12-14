@@ -84,16 +84,16 @@ extension AbstractExpressionismRenderer {
                 dryColorA, dryColorB, dryColorMid, substrateMid,
                 substrateA, substrateB, pigmentTexture, materialTexture, shadowTexture,
                 filmFluxTexture, filmBaseTexture] {
-      if let t = old, !excluding.contains(ObjectIdentifier(t as AnyObject)) {
-        pendingTextureReleases.append((frame: frameNumber, texture: t))
+      if let oldTexture = old, !excluding.contains(ObjectIdentifier(oldTexture as AnyObject)) {
+        pendingTextureReleases.append((frame: frameNumber, texture: oldTexture))
       }
     }
   }
 
   private func clearResampleSources() {
-    for t in [resampleColorSrc, resampleHeightWetSrc,
-              resampleDryColorSrc, resampleSubstrateSrc] {
-      if let t { pendingTextureReleases.append((frame: frameNumber, texture: t)) }
+    for source in [resampleColorSrc, resampleHeightWetSrc,
+                   resampleDryColorSrc, resampleSubstrateSrc] {
+      if let source { pendingTextureReleases.append((frame: frameNumber, texture: source)) }
     }
     resampleColorSrc = nil
     resampleHeightWetSrc = nil
@@ -129,8 +129,8 @@ extension AbstractExpressionismRenderer {
     resampleDryColorSrc = dSrc
     resampleSubstrateSrc = sSrc
     var exclude: Set<ObjectIdentifier> = []
-    for t in [cSrc, hwSrc, dSrc, sSrc] {
-      if let t { exclude.insert(ObjectIdentifier(t as AnyObject)) }
+    for source in [cSrc, hwSrc, dSrc, sSrc] {
+      if let source { exclude.insert(ObjectIdentifier(source as AnyObject)) }
     }
     return exclude
   }
@@ -148,19 +148,19 @@ extension AbstractExpressionismRenderer {
     let fluxDesc = Self.makeFilmDescriptor(format: .rg16Float, width: size, height: size)
     let baseDesc = Self.makeFilmDescriptor(format: .r16Float, width: size, height: size)
 
-    guard let cA = device.makeTexture(descriptor: colDesc),
-          let cB = device.makeTexture(descriptor: colDesc),
+    guard let newColorA = device.makeTexture(descriptor: colDesc),
+          let newColorB = device.makeTexture(descriptor: colDesc),
           let cMid = device.makeTexture(descriptor: colDesc),
           let hwA = device.makeTexture(descriptor: hwDesc),
           let hwB = device.makeTexture(descriptor: hwDesc),
           let hwMid = device.makeTexture(descriptor: hwDesc),
-          let vA = device.makeTexture(descriptor: velDesc),
-          let vB = device.makeTexture(descriptor: velDesc),
+          let newVelocityA = device.makeTexture(descriptor: velDesc),
+          let newVelocityB = device.makeTexture(descriptor: velDesc),
           let dcA = device.makeTexture(descriptor: dryDesc),
           let dcB = device.makeTexture(descriptor: dryDesc),
           let dcMid = device.makeTexture(descriptor: dryDesc),
-          let sA = device.makeTexture(descriptor: subDesc),
-          let sB = device.makeTexture(descriptor: subDesc),
+          let newSubstrateA = device.makeTexture(descriptor: subDesc),
+          let newSubstrateB = device.makeTexture(descriptor: subDesc),
           let sMid = device.makeTexture(descriptor: subDesc),
           let pig = device.makeTexture(descriptor: colDesc),
           let mat = device.makeTexture(descriptor: colDesc),
@@ -172,16 +172,16 @@ extension AbstractExpressionismRenderer {
       return false
     }
 
-    for t in [cA, cB, cMid, hwA, hwB, hwMid, vA, vB,
-              dcA, dcB, dcMid, sA, sB, sMid, pig, mat, shadow, flux, base] {
-      residencySet.addAllocation(t)
+    for texture in [newColorA, newColorB, cMid, hwA, hwB, hwMid, newVelocityA, newVelocityB,
+                    dcA, dcB, dcMid, newSubstrateA, newSubstrateB, sMid, pig, mat, shadow, flux, base] {
+      residencySet.addAllocation(texture)
     }
 
-    colorA = cA; colorB = cB; colorMid = cMid
+    colorA = newColorA; colorB = newColorB; colorMid = cMid
     heightWetA = hwA; heightWetB = hwB; heightWetMid = hwMid
-    velocityA = vA; velocityB = vB
+    velocityA = newVelocityA; velocityB = newVelocityB
     dryColorA = dcA; dryColorB = dcB; dryColorMid = dcMid
-    substrateA = sA; substrateB = sB; substrateMid = sMid
+    substrateA = newSubstrateA; substrateB = newSubstrateB; substrateMid = sMid
     pigmentTexture = pig; materialTexture = mat
     shadowTexture = shadow; filmFluxTexture = flux; filmBaseTexture = base
     pigmentFullRefreshFrames = 3
@@ -274,39 +274,39 @@ extension AbstractExpressionismRenderer {
     let fluxDesc = Self.makeFilmDescriptor(format: .rg16Float, width: 64, height: 64)
     let baseDesc = Self.makeFilmDescriptor(format: .r16Float, width: 64, height: 64)
 
-    guard let cA = device.makeTexture(descriptor: colDesc),
-          let cB = device.makeTexture(descriptor: colDesc),
+    guard let warmUpColorA = device.makeTexture(descriptor: colDesc),
+          let warmUpColorB = device.makeTexture(descriptor: colDesc),
           let hwA = device.makeTexture(descriptor: hwDesc),
           let hwB = device.makeTexture(descriptor: hwDesc),
           let vel = device.makeTexture(descriptor: velDesc),
           let disp = device.makeTexture(descriptor: dispDesc),
           let dcA = device.makeTexture(descriptor: dryDesc),
           let dcB = device.makeTexture(descriptor: dryDesc),
-          let sA = device.makeTexture(descriptor: dryDesc),
-          let sB = device.makeTexture(descriptor: dryDesc),
+          let warmUpSubstrateA = device.makeTexture(descriptor: dryDesc),
+          let warmUpSubstrateB = device.makeTexture(descriptor: dryDesc),
           let flux = device.makeTexture(descriptor: fluxDesc),
           let base = device.makeTexture(descriptor: baseDesc) else { return nil }
 
-    return WarmUpTextures(color: [cA, cB],
+    return WarmUpTextures(color: [warmUpColorA, warmUpColorB],
                           heightWet: [hwA, hwB],
                           velocity: vel,
                           display: disp,
                           dryColor: [dcA, dcB],
-                          substrate: [sA, sB],
+                          substrate: [warmUpSubstrateA, warmUpSubstrateB],
                           flux: flux, base: base)
   }
 
   private func encodeWarmUpPasses(encoder: GPUComputeEncoder,
                                   tex: WarmUpTextures, selfTestResults: MTLBuffer?,
                                   paletteMixResults: MTLBuffer?) {
-    let cc = Self.canvasColor
+    let canvasColor = Self.canvasColor
     let params = AbExParams(
-      canvas: SIMD4(cc.x, cc.y, cc.z, 0),
+      canvas: SIMD4(canvasColor.x, canvasColor.y, canvasColor.z, 0),
       config: SIMD4(0, 1, 0, 10),
       camera: SIMD4(0, 0, 1, 0),
       atmosphere: .zero)
 
-    let warmUpRegion = CanvasRegion(x: 0, y: 0, width: 64, height: 64)
+    let warmUpRegion = CanvasRegion(originX: 0, originY: 0, width: 64, height: 64)
     renderFilm(encoder: encoder, heightWet: tex.heightWet[0], flux: tex.flux, base: tex.base,
                params: params, region: warmUpRegion)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
@@ -326,13 +326,13 @@ extension AbstractExpressionismRenderer {
                   dryColor: tex.dryColor[1],
                   substrate: tex.substrate[1],
                   output: tex.display, params: params)
-    if let b = selfTestResults {
+    if let selfTestBuffer = selfTestResults {
       encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-      encodeMixboxSelfTest(encoder: encoder, results: b)
+      encodeMixboxSelfTest(encoder: encoder, results: selfTestBuffer)
     }
-    if let b = paletteMixResults {
+    if let paletteMixBuffer = paletteMixResults {
       encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-      encodePaletteMixes(encoder: encoder, results: b)
+      encodePaletteMixes(encoder: encoder, results: paletteMixBuffer)
     }
   }
 
@@ -340,11 +340,11 @@ extension AbstractExpressionismRenderer {
     guard let tex = makeWarmUpTextures() else { return }
     let dummies = tex.color + tex.heightWet + [tex.velocity, tex.display, tex.flux, tex.base]
                 + tex.dryColor + tex.substrate
-    for t in dummies { residencySet.addAllocation(t) }
+    for dummy in dummies { residencySet.addAllocation(dummy) }
     let selfTestResults = makeMixboxSelfTestBuffer()
-    if let b = selfTestResults { residencySet.addAllocation(b) }
+    if let selfTestBuffer = selfTestResults { residencySet.addAllocation(selfTestBuffer) }
     let paletteMixResults = makePaletteMixBuffer()
-    if let b = paletteMixResults { residencySet.addAllocation(b) }
+    if let paletteMixBuffer = paletteMixResults { residencySet.addAllocation(paletteMixBuffer) }
     residencySet.commit()
 
     let warmupFrame: UInt64 = 1
@@ -368,15 +368,15 @@ extension AbstractExpressionismRenderer {
     frameNumber = warmupFrame
 
     let completed = sharedEvent.wait(untilSignaledValue: warmupFrame, timeoutMS: 1000)
-    if let b = selfTestResults {
-      if completed { reportMixboxSelfTest(results: b) }
-      residencySet.removeAllocation(b)
+    if let selfTestBuffer = selfTestResults {
+      if completed { reportMixboxSelfTest(results: selfTestBuffer) }
+      residencySet.removeAllocation(selfTestBuffer)
     }
-    if let b = paletteMixResults {
-      if completed { readPaletteMixes(results: b) }
-      residencySet.removeAllocation(b)
+    if let paletteMixBuffer = paletteMixResults {
+      if completed { readPaletteMixes(results: paletteMixBuffer) }
+      residencySet.removeAllocation(paletteMixBuffer)
     }
-    for t in dummies { residencySet.removeAllocation(t) }
+    for dummy in dummies { residencySet.removeAllocation(dummy) }
     residencySet.commit()
   }
 }

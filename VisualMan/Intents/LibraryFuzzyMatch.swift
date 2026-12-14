@@ -61,20 +61,24 @@ nonisolated enum LibraryFuzzyMatch {
   }
 
   private static func editDistance(_ lhs: String, _ rhs: String, limit: Int) -> Int {
-    let a = Array(lhs)
-    let b = Array(rhs)
-    var previous = Array(0...b.count)
-    for i in 1...a.count {
-      var current = [i] + Array(repeating: 0, count: b.count)
+    let sourceChars = Array(lhs)
+    let targetChars = Array(rhs)
+    var previous = Array(0...targetChars.count)
+    for sourceIndex in 1...sourceChars.count {
+      var current = [sourceIndex] + Array(repeating: 0, count: targetChars.count)
       var rowMinimum = current[0]
-      for j in 1...b.count {
-        let cost = a[i - 1] == b[j - 1] ? 0 : 1
-        current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
-        rowMinimum = min(rowMinimum, current[j])
+      for targetIndex in 1...targetChars.count {
+        let cost = sourceChars[sourceIndex - 1] == targetChars[targetIndex - 1] ? 0 : 1
+        current[targetIndex] = min(
+          previous[targetIndex] + 1,
+          current[targetIndex - 1] + 1,
+          previous[targetIndex - 1] + cost
+        )
+        rowMinimum = min(rowMinimum, current[targetIndex])
       }
       if rowMinimum > limit { return limit + 1 }
       previous = current
     }
-    return previous[b.count]
+    return previous[targetChars.count]
   }
 }

@@ -8,18 +8,18 @@
 #include <metal_stdlib>
 using namespace metal;
 
-#define RECORD_STITCHABLE_SIGNATURE(name) \
-  half4 name(float2 position, half4 inputColor, float time, float bassLevel, float midLevel, \
-             float trebleLevel, float3 bandTime, float2 viewSize)
+#define RECORD_STITCHABLE_SIGNATURE(name)                                                                              \
+  half4 name(float2 position, half4 inputColor, float time, float bassLevel, float midLevel, float trebleLevel,        \
+             float3 bandTime, float2 viewSize)
 
-[[ stitchable ]] RECORD_STITCHABLE_SIGNATURE(plasma);
-[[ stitchable ]] RECORD_STITCHABLE_SIGNATURE(julia);
-[[ stitchable ]] RECORD_STITCHABLE_SIGNATURE(metaball);
-[[ stitchable ]] RECORD_STITCHABLE_SIGNATURE(interference);
-[[ stitchable ]] RECORD_STITCHABLE_SIGNATURE(voronoi);
-[[ stitchable ]] RECORD_STITCHABLE_SIGNATURE(auroraBorealis);
-[[ stitchable ]] half4 fireworks(float2 position, half4 color, float time, float bassLevel, float midLevel,
-                                 float trebleLevel, float peakLevel, float2 viewSize);
+[[stitchable]] RECORD_STITCHABLE_SIGNATURE(plasma);
+[[stitchable]] RECORD_STITCHABLE_SIGNATURE(julia);
+[[stitchable]] RECORD_STITCHABLE_SIGNATURE(metaball);
+[[stitchable]] RECORD_STITCHABLE_SIGNATURE(interference);
+[[stitchable]] RECORD_STITCHABLE_SIGNATURE(voronoi);
+[[stitchable]] RECORD_STITCHABLE_SIGNATURE(auroraBorealis);
+[[stitchable]] half4 fireworks(float2 position, half4 color, float time, float bassLevel, float midLevel,
+                               float trebleLevel, float peakLevel, float2 viewSize);
 
 constant int recordStitchable [[function_constant(0)]];
 enum { recordShaderBars = -1, recordShaderOscilloscope = -2 };
@@ -46,7 +46,7 @@ static half3 recordBarColor(int index, int count) {
   return half3(1.0, 0.5 - (position - 0.66) / 0.34 * 0.5, 0.0);
 }
 
-static half4 recordBars(float2 position, float2 viewSize, float scale, constant float* levels) {
+static half4 recordBars(float2 position, float2 viewSize, float scale, constant float *levels) {
   const int count = 32;
   float barWidth = (viewSize.x - 2.0 * recordBarsPadding - recordBarsSpacing * float(count - 1)) / float(count);
   float pitch = barWidth + recordBarsSpacing;
@@ -67,18 +67,16 @@ constant float recordScopeAmplitude = 0.4;
 constant float recordScopeCurvature = 0.15;
 constant float recordScopeScanline = 0.3;
 constant float recordScopeVignette = 0.4;
-constant float2 recordScopeTrailGlow[5] = {
-  float2(16.0, 0.025), float2(10.0, 0.05), float2(6.0, 0.1), float2(3.0, 0.2), float2(1.5, 0.4)
-};
-constant float2 recordScopeWaveGlow[5] = {
-  float2(12.0, 0.03), float2(8.0, 0.06), float2(5.0, 0.1), float2(3.0, 0.2), float2(1.5, 0.9)
-};
+constant float2 recordScopeTrailGlow[5] = { float2(16.0, 0.025), float2(10.0, 0.05), float2(6.0, 0.1), float2(3.0, 0.2),
+                                            float2(1.5, 0.4) };
+constant float2 recordScopeWaveGlow[5] = { float2(12.0, 0.03), float2(8.0, 0.06), float2(5.0, 0.1), float2(3.0, 0.2),
+                                           float2(1.5, 0.9) };
 
 static float recordStrokeCoverage(float distance, float width, float scale) {
   return saturate((width * 0.5 - distance) * scale + 0.5);
 }
 
-static float recordScopeDistance(float2 position, float2 viewSize, constant float* points) {
+static float recordScopeDistance(float2 position, float2 viewSize, constant float *points) {
   float stepX = viewSize.x / float(recordScopePoints - 1);
   float centerY = viewSize.y * 0.5;
   float amplitude = viewSize.y * recordScopeAmplitude;
@@ -95,7 +93,7 @@ static float recordScopeDistance(float2 position, float2 viewSize, constant floa
   return best;
 }
 
-static float3 recordScopeScene(float2 position, float2 viewSize, float scale, constant RecordStitchableParams& params) {
+static float3 recordScopeScene(float2 position, float2 viewSize, float scale, constant RecordStitchableParams &params) {
   float3 color = params.colors[0].rgb;
   float3 green = params.colors[1].rgb;
   float2 center = viewSize * 0.5;
@@ -120,7 +118,7 @@ static float3 recordScopeScene(float2 position, float2 viewSize, float scale, co
 }
 
 static half4 recordOscilloscope(float2 position, float2 viewSize, float scale,
-                                constant RecordStitchableParams& params) {
+                                constant RecordStitchableParams &params) {
   float2 centered = position / viewSize * 2.0 - 1.0;
   float r2 = dot(centered, centered);
   float2 distorted = centered * (1.0 + recordScopeCurvature * r2) / (1.0 + recordScopeCurvature * 2.0);
@@ -137,11 +135,7 @@ struct RecordStitchableVertexOut {
 
 [[vertex]]
 RecordStitchableVertexOut recordStitchableVertex(uint vid [[vertex_id]]) {
-  float2 positions[3] = {
-    float2(-1.0, -1.0),
-    float2( 3.0, -1.0),
-    float2(-1.0,  3.0)
-  };
+  float2 positions[3] = { float2(-1.0, -1.0), float2(3.0, -1.0), float2(-1.0, 3.0) };
   RecordStitchableVertexOut out;
   out.position = float4(positions[vid], 0.0, 1.0);
   return out;
@@ -149,7 +143,7 @@ RecordStitchableVertexOut recordStitchableVertex(uint vid [[vertex_id]]) {
 
 [[fragment]]
 half4 recordStitchableFragment(RecordStitchableVertexOut in [[stage_in]],
-                               constant RecordStitchableParams& params [[buffer(0)]]) {
+                               constant RecordStitchableParams &params [[buffer(0)]]) {
   float2 position = in.position.xy / params.viewSizeScale.z;
   float2 viewSize = params.viewSizeScale.xy;
   float4 a = params.audio;
@@ -157,20 +151,18 @@ half4 recordStitchableFragment(RecordStitchableVertexOut in [[stage_in]],
   half4 color = half4(0.0h, 0.0h, 0.0h, 1.0h);
   half4 result;
   switch (recordStitchable) {
-    case 0: result = plasma(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
-    case 1: result = julia(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
-    case 2: result = metaball(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
-    case 3: result = interference(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
-    case 4: result = voronoi(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
-    case 5: result = auroraBorealis(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
-    case 6:
-      result = fireworks(position, color, a.x, a.y, a.z, a.w, min((a.y + a.z + a.w) / 3.0 * 1.2, 1.0), viewSize);
-      break;
-    case recordShaderBars: result = recordBars(position, viewSize, params.viewSizeScale.z, params.data); break;
-    case recordShaderOscilloscope:
-      result = recordOscilloscope(position, viewSize, params.viewSizeScale.z, params);
-      break;
-    default: result = color; break;
+  case 0: result = plasma(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
+  case 1: result = julia(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
+  case 2: result = metaball(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
+  case 3: result = interference(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
+  case 4: result = voronoi(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
+  case 5: result = auroraBorealis(position, color, a.x, a.y, a.z, a.w, bandTime, viewSize); break;
+  case 6:
+    result = fireworks(position, color, a.x, a.y, a.z, a.w, min((a.y + a.z + a.w) / 3.0 * 1.2, 1.0), viewSize);
+    break;
+  case recordShaderBars: result = recordBars(position, viewSize, params.viewSizeScale.z, params.data); break;
+  case recordShaderOscilloscope: result = recordOscilloscope(position, viewSize, params.viewSizeScale.z, params); break;
+  default: result = color; break;
   }
   return half4(result.rgb, 1.0h);
 }

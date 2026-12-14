@@ -12,45 +12,45 @@ using namespace metal;
 static inline float3 bassColor(uint palette, uint variant) {
   uint idx = (palette * 3 + variant) % 9;
   switch (idx) {
-    case 0: return float3(1.0, 0.25, 0.05);
-    case 1: return float3(1.0, 0.6, 0.1);
-    case 2: return float3(1.0, 0.85, 0.2);
-    case 3: return float3(0.9, 0.1, 0.1);
-    case 4: return float3(1.0, 0.45, 0.0);
-    case 5: return float3(0.95, 0.75, 0.4);
-    case 6: return float3(0.8, 0.15, 0.0);
-    case 7: return float3(1.0, 0.5, 0.2);
-    default: return float3(1.0, 0.95, 0.5);
+  case 0: return float3(1.0, 0.25, 0.05);
+  case 1: return float3(1.0, 0.6, 0.1);
+  case 2: return float3(1.0, 0.85, 0.2);
+  case 3: return float3(0.9, 0.1, 0.1);
+  case 4: return float3(1.0, 0.45, 0.0);
+  case 5: return float3(0.95, 0.75, 0.4);
+  case 6: return float3(0.8, 0.15, 0.0);
+  case 7: return float3(1.0, 0.5, 0.2);
+  default: return float3(1.0, 0.95, 0.5);
   }
 }
 
 static inline float3 midColor(uint palette, uint variant) {
   uint idx = (palette * 3 + variant) % 9;
   switch (idx) {
-    case 0: return float3(0.2, 1.0, 0.3);
-    case 1: return float3(0.1, 0.9, 0.7);
-    case 2: return float3(0.8, 1.0, 0.2);
-    case 3: return float3(0.0, 0.8, 0.5);
-    case 4: return float3(0.4, 1.0, 0.8);
-    case 5: return float3(0.6, 0.9, 0.1);
-    case 6: return float3(0.0, 0.7, 0.4);
-    case 7: return float3(0.3, 1.0, 0.6);
-    default: return float3(0.9, 1.0, 0.7);
+  case 0: return float3(0.2, 1.0, 0.3);
+  case 1: return float3(0.1, 0.9, 0.7);
+  case 2: return float3(0.8, 1.0, 0.2);
+  case 3: return float3(0.0, 0.8, 0.5);
+  case 4: return float3(0.4, 1.0, 0.8);
+  case 5: return float3(0.6, 0.9, 0.1);
+  case 6: return float3(0.0, 0.7, 0.4);
+  case 7: return float3(0.3, 1.0, 0.6);
+  default: return float3(0.9, 1.0, 0.7);
   }
 }
 
 static inline float3 trebleColor(uint palette, uint variant) {
   uint idx = (palette * 3 + variant) % 9;
   switch (idx) {
-    case 0: return float3(0.3, 0.4, 1.0);
-    case 1: return float3(0.7, 0.3, 1.0);
-    case 2: return float3(1.0, 0.3, 0.8);
-    case 3: return float3(0.2, 0.6, 1.0);
-    case 4: return float3(0.5, 0.1, 0.9);
-    case 5: return float3(1.0, 0.5, 0.7);
-    case 6: return float3(0.1, 0.3, 0.9);
-    case 7: return float3(0.8, 0.2, 0.9);
-    default: return float3(0.7, 0.7, 1.0);
+  case 0: return float3(0.3, 0.4, 1.0);
+  case 1: return float3(0.7, 0.3, 1.0);
+  case 2: return float3(1.0, 0.3, 0.8);
+  case 3: return float3(0.2, 0.6, 1.0);
+  case 4: return float3(0.5, 0.1, 0.9);
+  case 5: return float3(1.0, 0.5, 0.7);
+  case 6: return float3(0.1, 0.3, 0.9);
+  case 7: return float3(0.8, 0.2, 0.9);
+  default: return float3(0.7, 0.7, 1.0);
   }
 }
 
@@ -60,10 +60,8 @@ static inline float3 bandColor(uint band, uint palette, uint variant) {
   return trebleColor(palette, variant);
 }
 
-static inline void addExplosion(thread float3 &col, float2 uv, float2 origin,
-                                float phase, uint particleCount, float spread,
-                                uint band, uint palette, float intensity,
-                                float seed) {
+static inline void addExplosion(thread float3 &col, float2 uv, float2 origin, float phase, uint particleCount,
+                                float spread, uint band, uint palette, float intensity, float seed) {
   float maxReach = spread * 1.2 + phase * phase * 0.06;
   float2 diff0 = uv - origin;
   if (abs(diff0.x) > maxReach || abs(diff0.y) > maxReach) return;
@@ -109,9 +107,8 @@ static inline void addExplosion(thread float3 &col, float2 uv, float2 origin,
   }
 }
 
-static inline void addLaunchTrail(thread float3 &col, float2 uv,
-                                  float2 launchPos, float2 target,
-                                  float progress, float3 trailColor) {
+static inline void addLaunchTrail(thread float3 &col, float2 uv, float2 launchPos, float2 target, float progress,
+                                  float3 trailColor) {
   float2 tip = mix(launchPos, target, progress);
 
   float tipDist = length(uv - tip);
@@ -141,14 +138,8 @@ static inline void addLaunchTrail(thread float3 &col, float2 uv,
   col += brightness * trailColor;
 }
 
-[[stitchable]] half4 fireworks(float2 position,
-                               half4 color,
-                               float time,
-                               float bassLevel,
-                               float midLevel,
-                               float trebleLevel,
-                               float peakLevel,
-                               float2 viewSize) {
+[[stitchable]] half4 fireworks(float2 position, [[maybe_unused]] half4 color, float time, float bassLevel,
+                               float midLevel, float trebleLevel, float peakLevel, float2 viewSize) {
   float t = fmod(time + 10.0, 36000.0);
   float2 uv = normalizedUV(position, viewSize);
   float3 col = float3(0.0);
@@ -220,8 +211,8 @@ static inline void addLaunchTrail(thread float3 &col, float2 uv,
 
     float explosionPhase = phase - launchDuration;
 
-    addExplosion(col, uv, target, explosionPhase, numParticles, spread,
-                 band, palette, intensity, float(i) * 963.31 + cycle * 127.7);
+    addExplosion(col, uv, target, explosionPhase, numParticles, spread, band, palette, intensity,
+                 float(i) * 963.31 + cycle * 127.7);
   }
 
   col = sky + float3(tanh(col)) * showLevel;

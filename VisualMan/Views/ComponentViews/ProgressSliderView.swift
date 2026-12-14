@@ -51,7 +51,7 @@ struct ProgressSliderView<T: BinaryFloatingPoint>: View {
   private var remainingTime: T {
     max(inRange.upperBound.rounded() - elapsedSeconds, 0)
   }
-  
+
   var body: some View {
     GeometryReader { bounds in
       ZStack {
@@ -60,7 +60,7 @@ struct ProgressSliderView<T: BinaryFloatingPoint>: View {
             Capsule()
               .fill(emptyColor)
               .frame(height: height)
-            
+
             ProgressFillView(
               value: value,
               draggedValue: isDragging ? tempValue : nil,
@@ -72,15 +72,15 @@ struct ProgressSliderView<T: BinaryFloatingPoint>: View {
             )
           }
           .frame(height: height)
-          
+
           HStack {
             Text(elapsedSeconds.asTimeString())
               .font(.caption)
               .monospacedDigit()
               .foregroundStyle(isDragging ? activeFillColor : fillColor)
-            
+
             Spacer(minLength: 0)
-            
+
             Text("-" + remainingTime.asTimeString())
               .font(.caption)
               .monospacedDigit()

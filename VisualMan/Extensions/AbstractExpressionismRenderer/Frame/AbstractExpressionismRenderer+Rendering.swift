@@ -187,9 +187,9 @@ extension AbstractExpressionismRenderer {
     let camZoom: Float = 1.0 + sin(cameraPhase * 0.20) * 0.020
                              + cos(cameraPhase * 0.43) * 0.008
 
-    let cc = Self.canvasColor
+    let canvasColor = Self.canvasColor
     return AbExParams(
-      canvas: SIMD4(cc.x, cc.y, cc.z, dryRate),
+      canvas: SIMD4(canvasColor.x, canvasColor.y, canvasColor.z, dryRate),
       config: SIMD4(paintDt, isFirstFrame ? 1.0 : 0.0, Float(strokeCount), bumpStrength),
       camera: SIMD4(camPanX, camPanY, camZoom, Float(Self.paintTestDebugMode)),
       atmosphere: SIMD4(time, songSeed, outputCeiling, 0))
@@ -223,7 +223,7 @@ extension AbstractExpressionismRenderer {
     pass2Params.config = SIMD4(pass2Params.config.x, 0.0,
                                 Float(smearStrokes.count),
                                 pass2Params.config.w)
-    
+
     if runSmearPass, let smearRegion = smearPassRegion(within: region) {
       copyForSmearPass(encoder: encoder, tex: tex)
       renderPaint(encoder: encoder,
@@ -350,7 +350,7 @@ extension AbstractExpressionismRenderer {
     let split = splitStrokesByPhase(paintedStrokes)
 
     if isPlaying {
-      cameraPhase += dt * 0.30
+      cameraPhase += frameDt * 0.30
     }
 
     let skipPaint = shouldSkipPaint(split: split, fullCanvas: paintFullCanvas,
@@ -359,7 +359,7 @@ extension AbstractExpressionismRenderer {
       encodeComposeOnly(encoder: encoder, tex: tex,
                         params: buildFrameParams(smoothed: smoothed, strokeCount: 0))
     } else {
-      paintDt = dt + skippedPaintDt
+      paintDt = frameDt + skippedPaintDt
       skippedPaintDt = 0
       executePaintPipeline(encoder: encoder, tex: tex, smoothed: smoothed,
                            strokes: split, region: region)

@@ -24,16 +24,17 @@ protocol MetalVisualizerRenderer: AnyObject {
   var uniformOffset: Int { get set }
   var residencySet: GPUResidencySet { get }
   var argumentTables: [GPUArgumentTable] { get }
-  
+
   static var maxFramesInFlight: UInt64 { get }
   static var uniformBufferSize: Int { get }
-  
+
   func encodeFrame(bass: Float, mid: Float, high: Float, drawableWidth: Int, drawableHeight: Int) -> MTLTexture?
   func commitCompute()
   func prepareForResume()
   func setDisplayHeadroom(_ headroom: Float)
   func setSimulationDetail(_ detail: Float)
   func setTouches(_ touches: [VisualizerTouch])
+  var usesTilt: Bool { get }
   func setTilt(_ tilt: SIMD2<Float>)
   func setDisplayDensity(pixelsPerCentimetre: Float)
 }
@@ -42,11 +43,12 @@ extension MetalVisualizerRenderer {
   var argumentTable: GPUArgumentTable {
     argumentTables[Int(frameNumber % Self.maxFramesInFlight)]
   }
-  
+
   func prepareForResume() {}
   func setDisplayHeadroom(_ headroom: Float) {}
   func setSimulationDetail(_ detail: Float) {}
   func setTouches(_ touches: [VisualizerTouch]) {}
+  var usesTilt: Bool { false }
   func setTilt(_ tilt: SIMD2<Float>) {}
   func setDisplayDensity(pixelsPerCentimetre: Float) {}
 
@@ -64,7 +66,7 @@ extension MetalVisualizerRenderer {
     }
     return (allocators, buffers)
   }
-  
+
   nonisolated static func makePipeline(
     _ name: String, library: MTLLibrary, compiler: GPUPipelineCompiler,
     constants: MTLFunctionConstantValues? = nil
@@ -76,7 +78,7 @@ extension MetalVisualizerRenderer {
       return nil
     }
   }
-  
+
   func drainPendingReleases(_ releases: inout [(frame: UInt64, texture: MTLTexture)]) {
     guard !releases.isEmpty else { return }
     let signaled = sharedEvent.signaledValue
@@ -122,13 +124,13 @@ extension MetalVisualizerRenderer {
     uniformOffset = end
     return addr
   }
-  
+
   func writeUniformArray<T>(_ values: [T]) -> GPUBufferAddress {
     values.withUnsafeBufferPointer { buf in
       writeUniformArray(buf)
     }
   }
-  
+
   func writeUniformArray<T>(_ values: UnsafeBufferPointer<T>) -> GPUBufferAddress {
     let aligned = (uniformOffset + 15) & ~15
     let size = MemoryLayout<T>.stride * values.count
@@ -151,7 +153,7 @@ extension MetalVisualizerRenderer {
     uniformOffset = end
     return addr
   }
-  
+
   func beginFrame() -> GPUComputeEncoder? {
     let nextFrame = frameNumber + 1
     if nextFrame > Self.maxFramesInFlight {
@@ -166,7 +168,7 @@ extension MetalVisualizerRenderer {
     currentUniformBuffer = uniformBuffers[frameIndex]
     allocator.reset()
     uniformOffset = 0
-    
+
     commandBuffer.beginCommandBuffer(allocator: allocator)
     commandBuffer.useResidencySet(residencySet)
     guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
@@ -177,7 +179,7 @@ extension MetalVisualizerRenderer {
     encoder.setArgumentTable(argumentTable)
     return encoder
   }
-  
+
   func commitCompute() {
     commandBuffer.endCommandBuffer()
     commandQueue.commit(commandBuffer, signaling: sharedEvent, value: frameNumber)

@@ -30,7 +30,7 @@ extension BaseSuite {
 
       renderer.lastFrameTime = 0
       #expect(renderer.processAudio(bass: loud.x, mid: loud.y, high: loud.z) == .zero)
-      #expect(renderer.dt == 0)
+      #expect(renderer.frameDt == 0)
 
       var previous: Float = 0
       for _ in 0..<20 {
@@ -49,22 +49,22 @@ extension BaseSuite {
       let renderer = harness.renderer
       layoutSim(renderer)
       _ = harness.step()
-      _ = harness.step(dt: 0.1)
-      #expect(abs(renderer.dt - 1.0 / 30.0) < 1e-6)
-      _ = harness.step(dt: 0.001)
-      #expect(abs(renderer.dt - 1.0 / 240.0) < 1e-6)
-      _ = harness.step(dt: 1.0 / 90.0)
-      #expect(renderer.dt == Float(harness.clock.lastGap))
+      _ = harness.step(frameDt: 0.1)
+      #expect(abs(renderer.frameDt - 1.0 / 30.0) < 1e-6)
+      _ = harness.step(frameDt: 0.001)
+      #expect(abs(renderer.frameDt - 1.0 / 240.0) < 1e-6)
+      _ = harness.step(frameDt: 1.0 / 90.0)
+      #expect(renderer.frameDt == Float(harness.clock.lastGap))
 
       for _ in 0..<30 { _ = harness.step(audio: SIMD3(0.9, 0.9, 0.9)) }
       #expect(renderer.envelope.x > 0.5)
-      _ = harness.step(audio: SIMD3(0.9, 0.9, 0.9), dt: 0.5)
-      #expect(renderer.dt == 0)
+      _ = harness.step(audio: SIMD3(0.9, 0.9, 0.9), frameDt: 0.5)
+      #expect(renderer.frameDt == 0)
       #expect(renderer.envelope == .zero)
       #expect(renderer.resumeSuppressionRemaining == LiquidLightRenderer.resumeFadeDuration)
       #expect(renderer.resumeFadeIn == 1)
 
-      _ = harness.step(dt: 3)
+      _ = harness.step(frameDt: 3)
       #expect(renderer.resumeFadeIn == 0)
     }
 
@@ -153,16 +153,16 @@ extension BaseSuite {
       #expect(renderer.dropAge(3) == nil)
 
       let state = renderer.dropStateUniforms()
-      #expect(abs(state.s0.x - 0.05 * 72) < 1e-4 && state.s0.y == 1 && state.s0.z == 1)
-      #expect(state.s0.w == LiquidLightRenderer.sameColourSwellGain)
-      #expect(state.s1 == .zero && state.s2 == .zero)
+      #expect(abs(state.state0.x - 0.05 * 72) < 1e-4 && state.state0.y == 1 && state.state0.z == 1)
+      #expect(state.state0.w == LiquidLightRenderer.sameColourSwellGain)
+      #expect(state.state1 == .zero && state.state2 == .zero)
 
       renderer.wallClock = 11
-      let state3 = renderer.dropStateUniforms().s3
+      let state3 = renderer.dropStateUniforms().state3
       #expect(abs(state3.x - 0.02 * 72) < 1e-4 && state3.y == -1)
       let ripples = renderer.rippleUniforms()
-      #expect(ripples.d1.z == -1 && ripples.d2.z == -1)
-      #expect(ripples.d3 == SIMD4(0, 0.1, 0.5, 0.02))
+      #expect(ripples.ripple1.z == -1 && ripples.ripple2.z == -1)
+      #expect(ripples.ripple3 == SIMD4(0, 0.1, 0.5, 0.02))
     }
 
     @Test func platesCrossfadeWithoutJumps() async throws {
@@ -179,8 +179,9 @@ extension BaseSuite {
         time += 1.0 / 30.0
         renderer.wallClock = time
         let plate = renderer.currentPlate()
-        for (a, b) in [(plate.dyeA, previous.dyeA), (plate.dyeC, previous.dyeC), (plate.water, previous.water)] {
-          largestStep = max(largestStep, simd_length(a - b))
+        let pairs = [(plate.dyeA, previous.dyeA), (plate.dyeC, previous.dyeC), (plate.water, previous.water)]
+        for (current, earlier) in pairs {
+          largestStep = max(largestStep, simd_length(current - earlier))
         }
         previous = plate
       }
@@ -189,7 +190,7 @@ extension BaseSuite {
 
     @Test func hueRotationKeepsLumaAndRoundTrips() {
       let colour = SIMD4<Float>(0.5, 0.4, 0.3, 0.7)
-      let luma = { (c: SIMD4<Float>) in 0.299 * c.x + 0.587 * c.y + 0.114 * c.z }
+      let luma = { (rgba: SIMD4<Float>) in 0.299 * rgba.x + 0.587 * rgba.y + 0.114 * rgba.z }
       #expect(simd_length(LiquidLightRenderer.rotateHue(colour, by: 0) - colour) < 3e-3)
       let turned = LiquidLightRenderer.rotateHue(colour, by: 0.3)
       #expect(abs(luma(turned) - luma(colour)) < 2e-3)

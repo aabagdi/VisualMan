@@ -22,8 +22,8 @@ extension AbstractExpressionismRenderer {
                    velDst: tex.velocityIn, baseDst: tex.base)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
-    for t in [cSrc, hwSrc, dSrc, sSrc] {
-      pendingTextureReleases.append((frame: frameNumber, texture: t))
+    for sourceTexture in [cSrc, hwSrc, dSrc, sSrc] {
+      pendingTextureReleases.append((frame: frameNumber, texture: sourceTexture))
     }
     resampleColorSrc = nil; resampleHeightWetSrc = nil
     resampleDryColorSrc = nil; resampleSubstrateSrc = nil
@@ -38,12 +38,12 @@ extension AbstractExpressionismRenderer {
           strokesThisFrame.isEmpty,
           animatingStrokes.isEmpty,
           framesSinceSmear > 12 else { return false }
-    return dt + skippedPaintDt < 0.05
+    return frameDt + skippedPaintDt < 0.05
   }
 
   func encodeComposeOnly(encoder: GPUComputeEncoder,
                          tex: PingPongTextures, params: AbExParams) {
-    skippedPaintDt += dt
+    skippedPaintDt += frameDt
     framesSinceSmear += 1
     recordSmearBounds([])
     gpuTiming?.markSkippedPaint()
@@ -60,8 +60,9 @@ extension AbstractExpressionismRenderer {
   static let smearReadMargin: Float = 0.05
 
   func recordSmearBounds(_ strokes: [AbExStroke]) {
-    let bounds = strokes.map(strokeAabb).reduce(SIMD4<Float>(1, 0, 1, 0)) { acc, b in
-      SIMD4(min(acc.x, b.x), max(acc.y, b.y), min(acc.z, b.z), max(acc.w, b.w))
+    let bounds = strokes.map(strokeAabb).reduce(SIMD4<Float>(1, 0, 1, 0)) { acc, strokeBounds in
+      SIMD4(min(acc.x, strokeBounds.x), max(acc.y, strokeBounds.y),
+            min(acc.z, strokeBounds.z), max(acc.w, strokeBounds.w))
     }
     smearDirtyHistory.append(bounds)
     if smearDirtyHistory.count > Self.smearDirtyFrames {
@@ -70,44 +71,47 @@ extension AbstractExpressionismRenderer {
   }
 
   private func smearBoundsUV() -> SIMD4<Float>? {
-    var u = SIMD4<Float>(1, 0, 1, 0)
-    for b in smearDirtyHistory where b.x < b.y {
-      u = SIMD4(min(u.x, b.x), max(u.y, b.y), min(u.z, b.z), max(u.w, b.w))
+    var uvBounds = SIMD4<Float>(1, 0, 1, 0)
+    for frameBounds in smearDirtyHistory where frameBounds.x < frameBounds.y {
+      uvBounds = SIMD4(min(uvBounds.x, frameBounds.x), max(uvBounds.y, frameBounds.y),
+                       min(uvBounds.z, frameBounds.z), max(uvBounds.w, frameBounds.w))
     }
-    return (u.x < u.y && u.z < u.w) ? u : nil
+    return (uvBounds.x < uvBounds.y && uvBounds.z < uvBounds.w) ? uvBounds : nil
   }
 
-  private func pixelRegion(_ u: SIMD4<Float>, pad: Float,
+  private func pixelRegion(_ uvBounds: SIMD4<Float>, pad: Float,
                            clip: CanvasRegion) -> CanvasRegion? {
     let size = Float(canvasSize)
-    var x0 = Int(((u.x - pad) * size).rounded(.down))
-    var x1 = Int(((u.y + pad) * size).rounded(.up))
-    var y0 = Int(((u.z - pad) * size).rounded(.down))
-    var y1 = Int(((u.w + pad) * size).rounded(.up))
-    x0 = max(clip.x, x0 - (x0 & 1)); y0 = max(clip.y, y0 - (y0 & 1))
-    x1 = min(clip.x + clip.width, x1 + (x1 & 1))
-    y1 = min(clip.y + clip.height, y1 + (y1 & 1))
-    guard x1 > x0, y1 > y0 else { return nil }
-    return CanvasRegion(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    var minX = Int(((uvBounds.x - pad) * size).rounded(.down))
+    var maxX = Int(((uvBounds.y + pad) * size).rounded(.up))
+    var minY = Int(((uvBounds.z - pad) * size).rounded(.down))
+    var maxY = Int(((uvBounds.w + pad) * size).rounded(.up))
+    minX = max(clip.originX, minX - (minX & 1)); minY = max(clip.originY, minY - (minY & 1))
+    maxX = min(clip.originX + clip.width, maxX + (maxX & 1))
+    maxY = min(clip.originY + clip.height, maxY + (maxY & 1))
+    guard maxX > minX, maxY > minY else { return nil }
+    return CanvasRegion(originX: minX, originY: minY, width: maxX - minX, height: maxY - minY)
   }
 
   func smearPassRegion(within region: CanvasRegion) -> CanvasRegion? {
-    guard let u = smearBoundsUV() else { return nil }
-    return pixelRegion(u, pad: Self.smearRegionPad, clip: region)
+    guard let uvBounds = smearBoundsUV() else { return nil }
+    return pixelRegion(uvBounds, pad: Self.smearRegionPad, clip: region)
   }
 
   func copyForSmearPass(encoder: GPUComputeEncoder, tex: PingPongTextures) {
-    guard let u = smearBoundsUV() else { return }
-    let whole = CanvasRegion(x: 0, y: 0, width: canvasSize, height: canvasSize)
-    guard let copy = pixelRegion(u, pad: Self.smearRegionPad + Self.smearReadMargin,
+    guard let uvBounds = smearBoundsUV() else { return }
+    let whole = CanvasRegion(originX: 0, originY: 0, width: canvasSize, height: canvasSize)
+    guard let copy = pixelRegion(uvBounds, pad: Self.smearRegionPad + Self.smearReadMargin,
                                  clip: whole) else { return }
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .blit)
-    func copyRect(_ src: MTLTexture, _ dst: MTLTexture, _ r: CanvasRegion) {
-      let w = min(r.width, src.width - r.x), h = min(r.height, src.height - r.y)
-      guard w > 0, h > 0 else { return }
-      let origin = MTLOrigin(x: r.x, y: r.y, z: 0)
+    func copyRect(_ src: MTLTexture, _ dst: MTLTexture, _ region: CanvasRegion) {
+      let copyWidth = min(region.width, src.width - region.originX)
+      let copyHeight = min(region.height, src.height - region.originY)
+      guard copyWidth > 0, copyHeight > 0 else { return }
+      let origin = MTLOrigin(x: region.originX, y: region.originY, z: 0)
       encoder.copy(sourceTexture: src, sourceSlice: 0, sourceLevel: 0,
-                   sourceOrigin: origin, sourceSize: MTLSize(width: w, height: h, depth: 1),
+                   sourceOrigin: origin,
+                   sourceSize: MTLSize(width: copyWidth, height: copyHeight, depth: 1),
                    destinationTexture: dst, destinationSlice: 0, destinationLevel: 0,
                    destinationOrigin: origin)
     }

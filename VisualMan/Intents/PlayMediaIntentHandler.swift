@@ -95,13 +95,7 @@ enum SiriMediaPlayback {
   static func play(identifier: String, shuffled: Bool, queueLocation: INPlaybackQueueLocation) async -> Bool {
     let visualizer = VisualizerMention.takePending()?.visualizer ?? .bars
     if identifier == SiriMediaSearch.defaultIdentifier {
-      if !shuffled, LibraryPlayback.resume() { return true }
-      let songs = await LibrarySearch.recommended().compactMap { match -> MPMediaItem? in
-        if case .song(let item) = match { item } else { nil }
-      }
-      guard !songs.isEmpty else { return false }
-      LibraryPlayback.play(shuffled ? songs.shuffled() : songs, startingIndex: 0, visualizer: visualizer)
-      return true
+      return await playRecommended(shuffled: shuffled, visualizer: visualizer)
     }
 
     guard let match = await LibrarySearch.match(forIdentifier: identifier) else { return false }
@@ -118,6 +112,16 @@ enum SiriMediaPlayback {
     case .later: LibraryPlayback.enqueue(tracks, next: false)
     default: LibraryPlayback.play(tracks, startingIndex: startingIndex, visualizer: visualizer)
     }
+    return true
+  }
+
+  private static func playRecommended(shuffled: Bool, visualizer: VMVisualizer) async -> Bool {
+    if !shuffled, LibraryPlayback.resume() { return true }
+    let songs = await LibrarySearch.recommended().compactMap { match -> MPMediaItem? in
+      if case .song(let item) = match { item } else { nil }
+    }
+    guard !songs.isEmpty else { return false }
+    LibraryPlayback.play(shuffled ? songs.shuffled() : songs, startingIndex: 0, visualizer: visualizer)
     return true
   }
 }

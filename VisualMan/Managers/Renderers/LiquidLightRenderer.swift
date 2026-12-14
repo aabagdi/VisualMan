@@ -27,7 +27,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var blurPipeline: MTLComputePipelineState
 
   var time: Float = 0
-  var dt: Float = 1.0 / 60.0
+  var frameDt: Float = 1.0 / 60.0
   var lastFrameTime: CFTimeInterval = 0
   var frameClock: () -> CFTimeInterval = { CACurrentMediaTime() }
   var wallClock: Float = 0
@@ -242,7 +242,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
 
     reduceMassMultiplier(encoder: encoder, phase: src)
 
-    let relaxSteps = max(4, min(14, Int((dt * 60 * 7).rounded())))
+    let relaxSteps = max(4, min(14, Int((frameDt * 60 * 7).rounded())))
     for _ in 0..<relaxSteps {
       relaxPhase(encoder: encoder, phaseIn: src, phaseOut: dst)
       encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)

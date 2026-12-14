@@ -17,8 +17,9 @@ extension BaseSuite {
       let harness = try await TechnicolorGasRendererHarness()
       let renderer = harness.renderer
       renderer.solver = solver
-      try harness.uploadVelocity { x, y in
-        SIMD2(TechnicolorGasRendererHarness.noise(x, y, salt: 1), TechnicolorGasRendererHarness.noise(x, y, salt: 2))
+      try harness.uploadVelocity { column, row in
+        SIMD2(TechnicolorGasRendererHarness.noise(column, row, salt: 1),
+              TechnicolorGasRendererHarness.noise(column, row, salt: 2))
       }
       let initial = try harness.velocity()
       let before = harness.rms(harness.divergence(initial))
@@ -44,12 +45,12 @@ extension BaseSuite {
     @Test func projectionLeavesASolenoidalFieldAlone() async throws {
       let harness = try await TechnicolorGasRendererHarness()
       let renderer = harness.renderer
-      let w = Float(harness.width), h = Float(harness.height)
-      func psi(_ x: Int, _ y: Int) -> Float {
-        0.5 * w / .pi * sin(.pi * Float(x) / w) * sin(.pi * Float(y) / h)
+      let gridWidth = Float(harness.width), gridHeight = Float(harness.height)
+      func psi(_ column: Int, _ row: Int) -> Float {
+        0.5 * gridWidth / .pi * sin(.pi * Float(column) / gridWidth) * sin(.pi * Float(row) / gridHeight)
       }
-      try harness.uploadVelocity { x, y in
-        SIMD2(psi(x, y + 1) - psi(x, y), -(psi(x + 1, y) - psi(x, y)))
+      try harness.uploadVelocity { column, row in
+        SIMD2(psi(column, row + 1) - psi(column, row), -(psi(column + 1, row) - psi(column, row)))
       }
       let before = try harness.velocity()
       #expect(harness.rms(harness.divergence(before)) < 2e-3)
@@ -69,21 +70,23 @@ extension BaseSuite {
       }
       let dye = try harness.dye()
       let velocity = try harness.velocity()
-      let w = harness.width, h = harness.height
+      let gridWidth = harness.width, gridHeight = harness.height
       var peak = SIMD4<Float>(repeating: 0)
       var upward: Float = 0
       var lowest: Float = 0
       var highest: Float = 0
       var upperHalf: Float = 0
-      for y in 0..<h {
-        for x in 0..<w {
-          let i = y * w + x
-          let cell = SIMD4(dye[i * 4], dye[i * 4 + 1], dye[i * 4 + 2], dye[i * 4 + 3])
+      for row in 0..<gridHeight {
+        for column in 0..<gridWidth {
+          let cellIndex = row * gridWidth + column
+          let cell = SIMD4(dye[cellIndex * 4], dye[cellIndex * 4 + 1], dye[cellIndex * 4 + 2], dye[cellIndex * 4 + 3])
           lowest = min(lowest, cell.min())
           highest = max(highest, max(cell.x, cell.y, cell.z))
-          if y >= h / 2 { upperHalf = max(upperHalf, abs(cell.x), abs(cell.y), abs(cell.z), abs(cell.w)) }
+          if row >= gridHeight / 2 {
+            upperHalf = max(upperHalf, abs(cell.x), abs(cell.y), abs(cell.z), abs(cell.w))
+          }
           if cell.y > peak.y { peak = cell }
-          if y < h / 4 { upward += velocity[i * 2 + 1] }
+          if row < gridHeight / 4 { upward += velocity[cellIndex * 2 + 1] }
         }
       }
       #expect(lowest >= 0)
@@ -102,13 +105,13 @@ extension BaseSuite {
         renderer.injectAudioSplats(encoder: $0, bass: 0, mid: 0, high: 0.8, suppressed: false)
       }
       let dye = try harness.dye()
-      let w = harness.width, h = harness.height
+      let gridWidth = harness.width, gridHeight = harness.height
       var heaviest: Float = 0
       var lowerHalf: Float = 0
-      for y in 0..<h {
-        for x in 0..<w {
-          let alpha = dye[(y * w + x) * 4 + 3]
-          if y < h / 2 { lowerHalf = max(lowerHalf, abs(alpha)) }
+      for row in 0..<gridHeight {
+        for column in 0..<gridWidth {
+          let alpha = dye[(row * gridWidth + column) * 4 + 3]
+          if row < gridHeight / 2 { lowerHalf = max(lowerHalf, abs(alpha)) }
           heaviest = min(heaviest, alpha)
         }
       }
@@ -144,7 +147,7 @@ extension BaseSuite {
     @Test func loudFramesStayFiniteAndInRange() async throws {
       let harness = try await TechnicolorGasRendererHarness()
       let renderer = harness.renderer
-      let output = try #require(try harness.renderFrames(20, bass: 0.7, mid: 0.5, high: 0.4))
+      let output = try harness.renderFrames(20, bass: 0.7, mid: 0.5, high: 0.4)
       let expected = Int((Float(TechnicolorGasRendererHarness.drawableSize) * TechnicolorGasRenderer.renderScale)
         .rounded())
       #expect(output.width == expected && output.height == expected)

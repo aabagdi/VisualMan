@@ -105,13 +105,13 @@ extension BaseSuite {
       let harness = try await Harness()
       try harness.paint()
       harness.renderer.isPlaying = false
-      try harness.frames(20, dt: 1.0 / 30.0)
+      try harness.frames(20, frameDt: 1.0 / 30.0)
       try harness.finish()
 
       var wetness: [Float] = []
       for _ in 0..<3 {
         wetness.append(channel(try harness.latestHeightWet(), 1, of: 4).reduce(0, +))
-        try harness.frames(45, dt: 1.0 / 30.0)
+        try harness.frames(45, frameDt: 1.0 / 30.0)
         try harness.finish()
       }
       wetness.append(channel(try harness.latestHeightWet(), 1, of: 4).reduce(0, +))

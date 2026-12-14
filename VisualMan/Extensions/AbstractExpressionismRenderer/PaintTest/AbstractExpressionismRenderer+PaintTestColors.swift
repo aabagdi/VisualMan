@@ -40,24 +40,26 @@ extension AbstractExpressionismRenderer {
   }
 
   static func testSwatch(at pos: SIMD2<Float>, radius: Float,
-                         color c: SIMD3<Float>, seed: Float) -> AbExStroke {
+                         color swatchColor: SIMD3<Float>, seed: Float) -> AbExStroke {
     AbExStroke(
       posAngle: SIMD4(pos.x, pos.y, 0, radius),
       sizeOpacity: SIMD4(0.50, 0.98, seed, AbExStrokeType.splatter.shaderValue),
-      color: SIMD4(c.x, c.y, c.z, 2),
+      color: SIMD4(swatchColor.x, swatchColor.y, swatchColor.z, 2),
       animation: SIMD4(0, 1, 0, 0))
   }
 
   private static func colorLadder(_ pair: ColorPair,
                                   mixes: [SIMD3<Float>]) -> [(percent: Int, color: SIMD3<Float>)] {
-    let a = pair.first.rawValue, b = pair.second.rawValue
+    let firstIndex = pair.first.rawValue, secondIndex = pair.second.rawValue
     var ladder = [(percent: 0, color: pair.first.linearRgb)]
     if mixes.count == paletteMixCount {
-      for (k, share) in paletteMixShares.enumerated() {
-        ladder.append((Int((share * 100).rounded()), mixes[paletteMixIndex(a, b, k)]))
+      for (shareIndex, share) in paletteMixShares.enumerated() {
+        let mix = mixes[paletteMixIndex(firstIndex, secondIndex, shareIndex)]
+        ladder.append((Int((share * 100).rounded()), mix))
       }
-      for (k, share) in paletteMixShares.enumerated().reversed() where share < 0.5 {
-        ladder.append((Int(((1 - share) * 100).rounded()), mixes[paletteMixIndex(b, a, k)]))
+      for (shareIndex, share) in paletteMixShares.enumerated().reversed() where share < 0.5 {
+        let mix = mixes[paletteMixIndex(secondIndex, firstIndex, shareIndex)]
+        ladder.append((Int(((1 - share) * 100).rounded()), mix))
       }
     }
     ladder.append((100, pair.second.linearRgb))
@@ -67,7 +69,7 @@ extension AbstractExpressionismRenderer {
   private static func makeColorScript(mixes: [SIMD3<Float>]) -> [PaintTestEvent] {
     var script = [PaintTestEvent]()
     for (row, pair) in colorPairs.enumerated() {
-      let y = colorRowTop + Float(row) * colorRowSpacing
+      let rowY = colorRowTop + Float(row) * colorRowSpacing
       let start = 0.5 + Float(row) * colorRowSeconds
       let seed = Float(500 + row * 10)
       let names = "\(mixboxPigments[pair.first.rawValue].name) → \(mixboxPigments[pair.second.rawValue].name)"
@@ -77,14 +79,14 @@ extension AbstractExpressionismRenderer {
       let laid = ladder.count > 2
         ? "Row \(row + 1)  \(names): dots are Mixbox at \(percents)%"
         : "Row \(row + 1)  \(names): NO PRE-MIX TABLE, pure dots only"
-      script.append(PaintTestEvent(time: start, label: laid, strokes: ladder.enumerated().map { i, step in
-        testSwatch(at: SIMD2(-0.19 + Float(i) * 0.027, y), radius: 0.0115,
-                   color: step.color, seed: seed + Float(i))
+      script.append(PaintTestEvent(time: start, label: laid, strokes: ladder.enumerated().map { stepIndex, step in
+        testSwatch(at: SIMD2(-0.19 + Float(stepIndex) * 0.027, rowY), radius: 0.0115,
+                   color: step.color, seed: seed + Float(stepIndex))
       }))
       script.append(PaintTestEvent(time: start + 0.1, label: laid, strokes: [
-        testWash(at: SIMD2(0.04, y), angle: 0, halfLen: 0.042, halfWidth: 0.030,
+        testWash(at: SIMD2(0.04, rowY), angle: 0, halfLen: 0.042, halfWidth: 0.030,
                  opacity: colorWashOpacity, pigment: pair.first, seed: seed + 8),
-        testGestural(at: SIMD2(0.165, y), angle: 0, halfLen: 0.033, halfWidth: 0.011,
+        testGestural(at: SIMD2(0.165, rowY), angle: 0, halfLen: 0.033, halfWidth: 0.011,
                      pigment: pair.first, load: .medium, variant: row * 2),
       ]))
       let inset = pair.second == .titaniumWhite
@@ -92,10 +94,10 @@ extension AbstractExpressionismRenderer {
         time: start + 1.0,
         label: "Row \(row + 1)  wash overlap and wet brush crossing should read \(pair.expect), like the middle dots",
         strokes: [
-          testWash(at: SIMD2(inset ? 0.045 : 0.08, y), angle: 0,
+          testWash(at: SIMD2(inset ? 0.045 : 0.08, rowY), angle: 0,
                    halfLen: inset ? 0.024 : 0.042, halfWidth: inset ? 0.017 : 0.030,
                    opacity: colorWashOpacity, pigment: pair.second, seed: seed + 9),
-          testGestural(at: SIMD2(0.165, y), angle: 1.3, halfLen: 0.033, halfWidth: 0.011,
+          testGestural(at: SIMD2(0.165, rowY), angle: 1.3, halfLen: 0.033, halfWidth: 0.011,
                        pigment: pair.second, load: .medium, variant: row * 2 + 1),
         ]))
     }

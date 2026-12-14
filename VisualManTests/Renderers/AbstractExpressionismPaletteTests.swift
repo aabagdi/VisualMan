@@ -69,7 +69,7 @@ extension BaseSuite {
 
     @Test func gridDecayAndStrokeOddsScaleWithFrameTime() async throws {
       let renderer = try await Harness().renderer
-      renderer.dt = 1.0 / 60.0
+      renderer.frameDt = 1.0 / 60.0
       renderer.densityGrid[0] = 1
       renderer.flowField[0] = SIMD2(1, 0)
       renderer.decayDensity()
@@ -79,7 +79,7 @@ extension BaseSuite {
       let twoShort = (renderer.densityGrid[0], renderer.flowField[0].x)
       let shortChance = renderer.perFrameChance(0.2)
 
-      renderer.dt = 1.0 / 30.0
+      renderer.frameDt = 1.0 / 30.0
       renderer.densityGrid[0] = 1
       renderer.flowField[0] = SIMD2(1, 0)
       renderer.decayDensity()
@@ -103,7 +103,7 @@ extension BaseSuite {
 
     @Test func smearStrokesAnimateContinuouslyThenExtend() async throws {
       let renderer = try await Harness().renderer
-      renderer.dt = 1.0 / 60.0
+      renderer.frameDt = 1.0 / 60.0
       renderer.animatingStrokes = []
       #expect(renderer.enqueueAnimatingStrokes([Harness.stroke(.gestural)]).isEmpty)
 
@@ -125,7 +125,7 @@ extension BaseSuite {
 
     @Test func washesEaseInAndStopAtFullLength() async throws {
       let renderer = try await Harness().renderer
-      renderer.dt = 1.0 / 60.0
+      renderer.frameDt = 1.0 / 60.0
       renderer.animatingStrokes = []
       _ = renderer.enqueueAnimatingStrokes([Harness.stroke(.wash)])
       var ends: [Float] = []
@@ -140,7 +140,7 @@ extension BaseSuite {
 
     @Test func animationQueueAndFrameStrokeCountAreCapped() async throws {
       let renderer = try await Harness().renderer
-      renderer.dt = 1.0 / 60.0
+      renderer.frameDt = 1.0 / 60.0
       renderer.animatingStrokes = []
       let overflow = renderer.enqueueAnimatingStrokes(Array(repeating: Harness.stroke(.knife), count: 7))
       #expect(overflow.count == 2)
@@ -157,20 +157,20 @@ extension BaseSuite {
       let renderer = harness.renderer
       harness.elapse(0.1)
       _ = renderer.processAudio(bass: 1, mid: 1, high: 1)
-      #expect(abs(renderer.dt - 1.0 / 30.0) < 1e-6)
+      #expect(abs(renderer.frameDt - 1.0 / 30.0) < 1e-6)
       #expect(renderer.envelope.x > 0)
 
       harness.elapse(1.0 / 90.0)
       _ = renderer.processAudio(bass: 1, mid: 1, high: 1)
-      #expect(renderer.dt == Float(harness.clock.lastGap))
+      #expect(renderer.frameDt == Float(harness.clock.lastGap))
 
       harness.elapse(0.0005)
       _ = renderer.processAudio(bass: 1, mid: 1, high: 1)
-      #expect(abs(renderer.dt - 1.0 / 240.0) < 1e-6)
+      #expect(abs(renderer.frameDt - 1.0 / 240.0) < 1e-6)
 
       harness.elapse(0.5)
       let afterGap = renderer.processAudio(bass: 1, mid: 1, high: 1)
-      #expect(renderer.dt == 0 && afterGap == .zero)
+      #expect(renderer.frameDt == 0 && afterGap == .zero)
       #expect(renderer.resumeSuppressionRemaining == Renderer.resumeFadeDuration)
       #expect(renderer.resumeFadeIn == 1)
 

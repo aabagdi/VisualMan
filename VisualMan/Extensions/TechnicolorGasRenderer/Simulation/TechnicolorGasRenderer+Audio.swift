@@ -12,17 +12,17 @@ import simd
 private struct GasPalette {
   let dyes: [SIMD3<Float>]
 
-  func dye(_ h: Float) -> SIMD3<Float> {
-    let x = (h - floor(h)) * Float(dyes.count)
-    let i = Int(x) % dyes.count
-    let j = (i + 1) % dyes.count
-    let f = x - floor(x)
-    let t = f * f * (3.0 - 2.0 * f)
-    return simd_mix(dyes[i], dyes[j], SIMD3<Float>(repeating: t))
+  func dye(_ hue: Float) -> SIMD3<Float> {
+    let palettePosition = (hue - floor(hue)) * Float(dyes.count)
+    let lowerIndex = Int(palettePosition) % dyes.count
+    let upperIndex = (lowerIndex + 1) % dyes.count
+    let fraction = palettePosition - floor(palettePosition)
+    let blend = fraction * fraction * (3.0 - 2.0 * fraction)
+    return simd_mix(dyes[lowerIndex], dyes[upperIndex], SIMD3<Float>(repeating: blend))
   }
 
-  func color(h: Float, amount: Float) -> SIMD3<Float> {
-    dye(h) * amount
+  func color(hue: Float, amount: Float) -> SIMD3<Float> {
+    dye(hue) * amount
   }
 }
 
@@ -44,10 +44,10 @@ private let highPalette = GasPalette(dyes: [
   SIMD3<Float>(1.00, 0.00, 0.90),
 ])
 
-private func rotate(_ v: SIMD2<Float>, by angle: Float) -> SIMD2<Float> {
-  let c = cos(angle)
-  let s = sin(angle)
-  return SIMD2<Float>(c * v.x - s * v.y, s * v.x + c * v.y)
+private func rotate(_ vector: SIMD2<Float>, by angle: Float) -> SIMD2<Float> {
+  let cosine = cos(angle)
+  let sine = sin(angle)
+  return SIMD2<Float>(cosine * vector.x - sine * vector.y, sine * vector.x + cosine * vector.y)
 }
 
 private struct Nozzle {
@@ -94,8 +94,8 @@ extension TechnicolorGasRenderer {
   }()
 
   static let technicolorMisregistrationWarp = SIMD4<Float>(
-    renderTechnicolorMisregistrationRotation, -0.6 * renderTechnicolorMisregistrationMagnification,
-    -0.7 * renderTechnicolorMisregistrationRotation, renderTechnicolorMisregistrationMagnification)
+    renderTechnicolorMisregistrationRotation, -0.6 * renderTechnicolorMisregistrationScale,
+    -0.7 * renderTechnicolorMisregistrationRotation, renderTechnicolorMisregistrationScale)
 }
 
 extension TechnicolorGasRenderer {
@@ -125,7 +125,7 @@ extension TechnicolorGasRenderer {
   private func flushSplats(encoder: GPUComputeEncoder) {
     for cluster in splatClusters(forceSplats) {
       dispatchBatchedSplats(encoder: encoder, texture: velocityA, cluster: cluster, isVelocity: true)
-      dispatchBatchedSplats(encoder: encoder, texture: u0, cluster: cluster, isVelocity: true)
+      dispatchBatchedSplats(encoder: encoder, texture: flowMapStartVelocity, cluster: cluster, isVelocity: true)
     }
     for cluster in splatClusters(dyeSplats) {
       dispatchBatchedSplats(encoder: encoder, texture: dyeA, cluster: cluster, isVelocity: false)
@@ -150,13 +150,13 @@ extension TechnicolorGasRenderer {
   func splatClusters(_ splats: [SplatParams]) -> [SplatCluster] {
     let rMult: Float = sqrt(6.0)
     var clusters: [SplatCluster] = []
-    for (index, sp) in splats.enumerated() {
-      let r = sp.radius * rMult
-      var cluster = SplatCluster(minX: max(0, Int(floor(sp.position.x - r))),
-                                 minY: max(0, Int(floor(sp.position.y - r))),
-                                 maxX: min(gridWidth, Int(ceil(sp.position.x + r))),
-                                 maxY: min(gridHeight, Int(ceil(sp.position.y + r))),
-                                 splats: [(index, sp)])
+    for (index, splat) in splats.enumerated() {
+      let reach = splat.radius * rMult
+      var cluster = SplatCluster(minX: max(0, Int(floor(splat.position.x - reach))),
+                                 minY: max(0, Int(floor(splat.position.y - reach))),
+                                 maxX: min(gridWidth, Int(ceil(splat.position.x + reach))),
+                                 maxY: min(gridHeight, Int(ceil(splat.position.y + reach))),
+                                 splats: [(index, splat)])
       while let hit = clusters.firstIndex(where: { $0.overlaps(cluster) }) {
         let other = clusters.remove(at: hit)
         cluster.minX = min(cluster.minX, other.minX)
@@ -218,9 +218,9 @@ extension TechnicolorGasRenderer {
 
   private func trackBand(level: Float, fast: inout Float, envelope: inout Float, burst: inout Float) {
     let hit = max(0, level - fast) / max(envelope, Self.dynamicsFloor)
-    burst = max(burst * exp(-dt / Self.burstDecaySeconds), min(hit, 2.5))
-    fast += (level - fast) * (1 - exp(-dt / Self.transientFollowerSeconds))
-    envelope += (level - envelope) * (1 - exp(-dt / Self.dynamicsEnvelopeSeconds))
+    burst = max(burst * exp(-frameDt / Self.burstDecaySeconds), min(hit, 2.5))
+    fast += (level - fast) * (1 - exp(-frameDt / Self.transientFollowerSeconds))
+    envelope += (level - envelope) * (1 - exp(-frameDt / Self.dynamicsEnvelopeSeconds))
   }
 
   private func dynamics(level: Float, envelope: Float) -> Float {
@@ -258,7 +258,7 @@ extension TechnicolorGasRenderer {
     let slide = nozzle.slide * sin(time * 0.37 + nozzle.phase * 1.7) * slideAmount
     let pos = (nozzle.anchor + slide) * SIMD2<Float>(Float(gridWidth), Float(gridHeight))
 
-    var travel = jetTravel[slot] + dir * speed * dt * Self.advectionTimeScale
+    var travel = jetTravel[slot] + dir * speed * frameDt * Self.advectionTimeScale
     travel -= 4096 * (travel / 4096).rounded(.towardZero)
     jetTravel[slot] = travel
 
@@ -274,62 +274,62 @@ extension TechnicolorGasRenderer {
   }
 
   private func collectBassJets(bass: Float) {
-    let gs = gridScale
+    let scale = gridScale
     let hit = bassBurst * Self.burstGain + highBurst * Self.percussiveSpillGain
     let dyn = dynamicsScales(dynamics(level: bass, envelope: bassEnvelope))
 
     let speed = (Self.bassJetSpeed + bass * Self.bassJetSpeedRange) * dyn.speed * (1.0 + hit)
-    let radius = gs * Self.bassJetRadius * (0.5 + bass * 1.0) * dyn.volume * (1.0 + hit * 0.6)
+    let radius = scale * Self.bassJetRadius * (0.5 + bass * 1.0) * dyn.volume * (1.0 + hit * 0.6)
     let strength = min((0.3 + bass * 0.3 + hit * 0.8) * dyn.drive, 1.0)
     let hue = fmod(time * 0.05, 1.0)
     let brightness = (0.35 + bass * 0.9) * dyn.dye * (1.0 + hit * 0.5)
     let density = Self.bassGasWeight * brightness
 
-    for (i, nozzle) in bassNozzles.enumerated() {
-      let nozzleHue = hue + Float(i) * 0.08
-      let nozzleColor = bassPalette.color(h: nozzleHue, amount: brightness)
-      let clumpColor = bassPalette.color(h: nozzleHue + Self.emitterClumpHueShift, amount: brightness)
-      emitJet(nozzle, slot: i, speed: speed, radius: radius, strength: strength,
+    for (nozzleIndex, nozzle) in bassNozzles.enumerated() {
+      let nozzleHue = hue + Float(nozzleIndex) * 0.08
+      let nozzleColor = bassPalette.color(hue: nozzleHue, amount: brightness)
+      let clumpColor = bassPalette.color(hue: nozzleHue + Self.emitterClumpHueShift, amount: brightness)
+      emitJet(nozzle, slot: nozzleIndex, speed: speed, radius: radius, strength: strength,
               wobble: 0.30, slideAmount: 0.05, color: nozzleColor, clumpColor: clumpColor,
               density: density)
     }
   }
 
   private func collectMidJets(mid: Float) {
-    let gs = gridScale
+    let scale = gridScale
     let hit = midBurst * Self.burstGain + highBurst * Self.percussiveSpillGain
     let dyn = dynamicsScales(dynamics(level: mid, envelope: midEnvelope))
 
     let speed = (Self.midJetSpeed + mid * Self.midJetSpeedRange) * dyn.speed * (1.0 + hit)
-    let radius = gs * Self.midJetRadius * (0.5 + mid * 0.9) * dyn.volume * (1.0 + hit * 0.6)
+    let radius = scale * Self.midJetRadius * (0.5 + mid * 0.9) * dyn.volume * (1.0 + hit * 0.6)
     let strength = min((0.25 + mid * 0.3 + hit * 0.8) * dyn.drive, 1.0)
 
-    for (i, nozzle) in midNozzles.enumerated() {
-      let hue = fmod(time * 0.07 + Float(i) * 0.45, 1.0)
+    for (nozzleIndex, nozzle) in midNozzles.enumerated() {
+      let hue = fmod(time * 0.07 + Float(nozzleIndex) * 0.45, 1.0)
       let brightness = (0.3 + mid * 0.9) * dyn.dye * (1.0 + hit * 0.5)
-      let color = midPalette.color(h: hue, amount: brightness)
-      let clumpColor = midPalette.color(h: hue + Self.emitterClumpHueShift, amount: brightness)
-      emitJet(nozzle, slot: bassNozzles.count + i, speed: speed, radius: radius, strength: strength,
+      let color = midPalette.color(hue: hue, amount: brightness)
+      let clumpColor = midPalette.color(hue: hue + Self.emitterClumpHueShift, amount: brightness)
+      emitJet(nozzle, slot: bassNozzles.count + nozzleIndex, speed: speed, radius: radius, strength: strength,
               wobble: 0.45, slideAmount: 0.08, color: color, clumpColor: clumpColor,
               density: Self.midGasWeight * brightness)
     }
   }
 
   private func collectHighJets(high: Float) {
-    let gs = gridScale
+    let scale = gridScale
     let hit = highBurst * Self.burstGain
     let dyn = dynamicsScales(dynamics(level: high, envelope: highEnvelope))
 
     let speed = (Self.highJetSpeed + high * Self.highJetSpeedRange) * dyn.speed * (1.0 + hit)
-    let radius = gs * Self.highJetRadius * (0.5 + high * 1.0) * dyn.volume * (1.0 + hit * 0.8)
+    let radius = scale * Self.highJetRadius * (0.5 + high * 1.0) * dyn.volume * (1.0 + hit * 0.8)
     let strength = min((0.2 + high * 0.3 + hit * 0.8) * dyn.drive, 1.0)
 
-    for (i, nozzle) in highNozzles.enumerated() {
-      let hue = fmod(time * 0.09 + Float(i) * 0.3, 1.0)
+    for (nozzleIndex, nozzle) in highNozzles.enumerated() {
+      let hue = fmod(time * 0.09 + Float(nozzleIndex) * 0.3, 1.0)
       let brightness = (0.35 + high * 1.0) * dyn.dye * (1.0 + hit * 0.6)
-      let color = highPalette.color(h: hue, amount: brightness)
-      let clumpColor = highPalette.color(h: hue + Self.emitterClumpHueShift, amount: brightness)
-      emitJet(nozzle, slot: bassNozzles.count + midNozzles.count + i,
+      let color = highPalette.color(hue: hue, amount: brightness)
+      let clumpColor = highPalette.color(hue: hue + Self.emitterClumpHueShift, amount: brightness)
+      emitJet(nozzle, slot: bassNozzles.count + midNozzles.count + nozzleIndex,
               speed: speed, radius: radius, strength: strength,
               wobble: 0.6, slideAmount: 0.04, color: color, clumpColor: clumpColor,
               density: Self.highGasWeight * brightness)

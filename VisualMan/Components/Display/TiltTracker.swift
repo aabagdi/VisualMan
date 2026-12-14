@@ -43,7 +43,7 @@ final class TiltTracker {
   nonisolated static let recentreSeconds: Float = 10
   nonisolated static let maxTilt: Float = 0.7
   nonisolated static let restEye = SIMD3<Float>(0, 0, 1)
-  nonisolated static let updateInterval: TimeInterval = 1.0 / 60.0
+  nonisolated static let updateInterval: TimeInterval = 1 / 60
   nonisolated static let settleSeconds: Float = 0.2
   nonisolated static let settledTilt: Float = 0.002
 

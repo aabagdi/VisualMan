@@ -130,7 +130,7 @@ extension TechnicolorGasRenderer {
     let halationB: MTLTexture
     let psiA: MTLTexture
     let psiB: MTLTexture
-    let u0: MTLTexture
+    let flowMapStartVelocity: MTLTexture
     let dyeVelocityA: MTLTexture
     let dyeVelocityB: MTLTexture
     let vortexFlowA: MTLTexture
@@ -147,8 +147,8 @@ extension TechnicolorGasRenderer {
     init(width: Int, height: Int, levels: MultigridLevels,
          make: (MTLPixelFormat, String, Int, Int) -> MTLTexture?) throws(MissingResource) {
       func load(_ format: MTLPixelFormat, _ label: String,
-                _ w: Int = width, _ h: Int = height) throws(MissingResource) -> MTLTexture {
-        guard let texture = make(format, label, w, h) else { throw MissingResource(name: label) }
+                _ textureWidth: Int = width, _ textureHeight: Int = height) throws(MissingResource) -> MTLTexture {
+        guard let texture = make(format, label, textureWidth, textureHeight) else { throw MissingResource(name: label) }
         return texture
       }
 
@@ -175,7 +175,7 @@ extension TechnicolorGasRenderer {
       halationB = try load(.r16Float, "halationB", width / 4, height / 4)
       psiA = try load(.rg32Float, "psiA")
       psiB = try load(.rg32Float, "psiB")
-      u0 = try load(.rg16Float, "u0")
+      flowMapStartVelocity = try load(.rg16Float, "u0")
       dyeVelocityA = try load(.rg16Float, "dyeVelocityA", width / 4, height / 4)
       dyeVelocityB = try load(.rg16Float, "dyeVelocityB", width / 4, height / 4)
       vortexFlowA = try load(.rg16Float, "vortexFlowA", max(width / 8, 1), max(height / 8, 1))
@@ -187,8 +187,8 @@ extension TechnicolorGasRenderer {
 
       var cloudDensity = [MTLTexture]()
       for level in 0..<cloudLevels {
-        let w = max(width / (4 << level), 1), h = max(height / (4 << level), 1)
-        cloudDensity.append(try load(.r16Float, "cloudDensity\(level)", w, h))
+        let levelWidth = max(width / (4 << level), 1), levelHeight = max(height / (4 << level), 1)
+        cloudDensity.append(try load(.r16Float, "cloudDensity\(level)", levelWidth, levelHeight))
       }
       self.cloudDensity = cloudDensity
 
@@ -261,9 +261,9 @@ extension TechnicolorGasRenderer {
     }
     let packsVelocity = !GPUShaderFeatures(device: device).readWritesRG16Float
 
-    return try? Textures(width: width, height: height, levels: levels) { format, label, w, h in
+    return try? Textures(width: width, height: height, levels: levels) { format, label, textureWidth, textureHeight in
       let desc = MTLTextureDescriptor.texture2DDescriptor(
-        pixelFormat: format, width: w, height: h, mipmapped: false
+        pixelFormat: format, width: textureWidth, height: textureHeight, mipmapped: false
       )
       desc.usage = [.shaderRead, .shaderWrite]
       if packsVelocity, packedVelocityLabels.contains(label) {
@@ -350,8 +350,8 @@ extension TechnicolorGasRenderer {
     exposureDesc.usage = [.shaderRead, .shaderWrite]
     exposureDesc.storageMode = .private
 
-    guard let a = device.makeTexture(descriptor: desc),
-          let b = device.makeTexture(descriptor: desc),
+    guard let historyA = device.makeTexture(descriptor: desc),
+          let historyB = device.makeTexture(descriptor: desc),
           let grained = device.makeTexture(descriptor: desc),
           let exposure = device.makeTexture(descriptor: exposureDesc) else {
       taaHistoryA = nil
@@ -364,14 +364,14 @@ extension TechnicolorGasRenderer {
       return
     }
 
-    residencySet.addAllocation(a)
-    residencySet.addAllocation(b)
+    residencySet.addAllocation(historyA)
+    residencySet.addAllocation(historyB)
     residencySet.addAllocation(exposure)
     residencySet.addAllocation(grained)
     residencySet.commit()
 
-    taaHistoryA = a
-    taaHistoryB = b
+    taaHistoryA = historyA
+    taaHistoryB = historyB
     taaExposure = exposure
     grainedFrame = grained
     taaHistoryValid = false
@@ -380,7 +380,7 @@ extension TechnicolorGasRenderer {
   }
 
   func configureResidencySet() {
-    packedVelocityViews = Self.makePackedVelocityViews([velocityA, velocityB, u0])
+    packedVelocityViews = Self.makePackedVelocityViews([velocityA, velocityB, flowMapStartVelocity])
     for tex in residentSimulationTextures { residencySet.addAllocation(tex) }
     residencySet.addAllocation(technicolorLUT)
     residencySet.addAllocation(technicolorGrain)

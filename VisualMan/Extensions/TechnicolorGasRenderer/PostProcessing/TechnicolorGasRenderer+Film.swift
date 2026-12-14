@@ -11,10 +11,10 @@ import Metal
 
 extension TechnicolorGasRenderer {
   var technicolorGateWeave: SIMD4<Float> {
-    let t = projectorTime
-    let weave = 0.55 * sin(t * 1.9) + 0.30 * sin(t * 4.7 + 1.3) + 0.15 * sin(t * 11.3 + 0.7)
-    let jump = 0.40 * sin(t * 2.6 + 2.1) + 0.35 * sin(t * 7.1 + 0.4) + 0.25 * sin(t * 17.9 + 4.2)
-    let turn = 0.60 * sin(t * 1.3 + 0.9) + 0.40 * sin(t * 3.7 + 5.0)
+    let filmTime = projectorTime
+    let weave = 0.55 * sin(filmTime * 1.9) + 0.30 * sin(filmTime * 4.7 + 1.3) + 0.15 * sin(filmTime * 11.3 + 0.7)
+    let jump = 0.40 * sin(filmTime * 2.6 + 2.1) + 0.35 * sin(filmTime * 7.1 + 0.4) + 0.25 * sin(filmTime * 17.9 + 4.2)
+    let turn = 0.60 * sin(filmTime * 1.3 + 0.9) + 0.40 * sin(filmTime * 3.7 + 5.0)
     return SIMD4<Float>(weave * Self.renderTechnicolorGateWeave,
                         jump * Self.renderTechnicolorGateWeave,
                         turn * Self.renderTechnicolorGateWeaveRotation, 0)
@@ -43,12 +43,12 @@ extension TechnicolorGasRenderer {
   }
 
   func advanceBreath() {
-    breathLight += (pictureLight - breathLight) * (1 - exp(-dt / Self.renderTechnicolorBreathHeatTime))
+    breathLight += (pictureLight - breathLight) * (1 - exp(-frameDt / Self.renderTechnicolorBreathHeatTime))
     let settled = min(projectorTime / Self.renderTechnicolorBreathSettleTime, 1)
     let refocusTime = max(Self.renderTechnicolorBreathRefocusTime * settled * settled,
                           Self.renderTechnicolorBreathHeatTime)
-    breathFocus += (breathLight - breathFocus) * (1 - exp(-dt / refocusTime))
-    breathPop *= exp(-dt / Self.renderTechnicolorBreathPopTime)
+    breathFocus += (breathLight - breathFocus) * (1 - exp(-frameDt / refocusTime))
+    breathPop *= exp(-frameDt / Self.renderTechnicolorBreathPopTime)
     if projectorTime >= breathPopDue {
       breathPop = breathPopDue > 0 ? 1 : 0
       breathPopDue = projectorTime + Float.random(in: Self.renderTechnicolorBreathPopGap)
@@ -56,8 +56,9 @@ extension TechnicolorGasRenderer {
   }
 
   var technicolorBreath: Float {
-    let t = projectorTime
-    let drift = 0.50 * sin(t * 0.71 + 2.9) + 0.30 * sin(t * 0.29 + 2.7) + 0.20 * sin(t * 0.13 + 0.7)
+    let filmTime = projectorTime
+    let drift = 0.50 * sin(filmTime * 0.71 + 2.9) + 0.30 * sin(filmTime * 0.29 + 2.7)
+      + 0.20 * sin(filmTime * 0.13 + 0.7)
     let bow = Self.renderTechnicolorBreathDrift * drift
             + Self.renderTechnicolorBreathHeat * (breathFocus - breathLight)
     let defocus = min(max(abs(bow) - Self.renderTechnicolorBreathDepthOfFocus, 0),

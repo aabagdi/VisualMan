@@ -23,7 +23,7 @@ extension TechnicolorGasRenderer {
 
     argumentTable.setTexture(oldVelocity, index: 0)
     argumentTable.setAddress(writeUniform(scale), index: 0)
-    for target in [velocityA, u0] {
+    for target in [velocityA, flowMapStartVelocity] {
       argumentTable.setTexture(target, index: 1)
       dispatchGrid(encoder: encoder)
     }

@@ -44,37 +44,37 @@ extension DSPProcessor {
     static let logPresenceHalfWidth: Float = (logPresenceHigh - logPresenceLow) / 2.0
     static let magnitudeScaleDB: Float = 20.0 * log10(2.0 / Float(fftSize))
   }
-  
+
   func rebuildWeightingDBTable(sampleRate: Float) {
     let binFrequencyWidth = sampleRate / Float(Constants.fftSize)
-    
-    let c1: Float = 12194.217 * 12194.217
-    let c2: Float = 20.598997 * 20.598997
-    let c3: Float = 107.65265 * 107.65265
-    let c4: Float = 737.86223 * 737.86223
-    
-    for i in 0..<Constants.spectrumSize {
-      let frequency = Float(i) * binFrequencyWidth
-      let f2 = frequency * frequency
-      let f4 = f2 * f2
-      let num = c1 * f4
-      
-      let term1 = f2 + c2
-      let term2 = f2 + c3
-      let term3 = f2 + c4
-      let term4 = f2 + c1
+
+    let highPoleSquared: Float = 12194.217 * 12194.217
+    let lowPoleSquared: Float = 20.598997 * 20.598997
+    let lowerMidPoleSquared: Float = 107.65265 * 107.65265
+    let upperMidPoleSquared: Float = 737.86223 * 737.86223
+
+    for binIndex in 0..<Constants.spectrumSize {
+      let frequency = Float(binIndex) * binFrequencyWidth
+      let frequencySquared = frequency * frequency
+      let frequencyFourth = frequencySquared * frequencySquared
+      let num = highPoleSquared * frequencyFourth
+
+      let term1 = frequencySquared + lowPoleSquared
+      let term2 = frequencySquared + lowerMidPoleSquared
+      let term3 = frequencySquared + upperMidPoleSquared
+      let term4 = frequencySquared + highPoleSquared
       let den = term1 * sqrt(term2 * term3) * term4
-      
+
       var aWeight: Float = 0.0
       if den > 0 && frequency > 10 {
         aWeight = 2.0 + 20.0 * log10(num / den)
       } else if frequency <= 10 {
         aWeight = -50.0
       }
-      weightingDBTable[i] = aWeight + Constants.magnitudeScaleDB + Constants.dbOffset
+      weightingDBTable[binIndex] = aWeight + Constants.magnitudeScaleDB + Constants.dbOffset
     }
   }
-  
+
   struct BarBinRange {
     let startBin: Int
     let endBin: Int
@@ -87,20 +87,20 @@ extension DSPProcessor {
     let logRange = Constants.logMaxFreq - Constants.logMinFreq
     let invBarCount = 1.0 / Float(Constants.barCount)
 
-    for i in 0..<Constants.barCount {
-      let logFreqLow = Constants.logMinFreq + logRange * Float(i) * invBarCount
-      let logFreqHigh = Constants.logMinFreq + logRange * Float(i + 1) * invBarCount
+    for barIndex in 0..<Constants.barCount {
+      let logFreqLow = Constants.logMinFreq + logRange * Float(barIndex) * invBarCount
+      let logFreqHigh = Constants.logMinFreq + logRange * Float(barIndex + 1) * invBarCount
       let freqLow = pow(10, logFreqLow)
       let freqHigh = pow(10, logFreqHigh)
       let fracBinLow = freqLow / binWidth
       let fracBinHigh = freqHigh / binWidth
       let startBin = max(0, min(Int(fracBinLow), 1023))
       let endBin = max(startBin + 1, min(Int(fracBinHigh), 1024))
-      cachedBarBinRanges[i] = BarBinRange(
+      cachedBarBinRanges[barIndex] = BarBinRange(
         startBin: startBin, endBin: endBin,
         fracBinLow: fracBinLow, fracBinHigh: fracBinHigh
       )
-      barBoostTable[i] = frequencyBoost(logCenter: (logFreqLow + logFreqHigh) / 2.0) * Constants.tanhScale
+      barBoostTable[barIndex] = frequencyBoost(logCenter: (logFreqLow + logFreqHigh) / 2.0) * Constants.tanhScale
     }
   }
 
@@ -108,8 +108,8 @@ extension DSPProcessor {
     var bars = [32 of Float](repeating: 0.0)
 
     fftData.withUnsafeBorrowedElementPointer { fft in
-      for i in 0..<Constants.barCount {
-        let range = cachedBarBinRanges[i]
+      for barIndex in 0..<Constants.barCount {
+        let range = cachedBarBinRanges[barIndex]
         let count = vDSP_Length(range.endBin - range.startBin)
 
         var maxMag: Float = 0
@@ -119,29 +119,29 @@ extension DSPProcessor {
           let centerBin = (range.fracBinLow + range.fracBinHigh) / 2.0
           let binIndex = max(0, min(Int(centerBin), 1022))
           let frac = centerBin - Float(binIndex)
-          let v0 = (fft + binIndex).pointee
-          let v1 = (fft + binIndex + 1).pointee
-          avgMag = v0 + (v1 - v0) * frac
-          maxMag = max(v0, v1)
+          let lowerMagnitude = (fft + binIndex).pointee
+          let upperMagnitude = (fft + binIndex + 1).pointee
+          avgMag = lowerMagnitude + (upperMagnitude - lowerMagnitude) * frac
+          maxMag = max(lowerMagnitude, upperMagnitude)
         } else {
           vDSP_maxv(fft + range.startBin, 1, &maxMag, count)
           vDSP_meanv(fft + range.startBin, 1, &avgMag, count)
         }
 
-        bars[i] = avgMag * Constants.avgWeight + maxMag * Constants.maxWeight
+        bars[barIndex] = avgMag * Constants.avgWeight + maxMag * Constants.maxWeight
       }
     }
 
-    bars.withUnsafeElementPointer { b in
+    bars.withUnsafeElementPointer { barLevels in
       barBoostTable.withUnsafeElementPointer { boost in
         var count = Int32(Constants.barCount)
-        vDSP_vmul(b, 1, boost, 1, b, 1, vDSP_Length(Constants.barCount))
-        vvtanhf(b, b, &count)
+        vDSP_vmul(barLevels, 1, boost, 1, barLevels, 1, vDSP_Length(Constants.barCount))
+        vvtanhf(barLevels, barLevels, &count)
       }
     }
     return bars
   }
-  
+
   private func frequencyBoost(logCenter: Float) -> Float {
     var result: Float = 1.0
 
