@@ -80,7 +80,9 @@ extension BaseSuite {
       let after = try harness.gaps()
       #expect(harness.value(after, cellX: 11.5, cellY: 24.5) < harness.value(before, cellX: 11.5, cellY: 24.5) - 0.05)
       #expect(harness.value(after, cellX: 12.5, cellY: 24.5) > 0.005)
-      #expect(abs(after.reduce(0, +) - before.reduce(0, +)) < before.reduce(0, +) * 1e-3)
+      let volumeBefore: Float = before.reduce(0, +)
+      let volumeAfter: Float = after.reduce(0, +)
+      #expect(abs(volumeAfter - volumeBefore) < volumeBefore * 1e-3)
     }
 
     @Test func frameRendersAtTheDrawableSize() async throws {
@@ -135,15 +137,23 @@ extension BaseSuite {
     @Test func tiltReachesTheRenderParams() async throws {
       let renderer = try await GameOfLifeRendererHarness().renderer
       renderer.setTilt(SIMD2(0.2, -0.1))
-      #expect(renderer.updateAudioAndParams(bass: 0, mid: 0).params.tilt == SIMD2(0.2, -0.1))
+      #expect(renderer.updateAudioAndParams(bass: 0, mid: 0, high: 0).params.tilt == SIMD2(0.2, -0.1))
     }
 
-    @Test func missingViewTableFallsBackToOneTexelAndIsReported() throws {
+    @Test func missingViewTableFallsBackToTheHeadOnSliceAndIsReported() throws {
       let device = try #require(MTLCreateSystemDefaultDevice())
+      let gaps = GameOfLifeRenderer.viewTableGaps
       for data in [nil, Data(count: 12)] {
         let tables = try #require(GameOfLifeRenderer.makeViewTables(device: device, data: data))
         #expect(!tables.isLoaded)
-        #expect(tables.offTable.width == 1 && tables.onTable.depth == 1)
+        for (table, expected) in [(tables.offTable, GameOfLifeRenderer.headOnOffTable),
+                                  (tables.onTable, GameOfLifeRenderer.headOnOnTable)] {
+          #expect(table.width == gaps && table.height == 1 && table.depth == 1)
+          var bytes = [UInt8](repeating: 0, count: gaps * 4)
+          table.getBytes(&bytes, bytesPerRow: gaps * 4, bytesPerImage: gaps * 4,
+                         from: MTLRegionMake3D(0, 0, 0, gaps, 1, 1), mipmapLevel: 0, slice: 0)
+          #expect(bytes == expected)
+        }
       }
     }
 
@@ -264,14 +274,16 @@ extension BaseSuite {
       #expect(compared > 300)
     }
 
-    @Test func idleRippleRestartsTheBendCadence() async throws {
+    @Test func idleRippleRestartsTheBendCadenceAndTheLobeAxis() async throws {
       let renderer = try await GameOfLifeRendererHarness().renderer
       renderer.lastDrawableWidth = Self.drawableWidth
       renderer.lastDrawableHeight = Self.drawableHeight
       renderer.bendStepCount = 3
+      renderer.lobeAxis = SIMD2(-1, 0)
       renderer.rippleActiveUntil = 0
       #expect(renderer.updateRipple().steps == 0)
       #expect(renderer.bendStepCount == 0)
+      #expect(renderer.lobeAxis == GameOfLifeRenderer.lobeAxisAtRest)
     }
   }
 }

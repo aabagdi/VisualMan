@@ -16,7 +16,8 @@ extension GameOfLifeRenderer {
     ensureSimTextures(drawableWidth: drawableWidth,
                       drawableHeight: drawableHeight)
     guard let localSimA = simA, let localSimB = simB, gapA != nil, gapB != nil,
-          let lineLoad = lineLoadTexture, warmthA != nil, warmthB != nil else {
+          let lineLoad = lineLoadTexture, warmthA != nil, warmthB != nil,
+          let cellResponse = cellResponseTexture else {
       return nil
     }
 
@@ -29,13 +30,18 @@ extension GameOfLifeRenderer {
     guard let encoder = beginFrame() else { return nil }
     encoder.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
 
-    let (shouldStep, params) = updateAudioAndParams(bass: bass, mid: mid)
+    let (shouldStep, audioParams) = updateAudioAndParams(bass: bass, mid: mid, high: high)
     let ripple = updateRipple()
+    var params = audioParams
+    params.lobeAxis = updateLobeAxis(ripple: ripple.params)
     let warmth = updateWarmth(ripple: ripple.params)
 
     encodeRipple(encoder: encoder, steps: ripple.steps, params: ripple.params)
     if let warmth {
       encodeWarmth(encoder: encoder, params: warmth)
+    }
+    if ripple.steps > 0 || warmth != nil {
+      encodeCellResponse(encoder: encoder, response: cellResponse, params: params)
     }
 
     if shouldStep {
@@ -50,7 +56,7 @@ extension GameOfLifeRenderer {
     let simSource = shouldStep ? localSimB : localSimA
     if let gapSource = gapA, let warmthSource = warmthA {
       encodeRender(encoder: encoder, simSource: simSource, gapSource: gapSource, lineLoad: lineLoad,
-                   warmth: warmthSource, outputTex: displayTex, params: params)
+                   warmth: warmthSource, response: cellResponse, outputTex: displayTex, params: params)
     }
 
     encoder.barrier(afterStages: .dispatch, beforeQueueStages: .fragment)
@@ -74,7 +80,7 @@ extension GameOfLifeRenderer {
     }
   }
 
-  func updateAudioAndParams(bass: Float, mid: Float) ->
+  func updateAudioAndParams(bass: Float, mid: Float, high: Float) ->
   (shouldStep: Bool, params: GameOfLifeParams) {
     let now = frameClock()
     if lastFrameTime == 0 {
@@ -84,16 +90,7 @@ extension GameOfLifeRenderer {
     }
     lastFrameTime = now
 
-    if needsAudioReseed {
-      smoothedBass = bass
-      smoothedMid = mid
-      needsAudioReseed = false
-    } else {
-      let bassTau: Float = bass > smoothedBass ? 0.04 : 0.15
-      let midTau: Float = mid > smoothedMid ? 0.05 : 0.18
-      smoothedBass += (bass - smoothedBass) * (1 - exp(-frameDt / bassTau))
-      smoothedMid += (mid - smoothedMid) * (1 - exp(-frameDt / midTau))
-    }
+    smoothAudio(bass: bass, mid: mid, high: high)
 
     let stepInterval = max(Self.minStepSeconds,
                            Self.baseStepSeconds - smoothedBass * Self.bassStepSpeedup)
@@ -113,21 +110,43 @@ extension GameOfLifeRenderer {
     params.lineBlend = 1 - exp(-frameDt / Self.lineLoadSmoothingSeconds)
     params.lengthScale = displayLengthScale
     params.tilt = tilt
+    params.high = smoothedHigh
+    params.stepElapsed = shouldStep ? 0 : stepAccumulator
+    params.previousStepSpan = stepAccumulator
+    params.crowdLimit = Self.crowdLimit(loudness: max(smoothedBass, smoothedMid, smoothedHigh))
     if let cellLayout {
       params.cellSize = cellLayout.size
       params.cellOrigin = cellLayout.origin
     }
 
-    if shouldStep && simWidth > 3 && simHeight > 3 {
-      let gliderChance = min(0.5, max(0, (bass - 0.15) * 0.6))
-      if Float.random(in: 0..<1) < gliderChance {
-        params.gliderSpawn = 1
-        params.gliderX = UInt32.random(in: 0..<UInt32(simWidth))
-        params.gliderY = UInt32.random(in: 0..<UInt32(simHeight))
-        params.gliderVariant = UInt32.random(in: 0..<4)
+    if shouldStep {
+      if let pattern = GameOfLifePattern.pick(bass: bass, mid: smoothedMid, high: smoothedHigh) {
+        stamp(pattern, at: randomCell(), orientation: UInt32.random(in: 0..<8), into: &params)
       }
+      advanceGun(mid: smoothedMid, into: &params)
     }
     return (shouldStep, params)
+  }
+
+  static func crowdLimit(loudness: Float) -> Float {
+    let level = min(max(loudness, 0), 1)
+    return quietCrowdLimit + loudCrowdGain * level * level
+  }
+
+  private func smoothAudio(bass: Float, mid: Float, high: Float) {
+    if needsAudioReseed {
+      smoothedBass = bass
+      smoothedMid = mid
+      smoothedHigh = high
+      needsAudioReseed = false
+    } else {
+      let bassTau: Float = bass > smoothedBass ? 0.04 : 0.15
+      let midTau: Float = mid > smoothedMid ? 0.05 : 0.18
+      let highTau: Float = high > smoothedHigh ? 0.03 : 0.12
+      smoothedBass += (bass - smoothedBass) * (1 - exp(-frameDt / bassTau))
+      smoothedMid += (mid - smoothedMid) * (1 - exp(-frameDt / midTau))
+      smoothedHigh += (high - smoothedHigh) * (1 - exp(-frameDt / highTau))
+    }
   }
 
   func encodeStep(encoder: GPUComputeEncoder,
@@ -137,13 +156,26 @@ extension GameOfLifeRenderer {
     encoder.setComputePipelineState(stepPipeline)
     argumentTable.setTexture(simA, index: 0)
     argumentTable.setTexture(simB, index: 1)
-    if let gapA { argumentTable.setTexture(gapA, index: 2) }
-    if let warmthA { argumentTable.setTexture(warmthA, index: 3) }
+    if let cellResponseTexture { argumentTable.setTexture(cellResponseTexture, index: 2) }
+    if let lineLoadTexture { argumentTable.setTexture(lineLoadTexture, index: 3) }
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     let simTG = MTLSize(width: 16, height: 16, depth: 1)
-    let simGrid = MTLSize(width: simWidth, height: simHeight, depth: 1)
-    encoder.dispatchThreads(threadsPerGrid: simGrid, threadsPerThreadgroup: simTG)
+    let simGroups = MTLSize(width: (simWidth + 15) / 16, height: (simHeight + 15) / 16, depth: 1)
+    encoder.dispatchThreadgroups(threadgroupsPerGrid: simGroups, threadsPerThreadgroup: simTG)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+  }
+
+  func encodeCellResponse(encoder: GPUComputeEncoder, response: MTLTexture, params: GameOfLifeParams) {
+    guard let gapA, let warmthA else { return }
+    encoder.setComputePipelineState(cellResponsePipeline)
+    argumentTable.setTexture(gapA, index: 0)
+    argumentTable.setTexture(warmthA, index: 1)
+    argumentTable.setTexture(response, index: 2)
+    argumentTable.setAddress(writeUniform(params), index: 0)
+    let grid = MTLSize(width: Int(params.simWidth), height: Int(params.simHeight), depth: 1)
+    encoder.dispatchThreads(threadsPerGrid: grid,
+                            threadsPerThreadgroup: MTLSize(width: 16, height: 16, depth: 1))
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
@@ -165,6 +197,7 @@ extension GameOfLifeRenderer {
                     gapSource: MTLTexture,
                     lineLoad: MTLTexture,
                     warmth: MTLTexture,
+                    response: MTLTexture,
                     outputTex: MTLTexture,
                     params: GameOfLifeParams) {
     encoder.setComputePipelineState(renderPipeline)
@@ -175,6 +208,7 @@ extension GameOfLifeRenderer {
     argumentTable.setTexture(warmth, index: 4)
     argumentTable.setTexture(viewTables.offTable, index: 5)
     argumentTable.setTexture(viewTables.onTable, index: 6)
+    argumentTable.setTexture(response, index: 7)
     argumentTable.setAddress(writeUniform(params), index: 0)
 
     let renderTG = MTLSize(width: 16, height: 16, depth: 1)

@@ -25,15 +25,26 @@ extension BaseSuite {
       #expect(abs(gap.reduce(0, +)) < displaced * 1e-3)
     }
 
-    @Test func rippleCrestTravelsAtAboutThirteenCellsPerSecond() async throws {
+    @Test func rippleArrivesQuicklyAndDiesOutWithDistance() async throws {
       let harness = try await GameOfLifeRendererHarness()
-      let params = harness.rippleParams(pressed: true)
-      try harness.runRipple(seconds: 0.4, params: params)
-      let early = harness.crestDistance(try harness.gaps())
-      try harness.runRipple(seconds: 0.3, params: params)
-      let late = harness.crestDistance(try harness.gaps())
-      let speed = (late - early) / 0.3
-      #expect(speed > 10 && speed < 18)
+      let press = GameOfLifeRendererHarness.pressCell
+      let distances: [Float] = [6, 9, 20]
+      var peaks = [Float](repeating: 0, count: distances.count)
+      var arrivals = [Float](repeating: 0, count: distances.count)
+      for frame in 1...30 {
+        try harness.runRipple(seconds: 0.05, params: harness.rippleParams(pressed: frame <= 6))
+        let gap = try harness.gaps()
+        for (index, distance) in distances.enumerated() {
+          let height = abs(harness.value(gap, cellX: press.x, cellY: press.y + distance))
+          if height > peaks[index] {
+            peaks[index] = height
+            arrivals[index] = Float(frame) * 0.05
+          }
+        }
+      }
+      #expect(arrivals[1] < 0.36, "nine cells out the ripple peaked after \(arrivals[1]) s")
+      #expect(peaks[1] > 0.01)
+      #expect(peaks[2] < peaks[0] * 0.05, "peak \(peaks[2]) at twenty cells, \(peaks[0]) at six")
     }
 
     @Test func largerCellsCarryTheRippleAcrossFewerOfThem() async throws {
@@ -47,6 +58,19 @@ extension BaseSuite {
       let referenceCrest = reference.crestDistance(try reference.gaps())
       #expect(abs(scaledCrest / referenceCrest - scale) < 0.12,
               "crest at \(scaledCrest) cells scaled, \(referenceCrest) cells at the reference size")
+    }
+
+    @Test func draggedPressDentsTheWholePathOfTheFrame() async throws {
+      let harness = try await GameOfLifeRendererHarness()
+      let press = GameOfLifeRendererHarness.pressCell
+      var params = harness.rippleParams(pressed: true)
+      params.origins[0] = SIMD2(press.x - 6, press.y)
+      try harness.runRipple(seconds: 0.5, params: params)
+      let gap = try harness.gaps()
+      let swept = harness.value(gap, cellX: press.x - 3, cellY: press.y)
+      let beside = harness.value(gap, cellX: press.x - 3, cellY: press.y - 6)
+      #expect(swept < -0.1)
+      #expect(beside > swept * 0.3)
     }
 
     @Test func releasedPressSettlesBackToRest() async throws {

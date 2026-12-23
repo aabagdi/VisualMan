@@ -9,6 +9,15 @@
 #include "../Utilities/GameOfLifeShared.h"
 using namespace metal;
 
+struct GameOfLifeStamp {
+  uint width;
+  uint height;
+  uint originX;
+  uint originY;
+  uint transform;
+  uint rows[40];
+};
+
 struct GameOfLifeParams {
   float bass;
   float mid;
@@ -16,19 +25,22 @@ struct GameOfLifeParams {
   uint simHeight;
   uint frameCount;
   float spawnRate;
-  uint gliderSpawn;
-  uint gliderX;
-  uint gliderY;
-  uint gliderVariant;
   float lineBlend;
   float lengthScale;
   float2 tilt;
   float2 cellSize;
   float2 cellOrigin;
+  float2 lobeAxis;
+  float high;
+  float crowdLimit;
+  float stepElapsed;
+  float previousStepSpan;
+  GameOfLifeStamp stamps[2];
 };
 
 struct GameOfLifeRippleParams {
   float4 touches[8];
+  float2 origins[8];
   uint touchCount;
   float dt;
   uint gridWidth;
@@ -37,54 +49,59 @@ struct GameOfLifeRippleParams {
   float lengthScale;
 };
 
-constant float LCD_CHARGE_PER_STEP = 1.0 / 32.0;
-constant float LCD_DECAY_PER_STEP = 0.45;
+constant float LIFE_TREBLE_THRESHOLD = 0.15;
+constant float LIFE_TREBLE_BIRTH_RATE = 0.06;
+constant float LIFE_CROWD_START_SHARE = 0.4;
+
+constant float LCD_RISE_SECONDS = 0.03;
+constant float LCD_FALL_SECONDS = 0.045;
+constant float LCD_LIVE_DARKNESS_FULL = 0.92;
+constant float LCD_SEGMENT_INSET = 0.06;
+constant float LCD_SEGMENT_SHADOW = 0.55;
+constant float LCD_GRID_SHADOW = 0.38;
 
 constant float RIPPLE_CELL_SIZE = 0.25;
-constant float RIPPLE_WAVE_SPEED = 17.0;
-constant float RIPPLE_FLOW_RELAXATION = 0.25;
+constant float RIPPLE_WAVE_SPEED = 26.0;
+constant float RIPPLE_FLOW_RELAXATION = 0.08;
 constant float RIPPLE_SEAL_WIDTH = 3.0;
 constant float RIPPLE_SEAL_DRAG = 10.0;
 constant float RIPPLE_FILM_MOBILITY = 1.5;
 constant float RIPPLE_UNLOADED_STIFFNESS = 0.6;
 constant float RIPPLE_PLATE_LENGTH = 0.7;
-constant float RIPPLE_CONTACT_EDGE = 0.3;
+constant float RIPPLE_CONTACT_EDGE = 0.5;
 constant float RIPPLE_MAX_DENT = 0.45;
 constant float RIPPLE_DISTURB_RATE = 2.5;
-constant float RIPPLE_DISTURB_RECOVERY = 0.8;
+constant float RIPPLE_DISTURB_RECOVERY = 0.6;
+constant float RIPPLE_DISTURB_SPREAD = 6.0;
 constant float LCD_STN_GAP_MIN = 0.4;
 constant float LCD_STN_GAP_STEP = 0.025;
-constant int LCD_STN_REST_INDEX = 24;
 constant float LCD_STN_STRENGTH = 0.7;
-constant float LCD_STN_ON_RETARDATION = 0.47;
-constant float3 LCD_STN_COLORS[49] = {
-  float3(0.144, 0.074, 0.083), float3(0.125, 0.060, 0.118), float3(0.111, 0.047, 0.166), float3(0.102, 0.038, 0.224),
-  float3(0.101, 0.036, 0.292), float3(0.104, 0.046, 0.368), float3(0.111, 0.073, 0.449), float3(0.116, 0.115, 0.534),
-  float3(0.119, 0.168, 0.618), float3(0.119, 0.230, 0.698), float3(0.114, 0.298, 0.773), float3(0.108, 0.371, 0.839),
-  float3(0.109, 0.447, 0.892), float3(0.127, 0.525, 0.932), float3(0.168, 0.602, 0.955), float3(0.228, 0.676, 0.962),
-  float3(0.302, 0.746, 0.950), float3(0.385, 0.809, 0.922), float3(0.474, 0.864, 0.876), float3(0.565, 0.910, 0.816),
-  float3(0.656, 0.945, 0.743), float3(0.745, 0.968, 0.659), float3(0.829, 0.979, 0.567), float3(0.906, 0.978, 0.468),
-  float3(0.974, 0.964, 0.366), float3(1.000, 0.940, 0.261), float3(1.000, 0.904, 0.158), float3(1.000, 0.859, 0.084),
-  float3(1.000, 0.806, 0.121), float3(1.000, 0.744, 0.217), float3(1.000, 0.677, 0.319), float3(1.000, 0.604, 0.419),
-  float3(1.000, 0.526, 0.515), float3(1.000, 0.445, 0.604), float3(1.000, 0.361, 0.685), float3(0.962, 0.276, 0.756),
-  float3(0.900, 0.196, 0.814), float3(0.830, 0.143, 0.859), float3(0.753, 0.152, 0.889), float3(0.666, 0.215, 0.904),
-  float3(0.566, 0.296, 0.903), float3(0.447, 0.379, 0.888), float3(0.286, 0.460, 0.859), float3(0.000, 0.536, 0.819),
-  float3(0.000, 0.608, 0.770), float3(0.000, 0.673, 0.712), float3(0.000, 0.732, 0.651), float3(0.000, 0.784, 0.587),
-  float3(0.000, 0.827, 0.527)
-};
-constant float LCD_DISTURB_RETARDATION = 0.12;
-constant float LCD_SMEAR_DARKNESS = 0.5;
+constant float3 LCD_STN_PALETTE_GAIN = float3(0.4395, 0.4963, 1.0165);
+constant float LCD_DISTURB_RETARDATION = 0.05;
+constant float LCD_SQUEEZE_RETARDATION = 0.45;
+constant float LCD_BULGE_RETARDATION = 1.6;
+constant float LCD_BULGE_RETARDATION_MAX = 0.125;
+constant float LCD_LOBE_BRIGHT = 3.0;
+constant float LCD_LOBE_DARK = 1.5;
+constant float LCD_LOBE_RETARDATION_MAX = 1.25;
+constant float LCD_TICK_SPOKES = 7.0;
+constant float LCD_TICK_WIDTH = 0.97;
+constant float LCD_TICK_WOBBLE = 0.6;
+constant float LCD_TICK_SLOPE_START = 0.02;
+constant float LCD_TICK_SLOPE_FULL = 0.04;
+constant float LCD_TICK_DEPTH_START = 0.18;
+constant float LCD_TICK_DEPTH_FULL = 0.27;
+constant float LCD_TICK_DARKNESS = 0.35;
 constant float LCD_DISTURB_RESPONSE = 2.0;
+constant float LCD_DISTURB_FADE_START = 0.06;
+constant float LCD_DISTURB_FADE_FULL = 0.7;
+constant float LCD_DISTURB_FADE_MAX = 0.65;
+constant float LCD_DISTURB_HAZE = 0.3;
 constant float LCD_CROSSTALK_COLUMN = 0.3;
 constant float LCD_CROSSTALK_ROW = 0.3;
 constant float LCD_CROSSTALK_DRIVER_FLOOR = 0.25;
 constant float LCD_CROSSTALK_PRESS_GAIN = 3.0;
 constant float LCD_CROSSTALK_MAX = 0.6;
-constant float LCD_PRESS_SWITCH_START = 0.02;
-constant float LCD_PRESS_SWITCH_FULL = 0.22;
-constant float LCD_PRESS_DARKNESS = 0.8;
-constant float LCD_BULGE_FADE_START = 0.02;
-constant float LCD_BULGE_FADE_FULL = 0.17;
 constant float LCD_TILT_EYE_DISTANCE = 2.3;
 constant float LCD_VIEW_STRENGTH = 1.3;
 constant float LCD_VIEW_RANGE = 0.85;
@@ -95,9 +112,11 @@ constant float LCD_WARMTH_HEAT_SECONDS = 1.5;
 constant float LCD_WARMTH_COOL_SECONDS = 5.0;
 constant float LCD_WARMTH_DIFFUSION = 0.02;
 constant float LCD_WARMTH_CONTACT_LOAD = 0.04;
-constant float LCD_WARMTH_DARKNESS = 0.45;
-constant float LCD_WARMTH_RETARDATION = 0.05;
-constant float LCD_WARMTH_RESPONSE = 1.0;
+constant float LCD_WARMTH_DARKNESS = 0.15;
+constant float LCD_WARMTH_RETARDATION = 0.01;
+constant float LCD_WARMTH_KELVIN = 6.0;
+constant float LCD_VISCOSITY_PER_KELVIN = 0.04;
+constant float LCD_OVERDRIVE_PER_KELVIN = 0.022;
 constant float LCD_SPACER_PITCH = 0.125;
 constant float LCD_SPACER_RADIUS = 0.022;
 constant float LCD_SPACER_FILL = 0.5;
@@ -110,11 +129,6 @@ inline float hash(uint2 p, uint seed) {
   uint h = p.x * 374761393u + p.y * 668265263u + seed * 1013904223u;
   h = (h ^ (h >> 13)) * 1274126177u;
   return float(h & 0x00FFFFFFu) / float(0x00FFFFFFu);
-}
-
-inline float lcdDarkness(float age) {
-  float t = saturate(age * 6.0);
-  return mix(0.55, 0.92, t);
 }
 
 inline float plateDeflection(float x) {
@@ -165,14 +179,63 @@ inline float2 rippleFaceFlux(float flux, float gapA, float gapB, float pressureA
   return float2(next, next - RIPPLE_FILM_MOBILITY * lengthScale * lengthScale * film * film * film * gradient);
 }
 
-inline float3 lcdStnColor(float relative) {
-  float position = clamp((relative - LCD_STN_GAP_MIN) / LCD_STN_GAP_STEP, 0.0, 47.999);
-  int index = int(position);
-  return mix(LCD_STN_COLORS[index], LCD_STN_COLORS[index + 1], position - float(index));
+inline float2 lcdGapSlope(texture2d<float, access::read> gap, int2 texel, int2 gapMax) {
+  float left = gap.read(uint2(clamp(texel - int2(2, 0), int2(0), gapMax))).x;
+  float right = gap.read(uint2(clamp(texel + int2(2, 0), int2(0), gapMax))).x;
+  float below = gap.read(uint2(clamp(texel - int2(0, 2), int2(0), gapMax))).x;
+  float above = gap.read(uint2(clamp(texel + int2(0, 2), int2(0), gapMax))).x;
+  return 0.25 * float2(right - left, above - below);
 }
 
-inline float lcdRelativeRetardation(float gap, float disturbance, float warmth) {
-  return (1.0 + gap) * (1.0 - LCD_DISTURB_RETARDATION * disturbance) * (1.0 - LCD_WARMTH_RETARDATION * warmth);
+inline float lcdTickMarks(float gap, float2 slope) {
+  float steepness = length(slope);
+  float reach = smoothstep(LCD_TICK_SLOPE_START, LCD_TICK_SLOPE_FULL, steepness)
+                * smoothstep(LCD_TICK_DEPTH_START, LCD_TICK_DEPTH_FULL, -gap);
+  if (reach <= 0.0) return 0.0;
+  float angle = atan2(slope.y, slope.x);
+  float spoke = smoothstep(LCD_TICK_WIDTH, 1.0, abs(cos(LCD_TICK_SPOKES * angle + LCD_TICK_WOBBLE * sin(3.0 * angle))));
+  return reach * spoke * (0.6 + 0.4 * cos(5.0 * angle));
+}
+
+inline float lcdRelativeRetardation(float gap, float2 slope, float2 lobeAxis, float disturbance, float warmth) {
+  float lean = dot(slope, lobeAxis);
+  float film =
+      1.0 + (gap < 0.0 ? gap * LCD_SQUEEZE_RETARDATION : min(gap * LCD_BULGE_RETARDATION, LCD_BULGE_RETARDATION_MAX))
+      + lean * (lean > 0.0 ? LCD_LOBE_BRIGHT : LCD_LOBE_DARK);
+  return min(film, LCD_LOBE_RETARDATION_MAX) * (1.0 + LCD_DISTURB_RETARDATION * disturbance)
+         * (1.0 - LCD_WARMTH_RETARDATION * warmth);
+}
+
+inline float2 lcdResponse(float gap, float disturbance, float warmth) {
+  float film = 1.0 + gap;
+  float kelvin = LCD_WARMTH_KELVIN * warmth;
+  float fall = exp(-LCD_VISCOSITY_PER_KELVIN * kelvin);
+  float rise = fall * exp(-LCD_OVERDRIVE_PER_KELVIN * kelvin);
+  return clamp(film * film * (1.0 + LCD_DISTURB_RESPONSE * disturbance) * float2(rise, fall), 0.25, 4.0);
+}
+
+inline float lcdRelax(float level, float target, float seconds, float2 response) {
+  float settle = target > level ? LCD_RISE_SECONDS * response.x : LCD_FALL_SECONDS * response.y;
+  return target + (level - target) * exp(-max(seconds, 0.0) / settle);
+}
+
+inline float2 lcdCellResponse(texture2d<float, access::read> gap, texture2d<float, access::read> warmth, uint2 cell) {
+  uint2 gapMax = uint2(gap.get_width() - 1u, gap.get_height() - 1u);
+  uint2 gapLow = min(cell * 4u + 1u, gapMax);
+  uint2 gapHigh = min(cell * 4u + 2u, gapMax);
+  float4 gapState = 0.25
+                    * (gap.read(gapLow) + gap.read(uint2(gapHigh.x, gapLow.y)) + gap.read(uint2(gapLow.x, gapHigh.y))
+                       + gap.read(gapHigh));
+  float warm = 0.25
+               * (warmth.read(gapLow).x + warmth.read(uint2(gapHigh.x, gapLow.y)).x
+                  + warmth.read(uint2(gapLow.x, gapHigh.y)).x + warmth.read(gapHigh).x);
+  return lcdResponse(gapState.x, gapState.w, warm);
+}
+
+inline float lcdCellLevel(texture2d<half, access::read> sim, texture2d<float, access::read> response, uint2 cell,
+                          float seconds) {
+  half4 state = sim.read(cell);
+  return lcdRelax(float(state.g), state.r > 0.5h ? 1.0 : 0.0, seconds, response.read(cell).xy);
 }
 
 inline float2 lcdViewRay(float2 point, float2 tilt) {
@@ -209,23 +272,32 @@ inline float lcdSpacerSpeckle(float2 position, float squeeze, float pixelSize, f
   return reveal * (1.0 - smoothstep(0.5 * radius, radius, length(lattice - base - centre)));
 }
 
-inline bool gliderCell(uint2 gid, constant GameOfLifeParams &params) {
-  if (params.gliderSpawn == 0u) return false;
-  uint w = params.simWidth, h = params.simHeight;
-  uint lx = (gid.x + w - params.gliderX) % w;
-  uint ly = (gid.y + h - params.gliderY) % h;
-  if (lx > 2u || ly > 2u) return false;
-  if (params.gliderVariant & 1u) lx = 2u - lx;
-  if (params.gliderVariant & 2u) ly = 2u - ly;
-  uint bit = ly * 3u + lx;
-  const uint pattern = (1u << 1) | (1u << 5) | (1u << 6) | (1u << 7) | (1u << 8);
-  return (pattern & (1u << bit)) != 0u;
+inline int stampCell(uint2 gid, uint w, uint h, constant GameOfLifeStamp &stamp) {
+  if (stamp.width == 0u || stamp.height == 0u) return -1;
+  bool transposed = (stamp.transform & 4u) != 0u;
+  bool exact = (stamp.transform & 16u) != 0u;
+  uint boxW = transposed ? stamp.height : stamp.width;
+  uint boxH = transposed ? stamp.width : stamp.height;
+  uint margin = (stamp.transform & 8u) != 0u ? 1u : 0u;
+  uint lx = (gid.x + w + margin - stamp.originX) % w;
+  uint ly = (gid.y + h + margin - stamp.originY) % h;
+  if (lx >= boxW + 2u * margin || ly >= boxH + 2u * margin) return -1;
+  if (lx < margin || ly < margin || lx >= boxW + margin || ly >= boxH + margin) return 0;
+  lx -= margin;
+  ly -= margin;
+  if (stamp.transform & 1u) lx = boxW - 1u - lx;
+  if (stamp.transform & 2u) ly = boxH - 1u - ly;
+  uint column = transposed ? ly : lx;
+  uint row = transposed ? lx : ly;
+  bool live = ((stamp.rows[row] >> column) & 1u) != 0u;
+  if (!live && margin == 0u && !exact) return -1;
+  return live ? 1 : 0;
 }
 
 kernel void gameOfLifeStep(texture2d<half, access::read> input [[texture(0)]],
                            texture2d<half, access::write> output [[texture(1)]],
-                           texture2d<float, access::read> gap [[texture(2)]],
-                           texture2d<float, access::read> warmth [[texture(3)]],
+                           texture2d<float, access::read> response [[texture(2)]],
+                           texture2d<float, access::read> lineLoad [[texture(3)]],
                            constant GameOfLifeParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]],
                            uint2 tid [[thread_position_in_threadgroup]], uint2 tgid [[threadgroup_position_in_grid]]) {
   const uint w = params.simWidth;
@@ -271,10 +343,12 @@ kernel void gameOfLifeStep(texture2d<half, access::read> input [[texture(0)]],
   }
 
   bool newAlive = alive ? (neighbors == 2 || neighbors == 3) : (neighbors == 3);
+  float crowdLimit = max(params.crowdLimit, 1e-3);
+  float room = saturate((crowdLimit - lineLoad.read(uint2(2u, 2u)).x) / (crowdLimit * (1.0 - LIFE_CROWD_START_SHARE)));
 
   if (!newAlive && params.bass > 0.15) {
     float rng = hash(gid, params.frameCount);
-    float threshold = 1.0 - params.spawnRate * params.bass;
+    float threshold = 1.0 - params.spawnRate * params.bass * room;
     if (rng > threshold) {
       newAlive = true;
     }
@@ -283,34 +357,29 @@ kernel void gameOfLifeStep(texture2d<half, access::read> input [[texture(0)]],
   if (!newAlive && alive && params.mid > 0.3) {
     if (neighbors >= 4 && neighbors <= 6) {
       float rng = hash(gid, params.frameCount + 7777u);
-      if (rng < params.mid * 0.3) {
+      if (rng < params.mid * 0.3 * room) {
         newAlive = true;
       }
     }
   }
 
-  if (gliderCell(gid, params)) {
-    newAlive = true;
+  if (!newAlive && !alive && neighbors == 2 && params.high > LIFE_TREBLE_THRESHOLD) {
+    float rng = hash(gid, params.frameCount + 3333u);
+    if (rng < (params.high - LIFE_TREBLE_THRESHOLD) * LIFE_TREBLE_BIRTH_RATE * room) {
+      newAlive = true;
+    }
   }
 
-  uint2 gapMax = uint2(gap.get_width() - 1u, gap.get_height() - 1u);
-  uint2 gapLow = min(gid * 4u + 1u, gapMax);
-  uint2 gapHigh = min(gid * 4u + 2u, gapMax);
-  float4 gapState = 0.25
-                    * (gap.read(gapLow) + gap.read(uint2(gapHigh.x, gapLow.y)) + gap.read(uint2(gapLow.x, gapHigh.y))
-                       + gap.read(gapHigh));
-  float warm = 0.25
-               * (warmth.read(gapLow).x + warmth.read(uint2(gapHigh.x, gapLow.y)).x
-                  + warmth.read(uint2(gapLow.x, gapHigh.y)).x + warmth.read(gapHigh).x);
-  float film = 1.0 + gapState.x;
-  float response =
-      clamp(film * film * (1.0 + LCD_DISTURB_RESPONSE * gapState.w) * (1.0 + LCD_WARMTH_RESPONSE * warm), 0.25, 4.0);
+  for (uint slot = 0u; slot < 2u; slot++) {
+    int stamp = stampCell(gid, w, h, params.stamps[slot]);
+    if (stamp >= 0) {
+      newAlive = stamp == 1;
+    }
+  }
 
-  float newCharge =
-      newAlive ? min(charge + LCD_CHARGE_PER_STEP / response, 1.0) : charge * pow(LCD_DECAY_PER_STEP, 1.0 / response);
-  if (newCharge < 1.0 / 255.0) newCharge = 0.0;
+  float level = lcdRelax(charge, alive ? 1.0 : 0.0, params.previousStepSpan, response.read(gid).xy);
 
-  output.write(half4(half(newAlive ? 1.0 : 0.0), half(newCharge), 0.0h, 1.0h), gid);
+  output.write(half4(half(newAlive ? 1.0 : 0.0), half(level), 0.0h, 1.0h), gid);
 }
 
 kernel void gameOfLifeLineLoad(texture2d<half, access::read> sim [[texture(0)]],
@@ -319,8 +388,18 @@ kernel void gameOfLifeLineLoad(texture2d<half, access::read> sim [[texture(0)]],
   const uint w = params.simWidth;
   const uint h = params.simHeight;
   if (gid.y == 2u) {
-    if (gid.x > 1u) return;
+    if (gid.x > 2u) return;
     uint total = 0u;
+    if (gid.x == 2u) {
+      for (uint y = 0u; y < h; y++) {
+        for (uint x = 0u; x < w; x++) {
+          total += sim.read(uint2(x, y)).r > 0.5h ? 1u : 0u;
+        }
+      }
+      float share = float(total) / float(max(w * h, 1u));
+      load.write(float4(mix(load.read(gid).x, share, params.lineBlend), 0.0, 0.0, 1.0), gid);
+      return;
+    }
     if (gid.x == 0u) {
       for (uint x = 0u; x < w; x++) {
         int before = sim.read(uint2(x, h - 1u)).r > 0.5h ? 1 : 0;
@@ -382,8 +461,10 @@ kernel void gameOfLifePress(texture2d<half, access::write> press [[texture(0)]],
   float dent = 0.0;
   for (uint i = 0; i < params.touchCount; i++) {
     float4 touch = params.touches[i];
-    float2 offset = position - touch.xy;
-    float outside = max(length(offset) - touch.z, 0.0);
+    float2 sweep = touch.xy - params.origins[i];
+    float2 fromStart = position - params.origins[i];
+    float along = saturate(dot(fromStart, sweep) / max(dot(sweep, sweep), 1e-6));
+    float outside = max(length(fromStart - sweep * along) - touch.z, 0.0);
     float edge = RIPPLE_CONTACT_EDGE * params.lengthScale;
     float distance = sqrt(outside * outside + edge * edge);
     dent += touch.w * plateDeflection(distance / (RIPPLE_PLATE_LENGTH * params.lengthScale));
@@ -452,9 +533,12 @@ kernel void gameOfLifeGapStep(texture2d<float, access::read> input [[texture(0)]
   float gap = centre.x - dt * ((totalRight - totalLeft) + (totalUp - totalDown)) / RIPPLE_CELL_SIZE;
 
   float flow = length(0.5 * float2(totalLeft + totalRight, totalDown + totalUp));
-  float disturbance =
-      centre.w
-      + dt * (RIPPLE_DISTURB_RATE * flow / params.lengthScale * (1.0 - centre.w) - centre.w / RIPPLE_DISTURB_RECOVERY);
+  float spread = RIPPLE_DISTURB_SPREAD * params.lengthScale * params.lengthScale
+                 * (left.w + right.w + down.w + up.w - 4.0 * centre.w);
+  float disturbance = centre.w
+                      + dt
+                            * (RIPPLE_DISTURB_RATE * flow / params.lengthScale * (1.0 - centre.w)
+                               - centre.w / RIPPLE_DISTURB_RECOVERY + spread);
   disturbance = saturate(disturbance);
 
   float settle = 1.0 / (1.0 + dt * params.settleRate);
@@ -553,14 +637,27 @@ kernel void gameOfLifeWarmth(texture2d<float, access::read> input [[texture(0)]]
   output.write(float4(next, 0.0, 0.0, 1.0), gid);
 }
 
-kernel void gameOfLifeRender(texture2d<half, access::read> sim [[texture(0)]],
-                             texture2d<float, access::write> output [[texture(1)]],
-                             texture2d<float, access::read> gap [[texture(2)]],
-                             texture2d<float, access::read> lineLoad [[texture(3)]],
-                             texture2d<float, access::read> warmth [[texture(4)]],
-                             texture3d<float, access::sample> viewOffTable [[texture(5)]],
-                             texture3d<float, access::sample> viewOnTable [[texture(6)]],
-                             constant GameOfLifeParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
+kernel void gameOfLifeCellResponse(texture2d<float, access::read> gap [[texture(0)]],
+                                   texture2d<float, access::read> warmth [[texture(1)]],
+                                   texture2d<float, access::write> response [[texture(2)]],
+                                   constant GameOfLifeParams &params [[buffer(0)]],
+                                   uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= params.simWidth || gid.y >= params.simHeight) return;
+  response.write(float4(lcdCellResponse(gap, warmth, gid), 0.0, 1.0), gid);
+}
+
+inline float lcdShadow(float2 pixel, float2 segmentStart, float2 segmentEnd, float reach) {
+  float falloff = 1.0 - smoothstep(0.0, reach, length(max(pixel - segmentEnd, 0.0)));
+  float2 taper = smoothstep(float2(0.0), float2(reach * 0.5), pixel - segmentStart);
+  return LCD_SEGMENT_SHADOW * falloff * taper.x * taper.y;
+}
+
+kernel void gameOfLifeRender(
+    texture2d<half, access::read> sim [[texture(0)]], texture2d<float, access::write> output [[texture(1)]],
+    texture2d<float, access::read> gap [[texture(2)]], texture2d<float, access::read> lineLoad [[texture(3)]],
+    texture2d<float, access::read> warmth [[texture(4)]], texture3d<float, access::sample> viewOffTable [[texture(5)]],
+    texture3d<float, access::sample> viewOnTable [[texture(6)]], texture2d<float, access::read> response [[texture(7)]],
+    constant GameOfLifeParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   const uint outW = output.get_width();
   const uint outH = output.get_height();
   if (gid.x >= outW || gid.y >= outH) return;
@@ -590,10 +687,20 @@ kernel void gameOfLifeRender(texture2d<half, access::read> sim [[texture(0)]],
   sx = min(sx, params.simWidth - 1u);
   sy = min(sy, params.simHeight - 1u);
 
-  uint lpx = uint(local.x - float(cx) * cellSize.x);
-  uint lpy = uint(local.y - float(cy) * cellSize.y);
+  float2 previous = float2(gid) - 1.0 - origin;
+  uint previousCx = min(uint(max(previous.x, 0.0) / cellSize.x), mapW - 1u);
+  uint previousCy = min(uint(max(previous.y, 0.0) / cellSize.y), mapH - 1u);
+  bool columnLine = previous.x < 0.0 || previousCx != cx;
+  bool rowLine = previous.y < 0.0 || previousCy != cy;
+  uint lpx = columnLine ? 0u : max(uint(local.x - float(cx) * cellSize.x), 1u);
+  uint lpy = rowLine ? 0u : max(uint(local.y - float(cy) * cellSize.y), 1u);
 
-  bool onGridLine = (lpx == 0u) || (lpy == 0u);
+  bool onGridLine = columnLine || rowLine;
+  float cellSpan = min(cellSize.x, cellSize.y);
+  float inset = cellSpan >= 8.0 ? max(1.0, floor(cellSpan * LCD_SEGMENT_INSET)) : 0.0;
+  float2 cellPixel = float2(float(lpx), float(lpy)) + 0.5;
+  bool trailingGap = cellPixel.x > cellSize.x - inset || cellPixel.y > cellSize.y - inset;
+  bool inSegment = cellPixel.x > inset && cellPixel.y > inset && !trailingGap;
 
   float2 mapPos = (local + 0.5) / cellSize;
   float2 gapPos = (landscape ? mapPos.yx : mapPos.xy) / RIPPLE_CELL_SIZE - 0.5;
@@ -611,32 +718,46 @@ kernel void gameOfLifeRender(texture2d<half, access::read> sim [[texture(0)]],
                    mix(warmth.read(uint2(gap00.x, gap11.y)).x, warmth.read(uint2(gap11)).x, gapFrac.x), gapFrac.y);
   bool tilted = dot(params.tilt, params.tilt) > 1e-6;
   bool pressed = abs(gapState.x) > 2e-4 || gapState.y > 2e-3 || warm > 2e-3;
-  float retardation = pressed ? lcdRelativeRetardation(gapState.x, gapState.y, warm) : 1.0;
+  float2 gapSlope = float2(0.0);
+  if (abs(gapState.x) > 2e-4) {
+    gapSlope = mix(mix(lcdGapSlope(gap, gap00, gapMax), lcdGapSlope(gap, int2(gap11.x, gap00.y), gapMax), gapFrac.x),
+                   mix(lcdGapSlope(gap, int2(gap00.x, gap11.y), gapMax), lcdGapSlope(gap, gap11, gapMax), gapFrac.x),
+                   gapFrac.y);
+  }
+  float retardation = pressed ? lcdRelativeRetardation(gapState.x, gapSlope, params.lobeAxis, gapState.y, warm) : 1.0;
   float3 viewOff = float3(0.0);
   float3 viewOn = float3(0.0);
+  float3 pressOff = float3(0.0);
+  float3 pressOn = float3(0.0);
   if (tilted) {
     float2 point = (float2(gid) + 0.5 - 0.5 * float2(float(outW), float(outH))) / float(max(outW, outH));
-    float2 ray = lcdViewRay(point, params.tilt);
     float2 restRay = lcdViewRay(point, float2(0.0));
+    float2 ray = lcdViewRay(point, params.tilt);
     viewOff = (lcdViewColor(viewOffTable, retardation, ray) - lcdViewColor(viewOffTable, retardation, restRay))
               * LCD_VIEW_STRENGTH;
     viewOn = (lcdViewColor(viewOnTable, retardation, ray) - lcdViewColor(viewOnTable, retardation, restRay))
              * LCD_VIEW_STRENGTH;
   }
-  float3 stnShift = pressed ? lcdStnColor(retardation) - LCD_STN_COLORS[LCD_STN_REST_INDEX] : float3(0.0);
-  float3 shift = (stnShift + viewOff) * LCD_STN_STRENGTH;
-  float3 pressedDark = pressed ? max(lcdStnColor(retardation * LCD_STN_ON_RETARDATION) + viewOn, 0.0) : pixelDark;
-  float pressSwitch =
-      pressed ? smoothstep(LCD_PRESS_SWITCH_START, LCD_PRESS_SWITCH_FULL, -gapState.x) * LCD_PRESS_DARKNESS : 0.0;
-  float darken =
-      pressed ? 1.0 - (1.0 - max(pressSwitch, gapState.y * LCD_SMEAR_DARKNESS)) * (1.0 - warm * LCD_WARMTH_DARKNESS)
-              : 0.0;
+  if (pressed) {
+    const float2 headOn = float2(0.0);
+    pressOff = (lcdViewColor(viewOffTable, retardation, headOn) - lcdViewColor(viewOffTable, 1.0, headOn))
+               * LCD_STN_PALETTE_GAIN;
+    pressOn = (lcdViewColor(viewOnTable, retardation, headOn) - lcdViewColor(viewOnTable, 1.0, headOn))
+              * LCD_STN_PALETTE_GAIN;
+  }
+  float3 shift = pressOff + viewOff * LCD_STN_STRENGTH;
+  float3 segmentDark = max(pixelDark + pressOn + viewOn * LCD_STN_STRENGTH, 0.0);
+  float smearLoss =
+      pressed ? smoothstep(LCD_DISTURB_FADE_START, LCD_DISTURB_FADE_FULL, gapState.y) * LCD_DISTURB_FADE_MAX : 0.0;
+  float darken = pressed ? 1.0
+                               - (1.0 - smearLoss * LCD_DISTURB_HAZE) * (1.0 - warm * LCD_WARMTH_DARKNESS)
+                                     * (1.0 - lcdTickMarks(gapState.x, gapSlope) * LCD_TICK_DARKNESS)
+                         : 0.0;
   float speckle = pressed ? lcdSpacerSpeckle(landscape ? mapPos.yx : mapPos.xy, -gapState.x,
                                              0.9 / min(cellSize.x, cellSize.y), params.lengthScale)
                                 * LCD_SPACER_STRENGTH
                           : 0.0;
   float3 speckleColor = max(backlight + shift, 0.0) * vignette;
-  float3 segmentDark = mix(max(pixelDark + viewOn * LCD_STN_STRENGTH, 0.0), pressedDark, pressSwitch);
   float2 lineRun = (float2(float(sx), float(sy)) + 0.5) / float2(float(params.simWidth), float(params.simHeight));
   float2 lineReach = mix(float2(LCD_CROSSTALK_DRIVER_FLOOR), float2(1.0), lineRun * (2.0 - lineRun));
   float columnQuiet = lineLoad.read(uint2(0u, 2u)).x - lineLoad.read(uint2(sx, 0u)).x;
@@ -645,27 +766,62 @@ kernel void gameOfLifeRender(texture2d<half, access::read> sim [[texture(0)]],
       clamp((LCD_CROSSTALK_COLUMN * columnQuiet * lineReach.y + LCD_CROSSTALK_ROW * rowQuiet * lineReach.x)
                 * (1.0 + LCD_CROSSTALK_PRESS_GAIN * saturate(-gapState.x * 4.0)),
             -LCD_CROSSTALK_MAX, LCD_CROSSTALK_MAX);
-  float3 lit = mix(mix(max(backlight + shift, 0.0), pressedDark, darken), segmentDark, crosstalk);
-  float bulgeFade = smoothstep(LCD_BULGE_FADE_START, LCD_BULGE_FADE_FULL, gapState.x);
+  float3 unlit = max(backlight + shift, 0.0);
+  float3 lit = mix(mix(unlit, segmentDark, darken), segmentDark, crosstalk);
+  const float3 luma = float3(0.2126, 0.7152, 0.0722);
   float contrastLoss =
-      pressed ? 1.0 - (1.0 - saturate(-gapState.x * 1.6 + gapState.y * 0.8) * 0.75) * (1.0 - bulgeFade) : 0.0;
+      pressed ? 1.0 - (1.0 - smearLoss) * saturate(dot(unlit - segmentDark, luma) / dot(backlight - pixelDark, luma))
+              : 0.0;
 
-  half4 cell = sim.read(uint2(sx, sy));
-  bool alive = cell.r > 0.5h;
-  float charge = float(cell.g);
+  float level = lcdCellLevel(sim, response, uint2(sx, sy), params.stepElapsed);
+
+  float reach = inset + max(2.0, floor(cellSpan / 3.0));
+  float2 segmentStart = float2(inset);
+  float2 segmentEnd = cellSize - inset;
+  bool nearLeft = cellPixel.x + inset < reach;
+  bool nearAbove = cellPixel.y + inset < reach;
+  uint leftCx = (cx > 0u) ? cx - 1u : mapW - 1u;
+  uint aboveCy = (cy > 0u) ? cy - 1u : mapH - 1u;
+  float shadowStrength = inSegment ? 0.0 : level * lcdShadow(cellPixel, segmentStart, segmentEnd, reach);
+
+  if (nearLeft) {
+    uint nsx = min(landscape ? cy : leftCx, params.simWidth - 1u);
+    uint nsy = min(landscape ? leftCx : cy, params.simHeight - 1u);
+    float leftLevel = lcdCellLevel(sim, response, uint2(nsx, nsy), params.stepElapsed);
+    float2 leftPixel = cellPixel + float2(cellSize.x, 0.0);
+    shadowStrength = max(shadowStrength, leftLevel * lcdShadow(leftPixel, segmentStart, segmentEnd, reach));
+  }
+
+  if (nearAbove) {
+    uint nsx = min(landscape ? aboveCy : cx, params.simWidth - 1u);
+    uint nsy = min(landscape ? cx : aboveCy, params.simHeight - 1u);
+    float aboveLevel = lcdCellLevel(sim, response, uint2(nsx, nsy), params.stepElapsed);
+    float2 abovePixel = cellPixel + float2(0.0, cellSize.y);
+    shadowStrength = max(shadowStrength, aboveLevel * lcdShadow(abovePixel, segmentStart, segmentEnd, reach));
+  }
+
+  if (nearLeft && nearAbove) {
+    uint nsx = min(landscape ? aboveCy : leftCx, params.simWidth - 1u);
+    uint nsy = min(landscape ? leftCx : aboveCy, params.simHeight - 1u);
+    float diagLevel = lcdCellLevel(sim, response, uint2(nsx, nsy), params.stepElapsed);
+    shadowStrength = max(shadowStrength, diagLevel * lcdShadow(cellPixel + cellSize, segmentStart, segmentEnd, reach));
+  }
 
   if (onGridLine) {
+    float lineShade = 1.0 - LCD_GRID_SHADOW * shadowStrength * (1.0 - contrastLoss);
     float3 lineColor =
-        mix(mix(max(gridLine + shift * 0.8, 0.0), pressedDark, darken), segmentDark, crosstalk) * vignette;
+        mix(mix(max(gridLine + shift * 0.8, 0.0), segmentDark, darken), segmentDark, crosstalk) * vignette;
+    lineColor *= lineShade;
     output.write(float4(saturate(mix(lineColor, speckleColor, speckle)), 1.0), gid);
     return;
   }
 
-  float3 color;
+  float3 baseColor = lit * (1.0 - 0.025) * vignette;
+  float3 color = mix(baseColor, mix(max(shadowTint + shift * 0.63, 0.0), segmentDark, darken) * vignette,
+                     shadowStrength * (1.0 - contrastLoss));
 
-  if (alive) {
-    float darkness = lcdDarkness(charge);
-    darkness = min(darkness + params.bass * 0.08, 0.95) * (1.0 - contrastLoss);
+  if (inSegment && level > 0.0) {
+    float darkness = min(LCD_LIVE_DARKNESS_FULL + params.bass * 0.08, 0.95) * (1.0 - smearLoss);
     float3 segColor = mix(lit, segmentDark, darkness);
 
     float2 inner = float2(float(lpx), float(lpy)) / cellSize;
@@ -674,67 +830,10 @@ kernel void gameOfLifeRender(texture2d<half, access::read> sim [[texture(0)]],
     segColor *= depthShade;
     segColor += depthLight;
 
-    color = segColor * vignette;
-  } else {
-    const uint shadowPx = max(2u, uint(min(cellSize.x, cellSize.y) / 3.0));
-    float shadowStrength = 0.0;
-
-    if (lpx < shadowPx) {
-      uint ncx = (cx > 0u) ? cx - 1u : mapW - 1u;
-      uint nsx = landscape ? cy : ncx;
-      uint nsy = landscape ? ncx : cy;
-      nsx = min(nsx, params.simWidth - 1u);
-      nsy = min(nsy, params.simHeight - 1u);
-      half4 leftCell = sim.read(uint2(nsx, nsy));
-      if (leftCell.r > 0.5h) {
-        float fade = 1.0 - float(lpx) / float(shadowPx);
-        shadowStrength = max(shadowStrength, fade * 0.55);
-      }
-    }
-
-    if (lpy < shadowPx) {
-      uint ncy = (cy > 0u) ? cy - 1u : mapH - 1u;
-      uint nsx = landscape ? ncy : cx;
-      uint nsy = landscape ? cx : ncy;
-      nsx = min(nsx, params.simWidth - 1u);
-      nsy = min(nsy, params.simHeight - 1u);
-      half4 aboveCell = sim.read(uint2(nsx, nsy));
-      if (aboveCell.r > 0.5h) {
-        float fade = 1.0 - float(lpy) / float(shadowPx);
-        shadowStrength = max(shadowStrength, fade * 0.55);
-      }
-    }
-
-    if (lpx < shadowPx && lpy < shadowPx) {
-      uint ncx = (cx > 0u) ? cx - 1u : mapW - 1u;
-      uint ncy = (cy > 0u) ? cy - 1u : mapH - 1u;
-      uint nsx = landscape ? ncy : ncx;
-      uint nsy = landscape ? ncx : ncy;
-      nsx = min(nsx, params.simWidth - 1u);
-      nsy = min(nsy, params.simHeight - 1u);
-      half4 diagCell = sim.read(uint2(nsx, nsy));
-      if (diagCell.r > 0.5h) {
-        float fadeX = 1.0 - float(lpx) / float(shadowPx);
-        float fadeY = 1.0 - float(lpy) / float(shadowPx);
-        shadowStrength = max(shadowStrength, min(fadeX, fadeY) * 0.45);
-      }
-    }
-
-    float3 baseColor = lit * (1.0 - 0.025) * vignette;
-    color = mix(baseColor, mix(max(shadowTint + shift * 0.63, 0.0), pressedDark, darken) * vignette,
-                shadowStrength * (1.0 - contrastLoss));
-
-    float ghost = saturate(charge * 6.0);
-    if (ghost > 0.0) {
-      float3 ghostColor = mix(lit, segmentDark, 0.92 * (1.0 - contrastLoss)) * vignette;
-      color = mix(color, ghostColor, ghost * 0.6);
-    }
+    color = mix(color, segColor * vignette, level);
   }
 
   color = mix(color, speckleColor, speckle);
-
-  float rowLine = 1.0 - 0.012 * float(gid.y % 2u);
-  color *= rowLine;
 
   output.write(float4(saturate(color), 1.0), gid);
 }

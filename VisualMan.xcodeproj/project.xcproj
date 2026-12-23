@@ -78,8 +78,7 @@
             "fi",
             "",
           ],
-        },
-        {
+        }, {
           "kind": "script",
           "name": "clang-format (Metal)",
           "run-on-every-build": true,

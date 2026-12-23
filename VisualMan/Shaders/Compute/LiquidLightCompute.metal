@@ -54,6 +54,7 @@ struct RelaxParams {
   float mobility;
   float eps2;
   float acMobility;
+  uint roundingSeed;
 };
 
 struct ReduceParams {
@@ -392,6 +393,38 @@ liquidSimReduceFinal(device const float4 *tiles [[buffer(1)]], device float4 *la
   }
 }
 
+constant float PHASE_LIMIT = 1.25;
+
+inline uint relaxHash(uint value) {
+  value ^= value >> 16;
+  value *= 0x7feb352du;
+  value ^= value >> 15;
+  value *= 0x846ca68bu;
+  value ^= value >> 16;
+  return value;
+}
+
+inline float stochasticRoundToHalf(float value, float uniform) {
+  half nearest = half(value);
+  float residual = value - float(nearest);
+  if (residual == 0.0) return float(nearest);
+  half neighbour;
+  if (nearest == half(0.0)) {
+    neighbour = as_type<half>(ushort(residual > 0.0 ? 0x0001 : 0x8001));
+  } else {
+    ushort bits = as_type<ushort>(nearest);
+    bool awayFromZero = (residual > 0.0) == (nearest > half(0.0));
+    neighbour = as_type<half>(ushort(awayFromZero ? bits + 1 : bits - 1));
+  }
+  float gap = float(neighbour) - float(nearest);
+  return uniform < residual / gap ? float(neighbour) : float(nearest);
+}
+
+inline float4 stochasticRoundToHalf(float4 value, float4 uniforms) {
+  return float4(stochasticRoundToHalf(value.x, uniforms.x), stochasticRoundToHalf(value.y, uniforms.y),
+                stochasticRoundToHalf(value.z, uniforms.z), stochasticRoundToHalf(value.w, uniforms.w));
+}
+
 kernel void liquidSimRelax(texture2d<float, access::read> phaseIn [[texture(0)]],
                            texture2d<float, access::write> phaseOut [[texture(1)]],
                            constant RelaxParams &params [[buffer(0)]], device const float4 *lambda [[buffer(1)]],
@@ -405,14 +438,20 @@ kernel void liquidSimRelax(texture2d<float, access::read> phaseIn [[texture(0)]]
   float eps2 = params.eps2;
 
   float4 muC = chemicalPotential(phaseIn, c, maxC, eps2);
-  float4 lapMu = chemicalPotential(phaseIn, c + int2(1, 0), maxC, eps2)
-                 + chemicalPotential(phaseIn, c - int2(1, 0), maxC, eps2)
-                 + chemicalPotential(phaseIn, c + int2(0, 1), maxC, eps2)
-                 + chemicalPotential(phaseIn, c - int2(0, 1), maxC, eps2) - 4.0 * muC;
+  float4 lapMu = chemicalPotential(phaseIn, clamp(c + int2(1, 0), int2(0), maxC), maxC, eps2)
+                 + chemicalPotential(phaseIn, clamp(c - int2(1, 0), int2(0), maxC), maxC, eps2)
+                 + chemicalPotential(phaseIn, clamp(c + int2(0, 1), int2(0), maxC), maxC, eps2)
+                 + chemicalPotential(phaseIn, clamp(c - int2(0, 1), int2(0), maxC), maxC, eps2) - 4.0 * muC;
 
   float4 dphi = params.mobility * lapMu + params.acMobility * (lambda[0] - muC);
-  float4 phi = phaseIn.read(gid) + params.dt * dphi;
-  phaseOut.write(clamp(phi, -1.05, 1.05), gid);
+  float4 phi = clamp(phaseIn.read(gid) + params.dt * dphi, -PHASE_LIMIT, PHASE_LIMIT);
+  uint cellSeed = relaxHash(gid.x + relaxHash(gid.y + relaxHash(params.roundingSeed)));
+  float4 uniforms;
+  for (int k = 0; k < 4; k++) {
+    cellSeed = relaxHash(cellSeed);
+    uniforms[k] = float(cellSeed >> 8) * (1.0 / 16777216.0);
+  }
+  phaseOut.write(stochasticRoundToHalf(phi, uniforms), gid);
 }
 
 struct DyeLayer {

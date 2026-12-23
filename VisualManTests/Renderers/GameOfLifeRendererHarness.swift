@@ -47,6 +47,7 @@ struct GameOfLifeRendererHarness {
     if pressed {
       params.touches[0] = SIMD4(Self.pressCell.x, Self.pressCell.y, 1.6 * lengthScale,
                                 GameOfLifeRenderer.rippleDentDepth)
+      params.origins[0] = SIMD2(Self.pressCell.x, Self.pressCell.y)
       params.touchCount = 1
     }
     return params
@@ -96,6 +97,23 @@ struct GameOfLifeRendererHarness {
     return stride(from: 0, to: values.count, by: 4).map { values[$0] }
   }
 
+  func responses() throws -> [SIMD2<Float>] {
+    let texture = try #require(renderer.cellResponseTexture)
+    var values = [Float16](repeating: 0, count: texture.width * texture.height * 2)
+    texture.getBytes(&values, bytesPerRow: texture.width * 4,
+                     from: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0)
+    return stride(from: 0, to: values.count, by: 2).map { SIMD2(Float(values[$0]), Float(values[$0 + 1])) }
+  }
+
+  func fillResponses(_ response: SIMD2<Float>) throws {
+    let texture = try #require(renderer.cellResponseTexture)
+    let values = (0..<(texture.width * texture.height)).flatMap { _ in
+      [Float16(response.x), Float16(response.y)]
+    }
+    texture.replace(region: MTLRegionMake2D(0, 0, texture.width, texture.height), mipmapLevel: 0,
+                    withBytes: values, bytesPerRow: texture.width * 4)
+  }
+
   func warmth() throws -> [Float] {
     let texture = try #require(renderer.warmthA)
     var values = [Float](repeating: 0, count: gridWidth * gridHeight)
@@ -120,15 +138,38 @@ struct GameOfLifeRendererHarness {
     return Float(best - firstRow) / Float(scale)
   }
 
-  func fillGap(_ gap: Float) throws {
-    try fillGap { _, _ in gap }
+  func step(params: GameOfLifeParams) throws {
+    let source = try #require(renderer.simA)
+    let target = try #require(renderer.simB)
+    let response = try #require(renderer.cellResponseTexture)
+    try frame {
+      renderer.encodeCellResponse(encoder: $0, response: response, params: params)
+      renderer.encodeStep(encoder: $0, simA: source, simB: target, params: params)
+    }
+    try finish()
   }
 
-  func fillGap(_ gap: (_ texelX: Int, _ texelY: Int) -> Float) throws {
+  func fillWarmth(_ warmth: Float) throws {
+    for texture in [renderer.warmthA, renderer.warmthB] {
+      let target = try #require(texture)
+      let values = [Float](repeating: warmth, count: gridWidth * gridHeight)
+      target.replace(region: MTLRegionMake2D(0, 0, gridWidth, gridHeight), mipmapLevel: 0,
+                     withBytes: values, bytesPerRow: gridWidth * 4)
+    }
+  }
+
+  func fillGap(_ gap: Float, disturbance: Float = 0) throws {
+    try fillGap(disturbance: disturbance) { _, _ in gap }
+  }
+
+  func fillGap(disturbance: Float = 0, _ gap: (_ texelX: Int, _ texelY: Int) -> Float) throws {
     let texture = try #require(renderer.gapA)
     var values = [Float](repeating: 0, count: gridWidth * gridHeight * 4)
     for texelY in 0..<gridHeight {
-      for texelX in 0..<gridWidth { values[(texelY * gridWidth + texelX) * 4] = gap(texelX, texelY) }
+      for texelX in 0..<gridWidth {
+        values[(texelY * gridWidth + texelX) * 4] = gap(texelX, texelY)
+        values[(texelY * gridWidth + texelX) * 4 + 3] = disturbance
+      }
     }
     texture.replace(region: MTLRegionMake2D(0, 0, gridWidth, gridHeight), mipmapLevel: 0,
                     withBytes: &values, bytesPerRow: gridWidth * 16)
@@ -138,11 +179,11 @@ struct GameOfLifeRendererHarness {
     try fillSim { cellX, cellY in (cellX + cellY).isMultiple(of: 2) }
   }
 
-  func lifeParams() -> GameOfLifeParams {
+  func lifeParams(drawableWidth: Int = Self.cellsWide * Self.cellPixels,
+                  drawableHeight: Int = Self.cellsHigh * Self.cellPixels) -> GameOfLifeParams {
     var params = GameOfLifeParams(bass: 0, mid: 0, simWidth: UInt32(Self.cellsWide),
                                   simHeight: UInt32(Self.cellsHigh), frameCount: 0, spawnRate: 0)
-    if let layout = GameOfLifeRenderer.cellLayout(drawableWidth: Self.cellsWide * Self.cellPixels,
-                                                  drawableHeight: Self.cellsHigh * Self.cellPixels,
+    if let layout = GameOfLifeRenderer.cellLayout(drawableWidth: drawableWidth, drawableHeight: drawableHeight,
                                                   simWidth: Self.cellsWide, simHeight: Self.cellsHigh) {
       params.cellSize = layout.size
       params.cellOrigin = layout.origin
@@ -197,9 +238,9 @@ struct GameOfLifeRendererHarness {
                     withBytes: &cells, bytesPerRow: Self.cellsWide * 2)
   }
 
-  func render(tilt: SIMD2<Float> = .zero) throws -> GameOfLifeRenderedBoard {
-    let width = Self.cellsWide * Self.cellPixels
-    let height = Self.cellsHigh * Self.cellPixels
+  func render(tilt: SIMD2<Float> = .zero, stepElapsed: Float = 0, lobeAxis: SIMD2<Float>? = nil,
+              width: Int = Self.cellsWide * Self.cellPixels,
+              height: Int = Self.cellsHigh * Self.cellPixels) throws -> GameOfLifeRenderedBoard {
     let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width,
                                                               height: height, mipmapped: false)
     descriptor.usage = [.shaderRead, .shaderWrite]
@@ -212,11 +253,15 @@ struct GameOfLifeRendererHarness {
     let gap = try #require(renderer.gapA)
     let lineLoad = try #require(renderer.lineLoadTexture)
     let warmth = try #require(renderer.warmthA)
-    var params = lifeParams()
+    let response = try #require(renderer.cellResponseTexture)
+    var params = lifeParams(drawableWidth: width, drawableHeight: height)
     params.tilt = tilt
+    params.stepElapsed = stepElapsed
+    params.lobeAxis = lobeAxis ?? params.lobeAxis
     try frame {
+      renderer.encodeCellResponse(encoder: $0, response: response, params: params)
       renderer.encodeRender(encoder: $0, simSource: sim, gapSource: gap, lineLoad: lineLoad,
-                            warmth: warmth, outputTex: output, params: params)
+                            warmth: warmth, response: response, outputTex: output, params: params)
     }
     try finish()
 
@@ -229,6 +274,10 @@ struct GameOfLifeRendererHarness {
 struct GameOfLifeRenderedBoard {
   let pixels: [UInt8]
   let width: Int
+
+  func green(pixelX: Int, pixelY: Int) -> Float {
+    Float(pixels[(pixelY * width + pixelX) * 4 + 1]) / 255
+  }
 
   func colour(cellX: Int, cellY: Int) -> SIMD3<Float> {
     let half = GameOfLifeRendererHarness.cellPixels / 2

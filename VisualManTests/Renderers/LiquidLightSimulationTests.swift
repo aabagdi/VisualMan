@@ -62,6 +62,18 @@ extension BaseSuite {
       }
     }
 
+    @Test func relaxationConservesEachLayersOilInTheShippedHalfFloatFormat() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let (phase, scratch) = try harness.makePhaseTextures(width: 64, height: 96)
+      #expect(phase.pixelFormat == .rgba16Float)
+      try harness.seed(phase)
+      let before = try harness.layerMeans(phase)
+      let after = try harness.layerMeans(harness.relax(from: phase, scratch: scratch, steps: 1200))
+      for layer in 0..<4 {
+        #expect(abs(after[layer] - before[layer]) < 1e-3, "layer \(layer): \(before[layer]) -> \(after[layer])")
+      }
+    }
+
     @Test func noisyMixtureSeparatesIntoOilAndWater() async throws {
       let harness = try await LiquidLightRendererHarness()
       let width = 48
@@ -78,9 +90,12 @@ extension BaseSuite {
       let result = try harness.relax(from: phase, scratch: scratch, steps: 400)
       let after = try harness.transfer.floats(of: result)
       let afterMeans = (0..<4).map { mean(channel(after, $0, of: 4)) }
+      let kernelPhaseClamp: Float = 1.25
+      let settledWellOvershoot: Float = 1.05
       for layer in 0..<4 {
         let field = channel(after, layer, of: 4)
-        #expect(field.allSatisfy { $0.isFinite && abs($0) <= 1.05 })
+        #expect(field.allSatisfy { $0.isFinite && abs($0) <= kernelPhaseClamp })
+        #expect(field.allSatisfy { abs($0) <= settledWellOvershoot }, "layer \(layer) overshot the wells")
         #expect(mean(field.map(abs)) > 0.6, "layer \(layer) stayed mixed")
         #expect(abs(afterMeans[layer] - beforeMeans[layer]) < 1e-2)
       }

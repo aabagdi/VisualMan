@@ -8,9 +8,11 @@
 #if !targetEnvironment(simulator)
 import Metal
 import QuartzCore
+import simd
 
 struct GameOfLifeRippleParams {
   var touches = InlineArray<8, SIMD4<Float>>(repeating: .zero)
+  var origins = InlineArray<8, SIMD2<Float>>(repeating: .zero)
   var touchCount: UInt32 = 0
   var rippleDt: Float = 0
   var gridWidth: UInt32 = 0
@@ -28,6 +30,8 @@ struct GameOfLifeRippleTouch {
   var contactRadius: Float
   var contactPressure: Float
   var load: Float = 0
+  var sweepStart: SIMD2<Float>?
+  var contactPosition: SIMD2<Float>?
   var isDown = true
 }
 
@@ -47,6 +51,7 @@ struct GameOfLifeRippleTextures {
   let warmthB: MTLTexture
   let bendCoarse: MTLTexture
   let bendDelta: MTLTexture
+  let response: MTLTexture
 }
 
 extension GameOfLifeRenderer {
@@ -54,6 +59,8 @@ extension GameOfLifeRenderer {
   static let rippleStepSeconds: Float = 1.0 / 240.0
   static let rippleMaxSteps = 8
   static let rippleMaxTouches = 8
+  static let rippleSweepLimit: Float = 8
+  static let ripplePositionSmoothingSeconds: Float = 0.02
   static let rippleSettleSeconds: CFTimeInterval = 6
   static let rippleFadeSeconds: CFTimeInterval = 2
   static let rippleFadeRate: Float = 4
@@ -170,10 +177,18 @@ extension GameOfLifeRenderer {
 
     warmthDesc.width = max(width / rippleTexelsPerCell, 1)
     warmthDesc.height = max(height / rippleTexelsPerCell, 1)
+    let responseDesc = MTLTextureDescriptor.texture2DDescriptor(
+      pixelFormat: .rg16Float, width: warmthDesc.width, height: warmthDesc.height, mipmapped: false)
+    responseDesc.usage = [.shaderRead, .shaderWrite]
+    responseDesc.storageMode = .shared
     guard let bendCoarse = device.makeTexture(descriptor: warmthDesc),
-          let bendDelta = device.makeTexture(descriptor: warmthDesc) else {
+          let bendDelta = device.makeTexture(descriptor: warmthDesc),
+          let response = device.makeTexture(descriptor: responseDesc) else {
       return nil
     }
+    let unitResponse = [Float16](repeating: 1, count: responseDesc.width * responseDesc.height * 2)
+    response.replace(region: MTLRegionMake2D(0, 0, responseDesc.width, responseDesc.height), mipmapLevel: 0,
+                     withBytes: unitResponse, bytesPerRow: responseDesc.width * 4)
 
     let region = MTLRegion(origin: MTLOrigin(x: 0, y: 0, z: 0),
                            size: MTLSize(width: width, height: height, depth: 1))
@@ -184,7 +199,7 @@ extension GameOfLifeRenderer {
     warmthA.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 4)
     warmthB.replace(region: region, mipmapLevel: 0, withBytes: zeros, bytesPerRow: width * 4)
     return GameOfLifeRippleTextures(gapA: gapA, gapB: gapB, press: press, warmthA: warmthA, warmthB: warmthB,
-                                    bendCoarse: bendCoarse, bendDelta: bendDelta)
+                                    bendCoarse: bendCoarse, bendDelta: bendDelta, response: response)
   }
 
   static func createLineLoadTexture(device: MTLDevice, length: Int) -> MTLTexture? {
@@ -202,12 +217,15 @@ extension GameOfLifeRenderer {
 
   func relaxRippleTouches() {
     let contactBlend = 1 - exp(-frameDt / Self.rippleContactSmoothingSeconds)
+    let positionBlend = 1 - exp(-frameDt / Self.ripplePositionSmoothingSeconds)
     for index in rippleTouches.indices {
       rippleTouches[index].contactRadius += (rippleTouches[index].radius - rippleTouches[index].contactRadius)
         * contactBlend
       rippleTouches[index].contactPressure += (rippleTouches[index].pressure - rippleTouches[index].contactPressure)
         * contactBlend
       let touch = rippleTouches[index]
+      let finger = SIMD2(Float(touch.position.x), Float(touch.position.y))
+      rippleTouches[index].contactPosition = touch.contactPosition.map { $0 + (finger - $0) * positionBlend } ?? finger
       let target: Float = touch.isDown ? Self.rippleLoad(for: touch) : 0
       let tau = target > touch.load ? Self.ripplePressSeconds : Self.rippleReleaseSeconds
       rippleTouches[index].load += (target - touch.load) * (1 - exp(-frameDt / tau))
@@ -247,11 +265,14 @@ extension GameOfLifeRenderer {
     let drawable = SIMD2(Float(lastDrawableWidth), Float(lastDrawableHeight))
 
     for (index, touch) in rippleTouches.enumerated() {
-      let cell = (SIMD2(Float(touch.position.x), Float(touch.position.y)) * drawable - layout.origin) / layout.size
-      params.touches[index] = SIMD4(layout.isLandscape ? cell.y : cell.x,
-                                    layout.isLandscape ? cell.x : cell.y,
-                                    touch.contactRadius * drawable.x / layout.unitPixels,
+      let finger = touch.contactPosition ?? SIMD2(Float(touch.position.x), Float(touch.position.y))
+      let cell = (finger * drawable - layout.origin) / layout.size
+      let point = layout.isLandscape ? SIMD2(cell.y, cell.x) : cell
+      let start = touch.sweepStart ?? point
+      params.touches[index] = SIMD4(point.x, point.y, touch.contactRadius * drawable.x / layout.unitPixels,
                                     touch.load * Self.rippleDentDepth)
+      params.origins[index] = simd_distance(start, point) < Self.rippleSweepLimit ? start : point
+      rippleTouches[index].sweepStart = point
     }
     params.touchCount = UInt32(rippleTouches.count)
     params.lengthScale = displayLengthScale
@@ -267,6 +288,7 @@ extension GameOfLifeRenderer {
     guard now < rippleActiveUntil else {
       rippleAccumulator = 0
       bendStepCount = 0
+      lobeAxis = Self.lobeAxisAtRest
       return (0, params)
     }
 

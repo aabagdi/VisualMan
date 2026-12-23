@@ -147,7 +147,7 @@ extension LiquidLightRenderer {
     advectPhase(encoder: encoder, phaseIn: phaseA, phaseOut: phaseB, audio: .zero)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     reduceMassMultiplier(encoder: encoder, phase: phaseB)
-    relaxPhase(encoder: encoder, phaseIn: phaseB, phaseOut: phaseA)
+    relaxPhase(encoder: encoder, phaseIn: phaseB, phaseOut: phaseA, step: 0)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     renderLiquidLight(encoder: encoder, output: color, phase: phaseA, audio: .zero)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)

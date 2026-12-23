@@ -69,6 +69,7 @@ struct LiquidRelaxParams {
   var mobility: Float
   var eps2: Float
   var acMobility: Float
+  var roundingSeed: UInt32
 }
 
 struct LiquidProbeParams {

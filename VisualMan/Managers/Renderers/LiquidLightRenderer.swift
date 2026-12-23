@@ -243,8 +243,8 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     reduceMassMultiplier(encoder: encoder, phase: src)
 
     let relaxSteps = max(4, min(14, Int((frameDt * 60 * 7).rounded())))
-    for _ in 0..<relaxSteps {
-      relaxPhase(encoder: encoder, phaseIn: src, phaseOut: dst)
+    for step in 0..<relaxSteps {
+      relaxPhase(encoder: encoder, phaseIn: src, phaseOut: dst, step: step)
       encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
       swap(&src, &dst)
     }

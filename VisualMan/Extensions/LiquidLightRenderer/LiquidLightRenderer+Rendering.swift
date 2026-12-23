@@ -174,13 +174,15 @@ extension LiquidLightRenderer {
 
   func relaxPhase(encoder: GPUComputeEncoder,
                   phaseIn: MTLTexture,
-                  phaseOut: MTLTexture) {
+                  phaseOut: MTLTexture,
+                  step: Int) {
     encoder.setComputePipelineState(relaxPipeline)
     argumentTable.setTexture(phaseIn, index: 0)
     argumentTable.setTexture(phaseOut, index: 1)
     let params = LiquidRelaxParams(relaxDt: Self.relaxStep, mobility: Self.mobility,
                                    eps2: Self.interfaceEps * Self.interfaceEps,
-                                   acMobility: Self.acMobility)
+                                   acMobility: Self.acMobility,
+                                   roundingSeed: UInt32(truncatingIfNeeded: frameNumber) &* 0x9E37_79B9 &+ UInt32(step))
     argumentTable.setAddress(writeUniform(params), index: 0)
     argumentTable.setBuffer(lambdaBuffer, index: 1)
     dispatch(encoder, width: phaseOut.width, height: phaseOut.height)

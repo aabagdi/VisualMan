@@ -282,15 +282,6 @@
                   usesParentBreakpointCondition = "Yes">
                </Location>
                <Location
-                  uuid = "BDE2D365-2ADF-4DE8-8FCE-4AE4895D3569 - 7e520b023e55b3f0"
-                  shouldBeEnabled = "Yes"
-                  ignoreCount = "0"
-                  continueAfterRunningActions = "No"
-                  symbolName = "-[GTMTLCaptureServiceXPCProxy abort]"
-                  moduleName = "GPUToolsTransport"
-                  usesParentBreakpointCondition = "Yes">
-               </Location>
-               <Location
                   uuid = "BDE2D365-2ADF-4DE8-8FCE-4AE4895D3569 - 17fe83941522a9ef"
                   shouldBeEnabled = "Yes"
                   ignoreCount = "0"
@@ -423,6 +414,15 @@
                   continueAfterRunningActions = "No"
                   symbolName = "WebCore::JSWritableStreamDefaultWriter::abort(JSC::JSGlobalObject&amp;, JSC::CallFrame&amp;)"
                   moduleName = "WebCore"
+                  usesParentBreakpointCondition = "Yes">
+               </Location>
+               <Location
+                  uuid = "BDE2D365-2ADF-4DE8-8FCE-4AE4895D3569 - 7e520b023e55b3f0"
+                  shouldBeEnabled = "Yes"
+                  ignoreCount = "0"
+                  continueAfterRunningActions = "No"
+                  symbolName = "-[GTMTLCaptureServiceXPCProxy abort]"
+                  moduleName = "GPUToolsTransport"
                   usesParentBreakpointCondition = "Yes">
                </Location>
                <Location

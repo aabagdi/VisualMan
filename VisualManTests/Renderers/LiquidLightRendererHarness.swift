@@ -67,10 +67,11 @@ struct LiquidLightRendererHarness {
     var remaining = steps
     while remaining > 0 {
       let batch = min(remaining, 50)
+      let firstStep = steps - remaining
       try frame { encoder in
-        for _ in 0..<batch {
+        for offset in 0..<batch {
           renderer.reduceMassMultiplier(encoder: encoder, phase: src)
-          renderer.relaxPhase(encoder: encoder, phaseIn: src, phaseOut: dst)
+          renderer.relaxPhase(encoder: encoder, phaseIn: src, phaseOut: dst, step: firstStep + offset)
           encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
           swap(&src, &dst)
         }
