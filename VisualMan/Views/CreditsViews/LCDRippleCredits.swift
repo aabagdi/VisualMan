@@ -65,7 +65,7 @@ struct LCDRippleCredits: View {
 
     CreditRow(
       title: "Supertwisted Nematic (STN) Liquid Crystal Displays",
-      role: "Reference panel design behind the tilt colours and the bulge fade",
+      role: "Reference panel design behind the press and tilt colours",
       attribution: "Scheffer & Nehring, 1997",
       license: nil,
       url: URL(string: "https://doi.org/10.1146/annurev.matsci.27.1.555"),
@@ -78,7 +78,7 @@ struct LCDRippleCredits: View {
 
     CreditRow(
       title: "Extended Jones Matrix Method",
-      role: "Light through the twisted layer when the display is tilted",
+      role: "Light through the twisted layer when the display is pressed or tilted",
       attribution: "Yeh, 1982; Gu & Yeh, 1993",
       license: nil,
       url: URL(string: "https://doi.org/10.1364/JOSAA.10.000966"),
@@ -95,7 +95,7 @@ struct LCDRippleCredits: View {
 
     CreditRow(
       title: "Extended Jones Matrix at Oblique Incidence",
-      role: "Light through the twisted layer when the display is tilted",
+      role: "Light through the twisted layer when the display is pressed or tilted",
       attribution: "Lien, 1990",
       license: nil,
       url: URL(string: "https://doi.org/10.1063/1.103781"),
@@ -108,7 +108,7 @@ struct LCDRippleCredits: View {
 
     CreditRow(
       title: "Optics in Stratified and Anisotropic Media",
-      role: "Independent check of the tilt colours",
+      role: "Independent check of the press and tilt colours",
       attribution: "Berreman, 1972",
       license: nil,
       url: URL(string: "https://doi.org/10.1364/JOSA.62.000502"),

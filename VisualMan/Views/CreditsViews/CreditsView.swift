@@ -93,13 +93,20 @@ struct CreditsView: View {
         )
       }
 
+      Section("'60s Liquid Light") {
+        LiquidLightCredits()
+      }
+
       Section {
+        GameOfLifeCredits()
         LCDRippleCredits()
       } header: {
         Text("LCD Game of Life")
       } footer: {
         Text("""
-          The display papers listed here informed a simplified, \
+          The pressure ripples were modeled on the screen of an \
+          original DMG-01 Game Boy. The display papers listed here \
+          informed a simplified, \
           real-time approximation of a pressed LCD written for this \
           app. No source code or data from their authors is included.
           """)

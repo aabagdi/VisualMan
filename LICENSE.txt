@@ -291,11 +291,45 @@ code is included.
 
 ===============================================================================
 
+LIQUID LIGHT
+The separation of the coloured liquids in the '60s Liquid Light visualizer
+is a real-time simulation based on the Cahn–Hilliard equation:
+
+  John W. Cahn and John E. Hilliard. Free Energy of a Nonuniform System.
+  I. Interfacial Free Energy. The Journal of Chemical Physics, vol. 28,
+  no. 2, pp. 258–267, 1958.
+  https://doi.org/10.1063/1.1744102
+
+The simulation was written independently in Metal for this project.
+
+===============================================================================
+
+GAME OF LIFE
+The LCD Game of Life visualizer runs the Game of Life, a cellular automaton
+devised by John Horton Conway and first published in:
+
+  Martin Gardner. Mathematical Games: The fantastic combinations of John
+  Conway's new solitaire game "life". Scientific American, vol. 223, no.
+  4, pp. 120–123, October 1970.
+  https://doi.org/10.1038/scientificamerican1070-120
+
+Its glider gun pattern was discovered by Bill Gosper in 1970 and is
+described in:
+
+  Martin Gardner. Mathematical Games: On cellular automata,
+  self-reproduction, the Garden of Eden and the game "life". Scientific
+  American, vol. 224, no. 2, pp. 112–117, February 1971.
+  https://doi.org/10.1038/scientificamerican0271-112
+
+===============================================================================
+
 LCD PRESSURE RIPPLE
 The pressure ripple in the LCD Game of Life visualizer (the dent under a
 finger, the ripple of displaced liquid crystal travelling out from it,
-and the colours of the pressed and tilted display) is informed by the
-following sources.
+and the colours of the pressed and tilted display) was modeled on the
+screen of an original DMG-01 Game Boy, and is informed by the following
+sources. Game Boy is a trademark of Nintendo; this project is not
+affiliated with or endorsed by Nintendo.
 
 Ripple travelling out from a press:
 
@@ -325,15 +359,15 @@ Supertwisted nematic display states, twist, and retardation:
   Press, 2001.
   https://booksite.elsevier.com/9780125137454/pdf/nal0701.pdf
 
-Reference panel design behind the colours of the tilted display and the
-fading of lit cells where the gap bulges:
+Reference panel design behind the colours of the pressed and tilted
+display, including the fading of lit cells where the gap bulges:
 
   T. Scheffer and J. Nehring. Supertwisted nematic (STN) liquid crystal
   displays. Annual Review of Materials Science, vol. 27, pp. 555–583,
   1997.
   https://doi.org/10.1146/annurev.matsci.27.1.555
 
-Light through the twisted layer when the display is tilted:
+Light through the twisted layer when the display is pressed or tilted:
 
   Pochi Yeh. Extended Jones matrix method. Journal of the Optical
   Society of America, vol. 72, no. 4, pp. 507–513, 1982.
