@@ -69,6 +69,7 @@ final class AccessibilityManager {
   @ObservationIgnored @Shared(.reducesFlashingOverride) private var reducesFlashingOverride
   @ObservationIgnored @Shared(.visualizerIntensityOverride) private var intensityOverride
   @ObservationIgnored @Shared(.keepsControlsVisible) private var storedKeepsControlsVisible
+  @ObservationIgnored @Shared(.visualizerInteractionEnabled) private var storedAllowsVisualizerInteraction
 
   var reducesFlashing: Bool {
     get { reducesFlashingOverride ?? systemDimsFlashingLights }
@@ -87,6 +88,11 @@ final class AccessibilityManager {
   var keepsControlsVisible: Bool {
     get { storedKeepsControlsVisible }
     set { $storedKeepsControlsVisible.withLock { $0 = newValue } }
+  }
+
+  var allowsVisualizerInteraction: Bool {
+    get { storedAllowsVisualizerInteraction }
+    set { $storedAllowsVisualizerInteraction.withLock { $0 = newValue } }
   }
 
   @ObservationIgnored private var observers: [any NSObjectProtocol] = []

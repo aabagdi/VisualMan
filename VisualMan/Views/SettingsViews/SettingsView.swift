@@ -72,6 +72,22 @@ struct SettingsView: View {
       }
 
       Section {
+        Toggle(
+          "Interactive Visualizers",
+          systemImage: "hand.draw",
+          isOn: $accessibilityManager.allowsVisualizerInteraction
+        )
+      } header: {
+        Text("Interaction")
+      } footer: {
+        Text("""
+          Lets you press and tilt LCD Game of Life, tilt '60s Liquid Light, and drag and pinch 3D Bars \
+          to move the camera. Touch and tilt in LCD Game of Life and '60s Liquid Light work while the \
+          playback controls are hidden.
+          """)
+      }
+
+      Section {
         Picker("Quality", systemImage: "gauge.with.dots.needle.50percent", selection: $qualityManager.selection) {
           Text("Automatic").tag(VisualizerQuality?.none)
           ForEach(VisualizerQuality.allCases, id: \.self) { quality in

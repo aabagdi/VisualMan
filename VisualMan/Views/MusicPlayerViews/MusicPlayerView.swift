@@ -168,7 +168,7 @@ private struct AudioReactiveVisualizerLayer: View {
       albumArt: albumArt,
       isPlaying: audioManager.isPlaying
     )
-    .environment(\.visualizerTouchesEnabled, controlsHidden)
+    .environment(\.visualizerTouchesEnabled, controlsHidden && accessibilityManager.allowsVisualizerInteraction)
   }
 }
 

@@ -7,9 +7,11 @@
 
 import SwiftUI
 import RealityKit
+import Dependencies
 
 struct ThreeDBarsVisualizerView: View {
   @State private var model = ThreeDBarsVisualizerViewModel()
+  @Dependency(AccessibilityManager.self) private var accessibilityManager
 
   var body: some View {
     RealityView { content in
@@ -23,8 +25,11 @@ struct ThreeDBarsVisualizerView: View {
     .background(.black)
     .ignoresSafeArea()
     .accessibilityHidden(true)
-    .gesture(orbitGesture)
-    .gesture(zoomGesture)
+    .gesture(orbitGesture, isEnabled: accessibilityManager.allowsVisualizerInteraction)
+    .gesture(zoomGesture, isEnabled: accessibilityManager.allowsVisualizerInteraction)
+    .onChange(of: accessibilityManager.allowsVisualizerInteraction) { _, allowsInteraction in
+      if !allowsInteraction { model.resetCamera() }
+    }
     .onAppear {
       model.startSmoothing()
     }

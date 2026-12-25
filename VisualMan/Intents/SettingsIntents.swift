@@ -12,6 +12,7 @@ nonisolated enum ToggleSettingOption: String, AppEnum {
   case bassHaptics
   case reduceFlashing
   case keepControlsVisible
+  case interactiveVisualizers
 
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Setting"
 
@@ -21,6 +22,10 @@ nonisolated enum ToggleSettingOption: String, AppEnum {
     .keepControlsVisible: DisplayRepresentation(
       title: "Keep Controls Visible",
       synonyms: ["Controls", "Always Show Controls", "Visible Controls"]
+    ),
+    .interactiveVisualizers: DisplayRepresentation(
+      title: "Interactive Visualizers",
+      synonyms: ["Interaction", "Visualizer Interaction", "Touch Controls", "Tilt Controls"]
     ),
   ]
 }
@@ -50,8 +55,10 @@ nonisolated enum IntensityOption: String, AppEnum {
 struct SetToggleSettingIntent: AppIntent {
   static let title: LocalizedStringResource = "Change VisualMan Setting"
   static let description = IntentDescription(
-    "Turns a VisualMan setting on or off: Bass Haptics, Reduce Flashing, or Keep Controls Visible.",
-    searchKeywords: ["setting", "turn on", "turn off", "haptics", "flashing", "controls"]
+    "Turns Bass Haptics, Reduce Flashing, Keep Controls Visible, or Interactive Visualizers on or off.",
+    searchKeywords: [
+      "setting", "turn on", "turn off", "haptics", "flashing", "controls", "interactive", "touch", "tilt",
+    ]
   )
   static var supportedModes: IntentModes { .background }
 
@@ -77,7 +84,9 @@ struct SetToggleSettingIntent: AppIntent {
 
 struct TurnOnSettingIntent: AppIntent {
   static let title: LocalizedStringResource = "Turn On VisualMan Setting"
-  static let description = IntentDescription("Turns on Bass Haptics, Reduce Flashing, or Keep Controls Visible.")
+  static let description = IntentDescription(
+    "Turns on Bass Haptics, Reduce Flashing, Keep Controls Visible, or Interactive Visualizers."
+  )
   static var supportedModes: IntentModes { .background }
 
   @Parameter(title: "Setting", description: "The setting to turn on")
@@ -95,7 +104,9 @@ struct TurnOnSettingIntent: AppIntent {
 
 struct TurnOffSettingIntent: AppIntent {
   static let title: LocalizedStringResource = "Turn Off VisualMan Setting"
-  static let description = IntentDescription("Turns off Bass Haptics, Reduce Flashing, or Keep Controls Visible.")
+  static let description = IntentDescription(
+    "Turns off Bass Haptics, Reduce Flashing, Keep Controls Visible, or Interactive Visualizers."
+  )
   static var supportedModes: IntentModes { .background }
 
   @Parameter(title: "Setting", description: "The setting to turn off")
@@ -130,6 +141,9 @@ enum SettingsIntentActions {
     case .keepControlsVisible:
       accessibilityManager.keepsControlsVisible = enabled
       return "Keep Controls Visible is \(state)."
+    case .interactiveVisualizers:
+      accessibilityManager.allowsVisualizerInteraction = enabled
+      return "Interactive Visualizers are \(state)."
     }
   }
 }

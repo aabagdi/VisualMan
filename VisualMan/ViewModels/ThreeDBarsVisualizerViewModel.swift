@@ -30,11 +30,12 @@ extension ThreeDBarsVisualizerView {
     private let releaseTime: Float = 0.12
 
     private static let minimumBarScale: Float = 0.01
+    private static let defaultCameraDistance: Float = 20.0
 
     private var cameraEntity: Entity?
     private var rotationAngle: Float = 0
     private var verticalAngle: Float = 0
-    private var cameraDistance: Float = 20.0
+    private var cameraDistance: Float = defaultCameraDistance
     private var pinchStartDistance: Float?
     private var orbitStartAngles: SIMD2<Float>?
 
@@ -152,6 +153,15 @@ extension ThreeDBarsVisualizerView {
 
     func endZoom() {
       pinchStartDistance = nil
+    }
+
+    func resetCamera() {
+      endOrbit()
+      endZoom()
+      rotationAngle = 0
+      verticalAngle = 0
+      cameraDistance = Self.defaultCameraDistance
+      updateCameraPosition()
     }
 
     private func updateCameraPosition() {

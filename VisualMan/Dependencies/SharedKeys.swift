@@ -16,6 +16,10 @@ extension SharedKey where Self == AppStorageKey<Bool>.Default {
     Self[.appStorage("keepsControlsVisible"), default: false]
   }
 
+  static var visualizerInteractionEnabled: Self {
+    Self[.appStorage("visualizerInteractionEnabled"), default: true]
+  }
+
   static var hidesScreenMirroringHint: Self {
     Self[.appStorage("hideScreenMirroringHint"), default: false]
   }
