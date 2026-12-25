@@ -160,9 +160,6 @@ extension BaseSuite {
       renderer.wallClock = 11
       let state3 = renderer.dropStateUniforms().state3
       #expect(abs(state3.x - 0.02 * 72) < 1e-4 && state3.y == -1)
-      let ripples = renderer.rippleUniforms()
-      #expect(ripples.ripple1.z == -1 && ripples.ripple2.z == -1)
-      #expect(ripples.ripple3 == SIMD4(0, 0.1, 0.5, 0.02))
     }
 
     @Test func platesCrossfadeWithoutJumps() async throws {

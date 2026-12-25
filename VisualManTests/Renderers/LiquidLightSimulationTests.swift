@@ -140,6 +140,7 @@ extension BaseSuite {
       #expect(renderer.simValid)
       #expect(renderer.pendingTextureReleases.count == 7)
 
+      _ = try harness.renderFrames(1, width: 200, height: 300)
       _ = try #require(renderer.ensureFrameTextures(width: 225, height: 150))
       #expect(renderer.phaseCarryOver == nil)
       #expect(!renderer.simValid)

@@ -13,6 +13,7 @@ import simd
 protocol TiltMotionSource: AnyObject {
   var isAvailable: Bool { get }
   var rotationRate: SIMD3<Float>? { get }
+  var gravity: SIMD3<Float>? { get }
   func start(updateInterval: TimeInterval)
   func stop()
 }
@@ -28,6 +29,11 @@ final class DeviceTiltMotionSource: TiltMotionSource {
     return SIMD3(Float(rate.x), Float(rate.y), Float(rate.z))
   }
 
+  var gravity: SIMD3<Float>? {
+    guard let gravity = motion.deviceMotion?.gravity else { return nil }
+    return SIMD3(Float(gravity.x), Float(gravity.y), Float(gravity.z))
+  }
+
   func start(updateInterval: TimeInterval) {
     motion.deviceMotionUpdateInterval = updateInterval
     motion.startDeviceMotionUpdates()
@@ -36,6 +42,11 @@ final class DeviceTiltMotionSource: TiltMotionSource {
   func stop() {
     motion.stopDeviceMotionUpdates()
   }
+}
+
+struct DeviceTurn: Equatable {
+  var rate: Float = 0
+  var down: SIMD2<Float> = .zero
 }
 
 @MainActor
@@ -85,6 +96,11 @@ final class TiltTracker {
     return Self.screenTilt(eye: eye, orientation: orientation)
   }
 
+  func turn(orientation: UIInterfaceOrientation) -> DeviceTurn {
+    guard isRunning, let rate = source.rotationRate, let gravity = source.gravity else { return DeviceTurn() }
+    return DeviceTurn(rate: rate.z, down: Self.screenVector(gravity, orientation: orientation))
+  }
+
   private func pause() {
     guard isRunning else { return }
     source.stop()
@@ -106,13 +122,17 @@ final class TiltTracker {
     return next / length
   }
 
-  nonisolated static func screenTilt(eye: SIMD3<Float>, orientation: UIInterfaceOrientation) -> SIMD2<Float> {
-    let tilt: SIMD2<Float> = switch orientation {
-    case .landscapeRight: SIMD2(-eye.y, -eye.x)
-    case .landscapeLeft: SIMD2(eye.y, eye.x)
-    case .portraitUpsideDown: SIMD2(-eye.x, eye.y)
-    default: SIMD2(eye.x, -eye.y)
+  nonisolated static func screenVector(_ vector: SIMD3<Float>, orientation: UIInterfaceOrientation) -> SIMD2<Float> {
+    switch orientation {
+    case .landscapeRight: SIMD2(-vector.y, -vector.x)
+    case .landscapeLeft: SIMD2(vector.y, vector.x)
+    case .portraitUpsideDown: SIMD2(-vector.x, vector.y)
+    default: SIMD2(vector.x, -vector.y)
     }
+  }
+
+  nonisolated static func screenTilt(eye: SIMD3<Float>, orientation: UIInterfaceOrientation) -> SIMD2<Float> {
+    let tilt = screenVector(eye, orientation: orientation)
     let length = simd_length(tilt)
     return length > maxTilt ? tilt * (maxTilt / length) : tilt
   }

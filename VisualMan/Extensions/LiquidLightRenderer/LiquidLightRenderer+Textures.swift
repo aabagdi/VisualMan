@@ -58,6 +58,7 @@ extension LiquidLightRenderer {
     let tiles: MTLBuffer
     let lambda: MTLBuffer
     let probe: MTLBuffer
+    let flowTally: MTLBuffer
   }
 
   static func makeScratchBuffers(device: MTLDevice) -> ScratchBuffers? {
@@ -65,15 +66,17 @@ extension LiquidLightRenderer {
     guard let tiles = device.makeBuffer(length: maxReduceTiles * stride, options: .storageModePrivate),
           let lambda = device.makeBuffer(length: stride, options: .storageModePrivate),
           let probe = device.makeBuffer(length: probeSlots * probeCount * stride,
-                                        options: .storageModeShared) else {
+                                        options: .storageModeShared),
+          let flowTally = device.makeBuffer(length: 2 * flowTallyStride, options: .storageModePrivate) else {
       return nil
     }
     tiles.label = "LiquidLight.reduceTiles"
     lambda.label = "LiquidLight.lambda"
     probe.label = "LiquidLight.probe"
+    flowTally.label = "LiquidLight.flowTally"
     probe.contents().initializeMemory(as: SIMD4<Float>.self, repeating: SIMD4<Float>(repeating: -1),
                                       count: probeSlots * probeCount)
-    return ScratchBuffers(tiles: tiles, lambda: lambda, probe: probe)
+    return ScratchBuffers(tiles: tiles, lambda: lambda, probe: probe, flowTally: flowTally)
   }
 
   func makeFrameTextures(width: Int, height: Int, simWidth: Int, simHeight: Int) -> FrameTextures? {
@@ -132,7 +135,8 @@ extension LiquidLightRenderer {
     frameNumber = warmupFrame
 
     sharedEvent.wait(untilSignaledValue: warmupFrame, timeoutMS: 1000)
-    for tex in dummies { residencySet.removeAllocation(tex) }
+    for tex in dummies + (waveTextures?.all ?? []) { residencySet.removeAllocation(tex) }
+    waveTextures = nil
     residencySet.commit()
     simWidth = 0
     simHeight = 0
@@ -144,12 +148,14 @@ extension LiquidLightRenderer {
                                   phaseA: MTLTexture, phaseB: MTLTexture) {
     seedPhase(encoder: encoder, phaseOut: phaseA)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+    guard let resting = ensureWaveTextures() else { return }
+    let waves = stepWaves(encoder: encoder, textures: resting)
     advectPhase(encoder: encoder, phaseIn: phaseA, phaseOut: phaseB, audio: .zero)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     reduceMassMultiplier(encoder: encoder, phase: phaseB)
     relaxPhase(encoder: encoder, phaseIn: phaseB, phaseOut: phaseA, step: 0)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-    renderLiquidLight(encoder: encoder, output: color, phase: phaseA, audio: .zero)
+    renderLiquidLight(encoder: encoder, output: color, phase: phaseA, waves: waves, audio: .zero)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     renderFeedback(encoder: encoder, render: color, historyIn: history,
                    historyOut: history, audio: .zero, historyValid: false)

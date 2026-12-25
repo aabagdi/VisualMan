@@ -36,6 +36,7 @@ protocol MetalVisualizerRenderer: AnyObject {
   func setTouches(_ touches: [VisualizerTouch])
   var usesTilt: Bool { get }
   func setTilt(_ tilt: SIMD2<Float>)
+  func setTurn(_ turn: DeviceTurn)
   func setDisplayDensity(pixelsPerCentimetre: Float)
 }
 
@@ -50,6 +51,7 @@ extension MetalVisualizerRenderer {
   func setTouches(_ touches: [VisualizerTouch]) {}
   var usesTilt: Bool { false }
   func setTilt(_ tilt: SIMD2<Float>) {}
+  func setTurn(_ turn: DeviceTurn) {}
   func setDisplayDensity(pixelsPerCentimetre: Float) {}
 
   static func createAllocatorsAndBuffers(device: MTLDevice)

@@ -14,6 +14,7 @@ import simd
 private final class FakeTiltSource: TiltMotionSource {
   var isAvailable = true
   var rotationRate: SIMD3<Float>?
+  var gravity: SIMD3<Float>?
   var startIntervals: [TimeInterval] = []
   var stops = 0
 
@@ -57,6 +58,23 @@ extension BaseSuite {
         tilt = tracker.update(seconds: 1.0 / 60.0, orientation: .portrait)
       }
       #expect(abs(tilt.x + sin(0.3)) < 0.03 && abs(tilt.y) < 1e-4)
+    }
+
+    @MainActor @Test func turnReportsTheSpinAndWhichScreenEdgeIsLowest() {
+      let source = FakeTiltSource()
+      source.rotationRate = SIMD3(0.2, 0.3, -1.5)
+      source.gravity = SIMD3(0, -1, 0)
+      let tracker = TiltTracker(source: source)
+      #expect(tracker.turn(orientation: .portrait) == DeviceTurn())
+      tracker.start()
+      #expect(tracker.turn(orientation: .portrait) == DeviceTurn(rate: -1.5, down: SIMD2(0, 1)))
+      source.gravity = SIMD3(1, 0, 0)
+      #expect(tracker.turn(orientation: .portrait).down == SIMD2(1, 0))
+      #expect(tracker.turn(orientation: .landscapeLeft).down == SIMD2(0, 1))
+      source.gravity = SIMD3(-1, 0, 0)
+      #expect(tracker.turn(orientation: .landscapeRight).down == SIMD2(0, 1))
+      tracker.stop()
+      #expect(tracker.turn(orientation: .portrait) == DeviceTurn())
     }
 
     @MainActor @Test func repeatedSampleTurnsTheEyeByRateTimesElapsedTime() {

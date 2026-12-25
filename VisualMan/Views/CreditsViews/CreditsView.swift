@@ -103,8 +103,20 @@ struct CreditsView: View {
           """)
       }
 
-      Section("'60s Liquid Light") {
+      Section {
         LiquidLightCredits()
+      } header: {
+        Text("'60s Liquid Light")
+      } footer: {
+        Text("""
+          Inspired by the liquid light shows of the 1960s, including \
+          the Joshua Light Show. Not affiliated with or endorsed by \
+          the Joshua Light Show.
+
+          The papers listed here informed simplified, real-time \
+          approximations written for this app. No source code or \
+          data from their authors is included.
+          """)
       }
 
       Section {

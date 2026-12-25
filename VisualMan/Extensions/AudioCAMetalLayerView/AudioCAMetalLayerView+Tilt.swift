@@ -23,13 +23,15 @@ extension AudioCAMetalLayerView.Coordinator {
     }
     let orientation = scene.effectiveGeometry.interfaceOrientation
     guard tracksTilt, renderer.usesTilt else {
-      if !tiltTracker.isSettled {
+      renderer.setTurn(DeviceTurn())
+      if tiltTracker.isRunning || !tiltTracker.isSettled {
         renderer.setTilt(tiltTracker.settle(seconds: seconds, orientation: orientation))
       }
       return
     }
     tiltTracker.start()
     renderer.setTilt(tiltTracker.update(seconds: seconds, orientation: orientation))
+    renderer.setTurn(tiltTracker.turn(orientation: orientation))
   }
 
   func updateDisplayDensity(view: CAMetalHostView, renderWidth: Int) {
@@ -49,6 +51,7 @@ extension AudioCAMetalLayerView.Coordinator {
     guard tiltTracker.isRunning || !tiltTracker.isSettled else { return }
     tiltTracker.stop()
     renderer.setTilt(.zero)
+    renderer.setTurn(DeviceTurn())
   }
 }
 

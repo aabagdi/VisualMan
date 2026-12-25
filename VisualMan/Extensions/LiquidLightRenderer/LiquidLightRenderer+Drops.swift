@@ -10,10 +10,35 @@ import Metal
 
 extension LiquidLightRenderer {
   static let dripScatter: Float = 0.03
+  static let pooledScatter: Float = 0.3
+  static let pooledWaterShare: Float = 0.5
+  static let dropSpreadSeconds: Float = 0.85
+  static let dropRunSpeed: Float = 0.5
+  static let uphillLanding: Float = 0.3
+  static let tiltedDropThreshold: Float = 0.04
   static let dropLifetime: Float = 5.0
   static let sameColourSwellGain: Float = 2.4
 
+  var dropsRunDownhill: Bool { sloshAmount > Self.tiltedDropThreshold }
+
+  private var waterShare: Float {
+    if dropsRunDownhill { return 0 }
+    return isPooled ? Self.pooledWaterShare : 0.18
+  }
+
+  func runDropsDownhill() {
+    guard dropsRunDownhill else { return }
+    let step = slosh * (Self.dropRunSpeed * frameDt)
+    for slot in drops.indices {
+      guard let age = dropAge(slot), age < Self.dropSpreadSeconds else { continue }
+      let moved = insideBeam(SIMD2<Float>(drops[slot].x, drops[slot].y) + step, edge: 0.95, radius: 0.92)
+      drops[slot].x = moved.x
+      drops[slot].y = moved.y
+    }
+  }
+
   func detectAndEmitDrop(bass: Float, inResumeGrace: Bool) {
+    runDropsDownhill()
     let bassBaseline: Float = 0.08
     let bassUpTau: Float = 0.06
     let bassDownTau: Float = 0.20
@@ -27,6 +52,7 @@ extension LiquidLightRenderer {
       lastPipetteMoveWallTime = wallClock
       nextPipetteMoveWallTime = wallClock + 10 + 12 * hashUnit(2.2)
     }
+    if isPooled { nextDripWallTime = min(nextDripWallTime, wallClock + (dropsRunDownhill ? 3.2 : 1.3)) }
     let settled = wallClock - lastPipetteMoveWallTime > 0.3
 
     let transient = bass > smoothedBass * 1.8 && bass > bassBaseline
@@ -34,18 +60,25 @@ extension LiquidLightRenderer {
     if transient && cooldownOK && settled && !inResumeGrace {
       lastDropWallTime = wallClock
       emitDrop(size: 0.045 + 0.025 * hashUnit(3.3), scatter: Self.dripScatter)
-    } else if wallClock >= nextDripWallTime && settled && !inResumeGrace {
+    } else if wallClock >= nextDripWallTime && (settled || isPooled) && !inResumeGrace {
       let size = 0.022 + 0.024 * hashUnit(5.1)
-      emitDrop(size: hashUnit(9.9) < 0.18 ? -size : size, scatter: Self.dripScatter)
+      emitDrop(size: hashUnit(9.9) < waterShare ? -size : size,
+               scatter: isPooled ? Self.pooledScatter : Self.dripScatter)
       let burst = hashUnit(11.3) < 0.15
-      nextDripWallTime = wallClock + (burst ? 0.5 + 0.4 * hashUnit(7.7) : 4.0 + 5.0 * hashUnit(7.7))
+      if dropsRunDownhill {
+        nextDripWallTime = wallClock + 1.8 + 1.4 * hashUnit(7.7)
+      } else if isPooled {
+        nextDripWallTime = wallClock + 0.7 + 0.6 * hashUnit(7.7)
+      } else {
+        nextDripWallTime = wallClock + (burst ? 0.5 + 0.4 * hashUnit(7.7) : 4.0 + 5.0 * hashUnit(7.7))
+      }
     }
   }
 
-  private func insideBeam(_ pos: SIMD2<Float>) -> SIMD2<Float> {
+  private func insideBeam(_ pos: SIMD2<Float>, edge: Float = 0.85, radius: Float = 0.78) -> SIMD2<Float> {
     let halfExtent = visibleHalfExtent
-    var point = pos.clamped(lowerBound: -halfExtent * 0.85, upperBound: halfExtent * 0.85)
-    let maxRadius = Self.apertureRadius * 0.78
+    var point = pos.clamped(lowerBound: -halfExtent * edge, upperBound: halfExtent * edge)
+    let maxRadius = Self.apertureRadius * radius
     let distance = (point.x * point.x + point.y * point.y).squareRoot()
     if distance > maxRadius { point *= maxRadius / distance }
     return point
@@ -63,10 +96,12 @@ extension LiquidLightRenderer {
 
   private func emitDrop(size: Float, scatter: Float) {
     let jitter = SIMD2<Float>(hashUnit(1.7) - 0.5, hashUnit(2.9) - 0.5) * 2 * scatter
-    let pos = insideBeam(pipettePos + jitter)
+    let pos = insideBeam(pipettePos + jitter - (dropsRunDownhill ? slosh * Self.uphillLanding : .zero))
     let (layer, ontoSameColour) = size < 0 ? (pipetteLayer, false) : chooseBottle(at: pos)
     drops[nextDropSlot] = SIMD4<Float>(pos.x, pos.y, wallClock, Float(layer))
     dropSizes[nextDropSlot] = size
+    pendingImpacts.append(WaveImpact(position: pos, size: abs(size)))
+    if pendingImpacts.count > 4 { pendingImpacts.removeFirst() }
     dropSwellGains[nextDropSlot] = ontoSameColour ? Self.sameColourSwellGain : 1
     nextDropSlot = (nextDropSlot + 1) % 4
   }
@@ -115,14 +150,6 @@ extension LiquidLightRenderer {
       return SIMD4<Float>(abs(dropSizes[slot]) * longSide, sign, age, dropSwellGains[slot])
     }
     return LiquidLightDropState(state0: state(0), state1: state(1), state2: state(2), state3: state(3))
-  }
-
-  func rippleUniforms() -> LiquidLightDrops {
-    func ripple(_ slot: Int) -> SIMD4<Float> {
-      guard let age = dropAge(slot) else { return SIMD4<Float>(0, 0, -1, 0) }
-      return SIMD4<Float>(drops[slot].x, drops[slot].y, age, abs(dropSizes[slot]))
-    }
-    return LiquidLightDrops(ripple0: ripple(0), ripple1: ripple(1), ripple2: ripple(2), ripple3: ripple(3))
   }
 
   func probePipette(encoder: GPUComputeEncoder, phase: MTLTexture) {

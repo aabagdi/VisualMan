@@ -32,6 +32,19 @@ extension LiquidLightRenderer {
     }
   }
 
+  func prepareForResume() {
+    lastFrameTime = 0
+    resumeSuppressionRemaining = Self.resumeFadeDuration
+    resumeFadeIn = 0
+    historyValid = false
+
+    envelope = .zero
+    slowEnvelope = .zero
+    smoothedBass = 0
+    lastPressBass = 0
+    smoothedSpeed = 0.25
+  }
+
   func processAudio(bass: Float, mid: Float, high: Float) -> SIMD3<Float> {
     let now = frameClock()
     let gap = lastFrameTime == 0 ? 0 : (now - lastFrameTime)
@@ -61,6 +74,7 @@ extension LiquidLightRenderer {
 
     tiltPhase += frameDt * (0.08 + audioEnergy * 0.12)
     tiltAxis += frameDt * 0.025
+    updateSlosh()
 
     detectAndEmitDrop(bass: bass, inResumeGrace: inResumeGrace)
 
@@ -124,7 +138,8 @@ extension LiquidLightRenderer {
     let axis = SIMD2<Float>(cos(tiltAxis), sin(tiltAxis))
     let lean = SIMD2<Float>(cos(tiltAxis * 0.31 + 1.2), sin(tiltAxis * 0.31 + 1.2))
     let rock = sin(tiltPhase)
-    let tilt = axis * rock * (0.18 + energy * 0.4) + lean * 0.04
+    let ambient = 1 - min(1, sloshAmount / Self.ambientYieldTilt)
+    let tilt = (axis * rock * (0.18 + energy * 0.4) + lean * 0.04) * ambient
 
     let pressDelta = audio.x - lastPressBass
     lastPressBass = audio.x
@@ -138,7 +153,7 @@ extension LiquidLightRenderer {
       swirl: 0.04 + audio.y * 0.12,
       press: press,
       eps: Self.interfaceEps,
-      drops: LiquidLightDrops(ripple0: drops[0], ripple1: drops[1], ripple2: drops[2], ripple3: drops[3]),
+      drops: LiquidLightDrops(slot0: drops[0], slot1: drops[1], slot2: drops[2], slot3: drops[3]),
       dropState: dropStateUniforms()
     )
     argumentTable.setAddress(writeUniform(params), index: 0)
@@ -191,18 +206,20 @@ extension LiquidLightRenderer {
   func renderLiquidLight(encoder: GPUComputeEncoder,
                          output: MTLTexture,
                          phase: MTLTexture,
+                         waves: WaveTextures,
                          audio: SIMD3<Float>) {
     encoder.setComputePipelineState(renderPipeline)
     argumentTable.setTexture(output, index: 0)
     argumentTable.setTexture(phase, index: 1)
+    argumentTable.setTexture(waves.now, index: 2)
 
     let params = LiquidLightParams(
       time: time, bass: audio.x, mid: audio.y, high: audio.z,
       simSize: simSize, eps: Self.interfaceEps,
       apertureRadius: Self.apertureRadius,
       whiteLevel: whiteLevel,
-      plate: currentPlate(),
-      ripples: rippleUniforms()
+      slosh: slosh,
+      plate: currentPlate()
     )
     argumentTable.setAddress(writeUniform(params), index: 0)
     dispatch(encoder, width: output.width, height: output.height)

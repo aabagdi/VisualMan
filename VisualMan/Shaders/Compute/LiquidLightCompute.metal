@@ -18,8 +18,9 @@ struct LiquidLightParams {
   float eps;
   float apertureRadius;
   float whiteLevel;
+  float pad;
+  float2 slosh;
   float4 plate[6];
-  float4 ripples[4];
 };
 
 struct SeedParams {
@@ -81,6 +82,10 @@ struct FeedbackParams {
 };
 
 constant float SQRT2 = 1.41421356;
+constant float WAVE_REFRACTION = 3e-4;
+constant float WAVE_FOCUS = 5e-4;
+constant float WALL_POOL = 0.4;
+constant float WALL_POOL_WIDTH = 0.035;
 
 constant float2x2 ROT1 = float2x2(0.7974, 0.6034, -0.6034, 0.7974);
 constant float2x2 ROT2 = float2x2(-0.4161, 0.9093, -0.9093, -0.4161);
@@ -174,8 +179,6 @@ inline float2 rotate2(float2 v, float angle) {
 
 constant float DROP_RELEASE = 0.3;
 constant float DROP_SPREAD_END = 0.85;
-constant float RIPPLE_SPEED = 0.10;
-constant float RIPPLE_WIDTH = 0.014;
 
 inline float dropRadius(float age, float finalRadius) {
   float r;
@@ -188,26 +191,9 @@ inline float dropRadius(float age, float finalRadius) {
   return max(r, 3.5);
 }
 
-inline float ringRadius(float age, float finalRadius, float longSide) {
-  float launched = max(0.12 * finalRadius, 3.5) + age * RIPPLE_SPEED * longSide;
-  return max(launched, dropRadius(age, finalRadius));
-}
-
-inline float rippleWave(float dist, float age, float finalRadius, float longSide) {
-  if (age < 0.0) return 0.0;
-  float ringR = ringRadius(age, finalRadius, longSide);
-  float width = RIPPLE_WIDTH * longSide;
-  float s = (dist - ringR) / width;
-  float s2 = (dist - ringR + 2.2 * width) / width;
-  float wave = s * fast::exp(-s * s) + 0.5 * s2 * fast::exp(-s2 * s2);
-  float spread = rsqrt(max(ringR / max(finalRadius, 1.0), 1.0));
-  return wave * fast::exp(-age / 1.3) * spread;
-}
-
 inline float dropImpactFlow(float dist, float age, float finalRadius, float longSide) {
   float amp = 2.4 * finalRadius / (0.06 * longSide);
-  float ripple = rippleWave(dist, age, finalRadius, longSide) * amp * 0.45;
-  if (age < DROP_RELEASE) return ripple;
+  if (age < DROP_RELEASE) return 0.0;
   float front = dropRadius(age, finalRadius);
   float sf = (dist - front) / max(0.5 * finalRadius, 2.0);
   float frontFlow = 0.8 * fast::exp(-sf * sf) * step(0.4 * front, dist)
@@ -216,7 +202,7 @@ inline float dropImpactFlow(float dist, float age, float finalRadius, float long
   float sr = dist / (finalRadius * 1.7);
   float recoil =
       2.0 * sr * fast::exp(-sr * sr) * 0.2 * fast::exp(-t / 0.8) * -fast::cos(t * 7.0) * smoothstep(0.0, 0.2, t);
-  return (frontFlow + recoil) * amp + ripple;
+  return (frontFlow + recoil) * amp;
 }
 
 inline float dropSwellFlow(float dist, float age, float finalRadius, float longSide) {
@@ -489,6 +475,35 @@ inline DyeLayer resolveLayer(float phi, float phiShadowNear, float phiShadowFar,
   return L;
 }
 
+inline float4 sampleSmoothSurface(texture2d<float, access::sample> surface, sampler s, float2 uv) {
+  float2 size = float2(surface.get_width(), surface.get_height());
+  float2 grid = uv * size - 0.5;
+  float2 corner = floor(grid);
+  float2 f = grid - corner;
+  float2 g = 1.0 - f;
+  float2 w0 = g * g * g / 6.0;
+  float2 w1 = (4.0 - 3.0 * f * f * (2.0 - f)) / 6.0;
+  float2 w3 = f * f * f / 6.0;
+  float2 w2 = 1.0 - w0 - w1 - w3;
+  float2 lowWeight = w0 + w1;
+  float2 highWeight = w2 + w3;
+  float2 low = (corner - 0.5 + w1 / lowWeight) / size;
+  float2 high = (corner + 1.5 + w3 / highWeight) / size;
+  float4 upper = surface.sample(s, low) * lowWeight.x + surface.sample(s, float2(high.x, low.y)) * highWeight.x;
+  float4 lower = surface.sample(s, float2(low.x, high.y)) * lowWeight.x + surface.sample(s, high) * highWeight.x;
+  return upper * lowWeight.y + lower * highWeight.y;
+}
+
+inline float pooledDepth(float2 p, float2 halfExtent, float radius, float2 slosh, float level) {
+  float2 edges = halfExtent - abs(p);
+  float rim = radius - length(p);
+  float wall = min(rim, min(edges.x, edges.y));
+  float2 outward =
+      wall == rim ? p / max(length(p), 1e-4) : (edges.x < edges.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
+  float pool = max(dot(slosh, outward), 0.0) * fast::exp(-max(wall, 0.0) / WALL_POOL_WIDTH);
+  return clamp(level + WALL_POOL * pool, DISH_FILM_DEPTH, 2.4);
+}
+
 inline float vnoise(float2 p) {
   float2 i = floor(p);
   float2 f = fract(p);
@@ -529,6 +544,7 @@ inline float glassDust(float2 pxPos) {
 
 kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0)]],
                               texture2d<float, access::sample> phase [[texture(1)]],
+                              texture2d<float, access::sample> waves [[texture(2)]],
                               constant LiquidLightParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = output.get_width();
   uint h = output.get_height();
@@ -548,20 +564,9 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   const float groovePitch = 0.0045;
   float grooves = sin(6.2831853 * fract(circ / groovePitch));
 
-  float2 rippleDisp = float2(0.0);
-  float caustic = 0.0;
-  for (int i = 0; i < 4; i++) {
-    float4 rp = params.ripples[i];
-    if (rp.z < 0.0) continue;
-    float2 toHere = p - rp.xy;
-    float d = fast::length(toHere);
-    float2 dir = d > 1e-4 ? toHere / d : float2(0.0);
-    float wave = rippleWave(d * longSide, rp.z, rp.w * longSide, longSide);
-    float ahead = rippleWave((d + 0.004) * longSide, rp.z, rp.w * longSide, longSide);
-    float strength = rp.w / 0.06;
-    rippleDisp += dir * wave * 0.003 * strength;
-    caustic += (ahead - wave) * 1.0 * strength;
-  }
+  float4 surface = sampleSmoothSurface(waves, bilinear, uv);
+  float2 rippleDisp = -surface.yz * WAVE_REFRACTION;
+  float caustic = -surface.w * WAVE_FOCUS;
 
   float2 shimmer = float2(vnoise(p * 6.0 + time * 1.5), vnoise(p * 6.0 + float2(3.1, 7.4) - time * 1.3)) * 0.0012
                    + radial * grooves * 0.00035 + rippleDisp;
@@ -589,6 +594,9 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
                              pixel, rimWidth, lightDir);
   }
 
+  float depth = pooledDepth(p, size * 0.5 / longSide, R, params.slosh, surface.x);
+  float film = smoothstep(0.0, 0.6, depth);
+
   float3 T = float3(1.0);
   float3 additive = float3(0.0);
   float covSum = 0.0;
@@ -599,13 +607,13 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
     float3 dye = params.plate[k].rgb;
 
     float thickness = 0.85 + 0.25 * L.body + 0.15 * mottle;
-    float3 dyeT = pow(dye, max(thickness, 0.3));
+    float3 dyeT = pow(dye, max(thickness, 0.3) * depth);
     T *= mix(float3(1.0), dyeT, L.coverage);
 
     float3 deep = dye * dye * 0.7;
-    T *= mix(float3(1.0), deep, L.rim * (0.8 - 0.25 * L.lit));
-    T *= 1.0 + L.fringe * (0.06 + 0.12 * L.lit);
-    T *= mix(float3(1.0), dye * 0.55 + 0.1, L.shadow * (0.5 + 0.1 * float(k)));
+    T *= mix(float3(1.0), deep, film * L.rim * (0.8 - 0.25 * L.lit));
+    T *= 1.0 + film * L.fringe * (0.06 + 0.12 * L.lit);
+    T *= mix(float3(1.0), dye * 0.55 + 0.1, film * L.shadow * (0.5 + 0.1 * float(k)));
 
     float sheen = L.ndl * L.ndl * L.ndl;
     sheen *= sheen;
@@ -614,13 +622,14 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
     for (int j = k + 1; j < 4; j++) above *= 1.0 - layers[j].coverage * 0.7;
     spec += (sheen * 0.04 + hot * 0.22) * L.coverage * (1.0 - L.rim) * above;
 
-    additive += dye * L.coverage;
-    covSum += L.coverage;
+    additive += dye * L.coverage * film;
+    covSum += L.coverage * film;
     gaps *= 1.0 - L.coverage;
   }
 
   float4 water = params.plate[4];
-  T *= mix(float3(1.0), water.rgb, water.w * gaps);
+  float3 waterT = pow(water.rgb, depth);
+  T *= mix(float3(1.0), waterT, water.w * gaps);
 
   float beam = 1.0 - smoothstep(R - 0.010, R + 0.003, circ);
   float rimward = smoothstep(R * 0.45, R, circ);

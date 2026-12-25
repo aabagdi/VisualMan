@@ -150,6 +150,8 @@ inline float shaderSimplex2D(float2 pos) {
   return 18.24196194486065 * value;
 }
 
+constant float DISH_FILM_DEPTH = 0.12;
+
 inline float4 sampleCatmullRom(texture2d<float, access::sample> tex, sampler s, float2 uv, float2 texSize) {
   float2 samplePos = uv * texSize;
   float2 texPos1 = floor(samplePos - 0.5) + 0.5;

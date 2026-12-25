@@ -10,6 +10,11 @@ import Metal
 import os
 
 extension LiquidLightRenderer {
+  static let interfaceEps: Float = 0.775
+  static let mobility: Float = 1.0
+  static let acMobility: Float = 0.8
+  static let relaxStep: Float = 0.02
+
   struct Pipelines {
     let seed: MTLComputePipelineState
     let resample: MTLComputePipelineState
@@ -21,6 +26,8 @@ extension LiquidLightRenderer {
     let render: MTLComputePipelineState
     let feedback: MTLComputePipelineState
     let blur: MTLComputePipelineState
+    let flow: FlowPipelines
+    let waves: WavePipelines
   }
 
   nonisolated static func createPipelines(device: MTLDevice, compiler: GPUPipelineCompiler) -> Pipelines? {
@@ -42,7 +49,11 @@ extension LiquidLightRenderer {
           let probePipeline = makePipeline("liquidSimProbe"),
           let renderPipeline = makePipeline("liquidLightRender"),
           let feedbackPipeline = makePipeline("liquidLightFeedback"),
-          let blurPipeline = makePipeline("liquidGlassBlur") else {
+          let blurPipeline = makePipeline("liquidGlassBlur"),
+          let flow = createFlowPipelines(makePipeline),
+          let waveMomentum = makePipeline("liquidWaveMomentum"),
+          let waveStep = makePipeline("liquidWaveStep"),
+          let waveSurface = makePipeline("liquidWaveSurface") else {
       return nil
     }
     let reduceLimit = min(reduceTilesPipeline.maxTotalThreadsPerThreadgroup,
@@ -55,12 +66,39 @@ extension LiquidLightRenderer {
     return Pipelines(seed: seedPipeline, resample: resamplePipeline, advect: advectPipeline,
                      reduceTiles: reduceTilesPipeline, reduceFinal: reduceFinalPipeline,
                      relax: relaxPipeline, probe: probePipeline, render: renderPipeline,
-                     feedback: feedbackPipeline, blur: blurPipeline)
+                     feedback: feedbackPipeline, blur: blurPipeline,
+                     flow: flow, waves: WavePipelines(momentum: waveMomentum, step: waveStep, surface: waveSurface))
+  }
+
+  nonisolated private static func createFlowPipelines(
+    _ makePipeline: (String) -> MTLComputePipelineState?
+  ) -> FlowPipelines? {
+    guard let flowSoften = makePipeline("liquidFlowSoften"),
+          let flowGatherAcross = makePipeline("liquidFlowGatherAcross"),
+          let flowGatherAlong = makePipeline("liquidFlowGatherAlong"),
+          let flowForce = makePipeline("liquidFlowForce"),
+          let flowSource = makePipeline("liquidFlowSource"),
+          let flowSmooth = makePipeline("liquidFlowSmooth"),
+          let flowRestrict = makePipeline("liquidFlowRestrict"),
+          let flowProlong = makePipeline("liquidFlowProlong"),
+          let flowVelocity = makePipeline("liquidFlowVelocity"),
+          let flowAdvect = makePipeline("liquidFlowAdvect"),
+          let flowTallyTiles = makePipeline("liquidFlowTallyTiles"),
+          let flowTallyTotal = makePipeline("liquidFlowTallyTotal"),
+          let flowRebalance = makePipeline("liquidFlowRebalance") else {
+      return nil
+    }
+    return FlowPipelines(soften: flowSoften, gatherAcross: flowGatherAcross,
+                         gatherAlong: flowGatherAlong, force: flowForce, source: flowSource,
+                         smooth: flowSmooth, restrict: flowRestrict,
+                         prolong: flowProlong, velocity: flowVelocity, advect: flowAdvect,
+                         tallyTiles: flowTallyTiles, tallyTotal: flowTallyTotal,
+                         rebalance: flowRebalance)
   }
 
   static func createArgumentTables(device: MTLDevice) -> [GPUArgumentTable]? {
     GPUArgumentTable.makeTables(device: device, count: Int(maxFramesInFlight),
-                                maxTextureBindCount: 3, maxBufferBindCount: 3)
+                                maxTextureBindCount: 5, maxBufferBindCount: 3)
   }
 
   func configureResidencySet() {
@@ -68,6 +106,7 @@ extension LiquidLightRenderer {
     residencySet.addAllocation(reduceTilesBuffer)
     residencySet.addAllocation(lambdaBuffer)
     residencySet.addAllocation(probeBuffer)
+    residencySet.addAllocation(flowTallyBuffer)
     residencySet.commit()
     commandQueue.addResidencySet(residencySet)
   }

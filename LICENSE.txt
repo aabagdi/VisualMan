@@ -387,6 +387,10 @@ code is included.
 ===============================================================================
 
 LIQUID LIGHT
+The '60s Liquid Light visualizer is inspired by the liquid light shows of
+the 1960s, including the Joshua Light Show. This project is not affiliated
+with or endorsed by the Joshua Light Show.
+
 The separation of the coloured liquids in the '60s Liquid Light visualizer
 is a real-time simulation based on the Cahn–Hilliard equation:
 
@@ -395,7 +399,96 @@ is a real-time simulation based on the Cahn–Hilliard equation:
   no. 2, pp. 258–267, 1958.
   https://doi.org/10.1063/1.1744102
 
-The simulation was written independently in Metal for this project.
+Blobs that round off without losing dye:
+
+  Jacob Rubinstein and Peter Sternberg. Nonlocal
+  reaction–diffusion equations and nucleation. IMA Journal of
+  Applied Mathematics, vol. 48, no. 3, pp. 249–264, 1992.
+  https://doi.org/10.1093/imamat/48.3.249
+
+The way the liquids run and pool when the device is tilted is informed by
+the following papers.
+
+Layered liquids running down an open, tilted dish:
+
+  Kasturi S. Shah, Samuel S. Pegler, and Brent M. Minchew.
+  Two-layer fluid flows on inclined surfaces. Journal of Fluid
+  Mechanics, vol. 917, A54, 2021.
+  https://doi.org/10.1017/jfm.2021.273
+
+Liquids of different weight pushing past each other:
+
+  Hyeong-Gi Lee, J. S. Lowengrub, and J. Goodman. Modeling
+  pinchoff and reconnection in a Hele-Shaw cell. I. The models
+  and their calibration. Physics of Fluids, vol. 14, no. 2,
+  pp. 492–513, 2002. II. Analysis and simulation in the
+  nonlinear regime. Physics of Fluids, vol. 14, no. 2,
+  pp. 514–545, 2002.
+  https://doi.org/10.1063/1.1425843
+
+Pressure that keeps the liquid inside the walls:
+
+  S. M. Wise. Unconditionally Stable Finite Difference,
+  Nonlinear Multigrid Simulation of the
+  Cahn-Hilliard-Hele-Shaw System of Equations. Journal of
+  Scientific Computing, vol. 44, pp. 38–68, 2010.
+  https://doi.org/10.1007/s10915-010-9363-4
+
+Keeping each dye's volume as the dish tilts:
+
+  Morgan Brassel and Elie Bretin. A modified phase field
+  approximation for mean curvature flow with conservation of
+  the volume. Mathematical Methods in the Applied Sciences,
+  vol. 34, no. 10, pp. 1157–1180, 2011.
+  https://doi.org/10.1002/mma.1426
+
+Ripples and waves that bounce off the walls:
+
+  Michael Kass and Gavin Miller. 1990. Rapid, stable fluid
+  dynamics for computer graphics. In Proceedings of the 17th
+  annual conference on Computer graphics and interactive
+  techniques (SIGGRAPH '90), pp. 49–57.
+  https://doi.org/10.1145/97879.97884
+
+Inertia of the liquid as the dish tilts and spins:
+
+  H. Alemi Ardakani and T. J. Bridges. Shallow-water sloshing in
+  vessels undergoing prescribed rigid-body motion in three
+  dimensions. Journal of Fluid Mechanics, vol. 667,
+  pp. 474–519, 2011.
+  https://doi.org/10.1017/S0022112010004477
+
+Momentum carried along by the moving liquid:
+
+  G. S. Stelling and S. P. A. Duinmeijer. A staggered
+  conservative scheme for every Froude number in rapidly varied
+  shallow water flows. International Journal for Numerical
+  Methods in Fluids, vol. 43, no. 12, pp. 1329–1354, 2003.
+  https://doi.org/10.1002/fld.537
+
+Depth and speed limits that keep the waves stable:
+
+  Nuttapong Chentanez and Matthias Müller. Real-time Simulation
+  of Large Bodies of Water with Small Scale Details. In
+  Eurographics/ACM SIGGRAPH Symposium on Computer Animation,
+  pp. 197–206, 2010.
+  https://doi.org/10.2312/SCA/SCA10/197-206
+
+Liquid gathering against the low wall:
+
+  Roman Stocker and A. E. Hosoi. Lubrication in a corner.
+  Journal of Fluid Mechanics, vol. 544, pp. 353–377, 2005.
+  https://doi.org/10.1017/S0022112005006725
+
+Damped sloshing after a tilt:
+
+  M. La Rocca, G. Sciortino, and M. A. Boniforti. Interfacial
+  gravity waves in a two-fluid system. Fluid Dynamics Research,
+  vol. 30, pp. 31–66, 2002.
+  https://doi.org/10.1016/S0169-5983(01)00039-9
+
+The simulation was written independently in Metal for this project. No
+source code or data from the authors of these papers is included.
 
 ===============================================================================
 

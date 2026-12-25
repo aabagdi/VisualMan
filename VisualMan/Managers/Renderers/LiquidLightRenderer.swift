@@ -25,6 +25,8 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var renderPipeline: MTLComputePipelineState
   var feedbackPipeline: MTLComputePipelineState
   var blurPipeline: MTLComputePipelineState
+  let flowPipelines: FlowPipelines
+  let wavePipelines: WavePipelines
 
   var time: Float = 0
   var frameDt: Float = 1.0 / 60.0
@@ -39,6 +41,18 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var tiltPhase: Float = 0
   var tiltAxis: Float = 0.6
   var lastPressBass: Float = 0
+
+  var deviceTilt: SIMD2<Float> = .zero
+  var twist = DishTwist()
+  var pull: SIMD2<Float> = .zero
+  var slosh: SIMD2<Float> = .zero
+  var sloshVelocity: SIMD2<Float> = .zero
+  var flowTextures: FlowTextures?
+  var flowWarm = false
+  var waveTextures: WaveTextures?
+  var waveCarryOver: MTLTexture?
+  var pendingImpacts: [WaveImpact] = []
+  var pooled: Float = 0
 
   var smoothedBass: Float = 0
   var lastDropWallTime: Float = -10
@@ -70,16 +84,12 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   static let apertureRadius: Float = 0.40
   static let simScale: Float = 0.3
 
-  static let interfaceEps: Float = 0.775
-  static let mobility: Float = 1.0
-  static let acMobility: Float = 0.8
-  static let relaxStep: Float = 0.02
-
   nonisolated static let reduceTileSize = 16
   nonisolated static let reduceGroupThreads = reduceTileSize * reduceTileSize
   static let maxReduceTiles = 4096
   let reduceTilesBuffer: MTLBuffer
   let lambdaBuffer: MTLBuffer
+  let flowTallyBuffer: MTLBuffer
   static let probeCount = 5
   static let probeSlots = Int(maxFramesInFlight) + 1
   let probeBuffer: MTLBuffer
@@ -142,6 +152,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     self.reduceTilesBuffer = scratch.tiles
     self.lambdaBuffer = scratch.lambda
     self.probeBuffer = scratch.probe
+    self.flowTallyBuffer = scratch.flowTally
 
     self.device = device
     self.commandQueue = commandQueue
@@ -161,22 +172,11 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     self.renderPipeline = pipelines.render
     self.feedbackPipeline = pipelines.feedback
     self.blurPipeline = pipelines.blur
+    self.flowPipelines = pipelines.flow
+    self.wavePipelines = pipelines.waves
     self.residencySet = residencySet
 
     configureResidencySet()
-  }
-
-  func prepareForResume() {
-    lastFrameTime = 0
-    resumeSuppressionRemaining = Self.resumeFadeDuration
-    resumeFadeIn = 0
-    historyValid = false
-
-    envelope = .zero
-    slowEnvelope = .zero
-    smoothedBass = 0
-    lastPressBass = 0
-    smoothedSpeed = 0.25
   }
 
   func ensureFrameTextures(width: Int, height: Int) -> FrameTextures? {
@@ -196,6 +196,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     for old in frameTextures?.all ?? [] {
       pendingTextureReleases.append((frame: frameNumber + 1, texture: old))
     }
+    releaseFlowTextures()
 
     let simW = max(32, Int((Float(width) * Self.simScale / Self.renderScale).rounded()))
     let simH = max(32, Int((Float(height) * Self.simScale / Self.renderScale).rounded()))
@@ -223,6 +224,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
 
   private func encodeSimulation(encoder: GPUComputeEncoder,
                                 textures: FrameTextures,
+                                waves: WaveTextures,
                                 audio: SIMD3<Float>) -> MTLTexture {
     var src = textures.phase[0]
     var dst = textures.phase[1]
@@ -236,6 +238,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
       simValid = true
     }
 
+    flowPhase(encoder: encoder, phase: src, scratch: dst, waves: waves)
     advectPhase(encoder: encoder, phaseIn: src, phaseOut: dst, audio: audio)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     swap(&src, &dst)
@@ -275,17 +278,19 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
       return nil
     }
 
-    guard let encoder = beginFrame() else { return nil }
+    guard let restingWaves = ensureWaveTextures(), let encoder = beginFrame() else { return nil }
     encoder.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
+
+    let waves = stepWaves(encoder: encoder, textures: restingWaves)
 
     let parity = Int(frameNumber & 1)
     let finalTex = textures.final[parity]
     let historyIn = textures.history[1 - parity]
     let historyOut = textures.history[parity]
 
-    let phase = encodeSimulation(encoder: encoder, textures: textures, audio: smoothed)
+    let phase = encodeSimulation(encoder: encoder, textures: textures, waves: waves, audio: smoothed)
 
-    renderLiquidLight(encoder: encoder, output: textures.intermediate, phase: phase, audio: smoothed)
+    renderLiquidLight(encoder: encoder, output: textures.intermediate, phase: phase, waves: waves, audio: smoothed)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
     renderFeedback(encoder: encoder, render: textures.intermediate,

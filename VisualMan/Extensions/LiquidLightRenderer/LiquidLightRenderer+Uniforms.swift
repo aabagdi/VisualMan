@@ -9,10 +9,10 @@
 import simd
 
 struct LiquidLightDrops {
-  var ripple0: SIMD4<Float>
-  var ripple1: SIMD4<Float>
-  var ripple2: SIMD4<Float>
-  var ripple3: SIMD4<Float>
+  var slot0: SIMD4<Float> = .zero
+  var slot1: SIMD4<Float> = .zero
+  var slot2: SIMD4<Float> = .zero
+  var slot3: SIMD4<Float> = .zero
 }
 
 struct LiquidLightDropState {
@@ -40,8 +40,9 @@ struct LiquidLightParams {
   var eps: Float
   var apertureRadius: Float
   var whiteLevel: Float
+  var pad: Float = 0
+  var slosh: SIMD2<Float>
   var plate: LiquidLightPlate
-  var ripples: LiquidLightDrops
 }
 
 struct LiquidSeedParams {
@@ -70,6 +71,39 @@ struct LiquidRelaxParams {
   var eps2: Float
   var acMobility: Float
   var roundingSeed: UInt32
+}
+
+struct LiquidFlowParams {
+  var simSize: SIMD2<Float>
+  var cell: SIMD2<Float>
+  var pullX: SIMD4<Float>
+  var pullY: SIMD4<Float>
+  var dishRadius: Float
+  var startScale: Float
+  var frames: Float
+  var softening: Float
+  var cohesion: Float
+  var cohesionRadius: Float
+  var swirl: Float
+  var pad: Float = 0
+}
+
+struct LiquidWaveParams {
+  var extent: SIMD2<Float>
+  var cell: SIMD2<Float>
+  var push: SIMD2<Float>
+  var dishRadius: Float
+  var stepDt: Float
+  var frameDt: Float
+  var speedSquared: Float
+  var damping: Float
+  var smoothing: Float
+  var depthCap: Float
+  var speedCap: Float
+  var startsFlat: UInt32
+  var pad: Float = 0
+  var spin: SIMD4<Float>
+  var impacts: LiquidLightDrops
 }
 
 struct LiquidProbeParams {
