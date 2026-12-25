@@ -84,7 +84,7 @@ inline float2 sampleMap(texture2d<float, access::sample> map, sampler s, float2 
 struct SplatParams {
   float2 position;
   float radius;
-  float _pad;
+  float clearing;
   float3 value;
   float weight;
   float2 clumpOffset;
@@ -162,6 +162,17 @@ inline float faceDivergence(texture2d<float, access::read> velocity, uint2 gid, 
   return uR - c.x + vU - c.y;
 }
 
+inline float gasExpansion(constant float4 *expansion, float2 pos) {
+  int count = int(expansion[0].x);
+  float swell = -expansion[0].y;
+  for (int i = 1; i <= count; i++) {
+    float2 offset = pos - expansion[i].xy;
+    float reach = dot(offset, offset) * expansion[i].z;
+    if (reach < 9.0) swell += expansion[i].w * fast::exp(-reach);
+  }
+  return swell;
+}
+
 inline float4 subtractPressureGradient(float4 vel, float pC, float pL, float pB, uint2 gid, float maxSpeed) {
   vel.x -= pC - pL;
   vel.y -= pC - pB;
@@ -195,6 +206,13 @@ inline void splatBatchInto(Field field, constant SplatParams *splats, uint splat
     float2 diff = pos - splats[i].position;
     float dist2 = dot(diff, diff);
     float r2 = splats[i].radius * splats[i].radius;
+    if (batch.velocityMode == 2u) {
+      if (dist2 >= r2) continue;
+      anyHit = true;
+      float2 fade = saturate(1.0 - (dist2 - diff + 0.25) / r2);
+      current.xy += splats[i].value.x * float2(-diff.y, diff.x) * fade * fade * fade;
+      continue;
+    }
     if (dist2 >= 6.0 * r2) continue;
     anyHit = true;
     float falloff = fast::exp(-dist2 / r2);
@@ -203,6 +221,7 @@ inline void splatBatchInto(Field field, constant SplatParams *splats, uint splat
       float2 weight = min(fast::exp(-faceDist2 / r2) * splats[i].value.z, 1.0);
       current.xy = mix(current.xy, splats[i].value.xy, weight);
     } else {
+      current *= 1.0 - splats[i].clearing * falloff;
       float2 clumpPos = (pos - splats[i].clumpOffset) * batch.clumpScale;
       float pattern = emitterClumps(clumpPos);
       float fill = 1.0 - batch.clumping * pattern;
@@ -264,12 +283,12 @@ kernel void fluidTentFilter(texture2d<float, access::sample> src [[texture(0)]],
 
 kernel void fluidDivergence(texture2d<float, access::read> velocity [[texture(0)]],
                             texture2d<float, access::write> divergenceOut [[texture(1)]],
-                            uint2 gid [[thread_position_in_grid]]) {
+                            constant float4 *expansion [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = velocity.get_width();
   uint h = velocity.get_height();
   if (gid.x >= w || gid.y >= h) return;
 
-  float div = faceDivergence(velocity, gid, w, h);
+  float div = faceDivergence(velocity, gid, w, h) - gasExpansion(expansion, float2(gid) + 0.5);
   divergenceOut.write(float4(-div, 0, 0, 0), gid);
 }
 
@@ -541,6 +560,11 @@ struct CloudUniforms {
   float thickness;
   float vortexLift;
   float vortexPresence;
+  float lobes;
+  float lobeScale;
+  float lobeRoll;
+  float lobeGrip;
+  float lobeHeight;
 };
 
 inline float cloudDensity(float4 d, float thickness) {
@@ -559,6 +583,28 @@ inline float cloudBillow(float2 p, float t) {
     amplitude *= 0.5;
   }
   return saturate(sum * 2.4);
+}
+
+inline float cloudCaps(float2 p, float t) {
+  float2 cell = floor(p);
+  float height = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      float2 corner = cell + float2(i, j);
+      float2 seed =
+          fract(sin(float2(dot(corner, float2(127.1, 311.7)), dot(corner, float2(269.5, 183.3)))) * 43758.5453);
+      float angle = t * (0.6 + 0.8 * seed.y) * (seed.x > 0.5 ? 1.0 : -1.0) + 6.2832 * seed.x;
+      float2 offset = corner + 0.5 + 0.32 * float2(fast::cos(angle), fast::sin(angle)) - p;
+      height = max(height, 1.0 - dot(offset, offset) / (0.3 + 0.25 * seed.y));
+    }
+  }
+  return sqrt(saturate(height));
+}
+
+inline float cloudLobes(float2 p, float t) {
+  float large = cloudCaps(p, t);
+  float small = cloudCaps(p * 2.6 + float2(5.3, -2.7), t * 1.7);
+  return large * (0.7 + 0.3 * small);
 }
 
 inline float4 sampleBSpline(texture2d<float, access::sample> tex, sampler s, float2 uv, float2 texSize) {
@@ -586,6 +632,7 @@ kernel void fluidCloudDensity(texture2d<float, access::sample> dye [[texture(0)]
                               texture2d<float, access::write> billowOut [[texture(3)]],
                               texture2d<float, access::write> cloudOut [[texture(4)]],
                               texture2d<float, access::sample> vortexField [[texture(5)]],
+                              texture2d<float, access::sample> turbulence [[texture(6)]],
                               constant CloudUniforms &cloud [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = cloudOut.get_width();
   uint h = cloudOut.get_height();
@@ -614,12 +661,21 @@ kernel void fluidCloudDensity(texture2d<float, access::sample> dye [[texture(0)]
 
   float2 vel = dyeVelocity.sample(linearSampler, uv).xy;
   float2 backUV = uv - cloud.advectStep * vel / dyeSize;
-  float billow = saturate(sampleCatmullRom(billowIn, linearSampler, backUV, size).r);
+  float4 carried = sampleCatmullRom(billowIn, linearSampler, backUV, size);
   float2 p = (float2(gid) + 0.5) / min(size.x, size.y) * cloud.billowScale;
-  billow = mix(billow, cloudBillow(p, cloud.time), cloud.regrow);
-  billowOut.write(float4(billow, 0, 0, 0), gid);
+  float billow = mix(saturate(carried.x), cloudBillow(p, cloud.time), cloud.regrow);
+  float2 drift = (carried.yz + cloud.advectStep * vel / min(dyeSize.x, dyeSize.y)) * cloud.lobeGrip;
+  billowOut.write(float4(billow, drift, 0), gid);
 
-  cloudOut.write(float4(density * (1.0 - cloud.billow * (1.0 - billow)), 0, 0, 0), gid);
+  float fresh = smoothstep(0.05, 0.6, turbulence.sample(linearSampler, uv).z);
+  float relief = 1.0 - cloud.billow * (1.0 - billow);
+  if (fresh > 0.0) {
+    float2 home = (float2(gid) + 0.5) / min(size.x, size.y) - drift;
+    float lobes = cloudLobes(home * cloud.lobeScale, cloud.time * cloud.lobeRoll);
+    relief = mix(relief, 1.0 - cloud.lobes * (1.0 - lobes), fresh);
+    density = mix(density, cloud.lobeHeight * presence, 0.7 * fresh);
+  }
+  cloudOut.write(float4(density * relief, 0, 0, 0), gid);
 }
 
 kernel void fluidCloudLight(array<texture2d<float, access::sample>, kCloudLevels> cloud [[texture(0)]],
@@ -1076,7 +1132,8 @@ kernel void fluidCovectorPullback(texture2d<float, access::read> psi [[texture(0
                                   texture2d<float, access::write> uOut [[texture(2)]],
                                   texture2d<float, access::read> dye [[texture(3)]],
                                   texture2d<float, access::sample> vortexField [[texture(4)]],
-                                  constant float &dissipation [[buffer(0)]], device atomic_uint *stats [[buffer(1)]],
+                                  texture2d<float, access::sample> turbulence [[texture(5)]],
+                                  constant float4 &losses [[buffer(0)]], device atomic_uint *stats [[buffer(1)]],
                                   constant float &stretchThreshold [[buffer(2)]],
                                   constant float &maxSpeed [[buffer(3)]], constant float4 &forces [[buffer(4)]],
                                   uint2 gid [[thread_position_in_grid]]) {
@@ -1127,7 +1184,21 @@ kernel void fluidCovectorPullback(texture2d<float, access::read> psi [[texture(0
     uh.x = dot(dpsi_dx, u0x);
     uh.y = dot(dpsi_dy, u0y);
 
-    float2 u = float2(uh) * dissipation;
+    float calm = min(turbulence.sample(linearSampler, (float2(gid) + 0.5) / size).w * losses.z / 9.0, 0.2);
+    if (calm > 0.002) {
+      float2 posX = 0.5 * (psiC + psiL) + float2(0.5, 0.0);
+      float2 posY = 0.5 * (psiC + psiD) + float2(0.0, 0.5);
+      const float2 arms[4] = { float2(3.0, 0.0), float2(-3.0, 0.0), float2(0.0, 3.0), float2(0.0, -3.0) };
+      half2 mean = half2(0.0h);
+      for (int i = 0; i < 4; i++) {
+        mean.x += half(u0.sample(linearSampler, (posX + arms[i]) / size).x);
+        mean.y += half(u0.sample(linearSampler, (posY + arms[i]) / size).y);
+      }
+      uh += half(calm) * (mean - 4.0h * half2(u0x.x, u0y.y));
+    }
+
+    float2 u = float2(uh) * losses.x;
+    u /= 1.0 + losses.y * fast::length(u);
     if (gid.x == 0u) u.x = 0;
     if (gid.y == 0u) u.y = 0;
 
@@ -1203,6 +1274,146 @@ kernel void fluidVortexField(texture2d<float, access::read> flow [[texture(0)]],
   float turn = clamp(spin[0], -uniforms.cap, uniforms.cap);
   swirl /= abs(swirl) + uniforms.swirlScale;
   fieldOut.write(float4(turn * toward.y, -turn * toward.x, swirl, 0), gid);
+}
+
+kernel void fluidSwirlProbe(texture2d<float, access::sample> velocity [[texture(0)]],
+                            constant float4 *swirls [[buffer(0)]], device float4 *readings [[buffer(1)]],
+                            uint2 tid [[thread_position_in_grid]]) {
+  constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+  constexpr int samples = 16;
+  float2 size = float2(velocity.get_width(), velocity.get_height());
+  float4 swirl = swirls[tid.x];
+  float2 drift = float2(0.0);
+  float turning = 0.0;
+  for (int i = 0; i < samples; i++) {
+    float angle = 2.0 * M_PI_F * float(i) / float(samples);
+    float2 arm = float2(cos(angle), sin(angle));
+    float2 pos = clamp(swirl.xy + arm * swirl.z, float2(0.5), size - 0.5);
+    float2 flow = sampleFaceVelocity(velocity, linearSampler, pos, size);
+    drift += flow;
+    turning += dot(flow, float2(-arm.y, arm.x));
+  }
+  readings[tid.x] = float4(drift, turning / swirl.z, 0.0) / float(samples);
+}
+
+struct TurbulenceUniforms {
+  float2 gridSize;
+  float advectStep;
+  float eddyCells;
+  float onset;
+  float decay;
+  float cap;
+  float refresh;
+  float time;
+  float strength;
+  float freshFade;
+  float boil;
+  float leith;
+};
+
+inline float turbulencePattern(float2 p, float t) {
+  float sum = 0.0;
+  float amplitude = 0.7;
+  for (int i = 0; i < 2; i++) {
+    float phase = t * (0.9 + 0.7 * float(i));
+    float2 q = p + float2(19.7, -8.3) * float(i);
+    sum += amplitude * (shaderSimplex2D(q) * fast::cos(phase) + shaderSimplex2D(q + 41.3) * fast::sin(phase));
+    p *= 2.0;
+    amplitude *= 0.4;
+  }
+  return sum;
+}
+
+kernel void fluidTurbulenceEvolve(texture2d<float, access::sample> dyeVelocity [[texture(0)]],
+                                  texture2d<float, access::sample> turbulenceIn [[texture(1)]],
+                                  texture2d<float, access::write> turbulenceOut [[texture(2)]],
+                                  constant TurbulenceUniforms &uniforms [[buffer(0)]],
+                                  constant float4 *puffs [[buffer(1)]], uint2 gid [[thread_position_in_grid]]) {
+  uint w = turbulenceOut.get_width();
+  uint h = turbulenceOut.get_height();
+  if (gid.x >= w || gid.y >= h) return;
+
+  constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+  float2 size = float2(w, h);
+  float2 texel = 1.0 / size;
+  float2 uv = (float2(gid) + 0.5) * texel;
+  float2 perCell = 0.5 * size / uniforms.gridSize;
+
+  float2 vel = dyeVelocity.sample(linearSampler, uv).xy;
+  float2 backUV = uv - uniforms.advectStep * vel / uniforms.gridSize;
+  float4 carried = sampleCatmullRom(turbulenceIn, linearSampler, backUV, size);
+
+  float2 cell = uv * uniforms.gridSize;
+  float fresh = saturate(carried.z) * uniforms.freshFade;
+  for (int i = 1; i <= int(puffs[0].x); i++) {
+    float2 offset = cell - puffs[i].xy;
+    fresh = max(fresh, puffs[i].w * fast::exp(-dot(offset, offset) * puffs[i].z));
+  }
+
+  float2 ddx = perCell.x
+               * (dyeVelocity.sample(linearSampler, uv + float2(texel.x, 0.0)).xy
+                  - dyeVelocity.sample(linearSampler, uv - float2(texel.x, 0.0)).xy);
+  float2 ddy = perCell.y
+               * (dyeVelocity.sample(linearSampler, uv + float2(0.0, texel.y)).xy
+                  - dyeVelocity.sample(linearSampler, uv - float2(0.0, texel.y)).xy);
+  float2 strain = float2(ddx.x - ddy.y, ddx.y + ddy.x);
+
+  float halfStep = 0.5 * uniforms.advectStep;
+  float aged = 1.0 - smoothstep(0.02, 0.35, fresh);
+  float2 step = texel;
+  float2 right = dyeVelocity.sample(linearSampler, uv + float2(step.x, 0.0)).xy;
+  float2 left = dyeVelocity.sample(linearSampler, uv - float2(step.x, 0.0)).xy;
+  float2 above = dyeVelocity.sample(linearSampler, uv + float2(0.0, step.y)).xy;
+  float2 below = dyeVelocity.sample(linearSampler, uv - float2(0.0, step.y)).xy;
+  float2 cross = 0.25
+                 * (dyeVelocity.sample(linearSampler, uv + step).xy + dyeVelocity.sample(linearSampler, uv - step).xy
+                    - dyeVelocity.sample(linearSampler, uv + float2(step.x, -step.y)).xy
+                    - dyeVelocity.sample(linearSampler, uv + float2(-step.x, step.y)).xy);
+  float2 spinSlope = float2(right.y + left.y - 2.0 * vel.y - cross.x, cross.y - (above.x + below.x - 2.0 * vel.x));
+  float cells = uniforms.gridSize.x * texel.x;
+  float calm = aged * pow(uniforms.leith, 3.0) * cells * length(spinSlope);
+
+  float boil = uniforms.boil * fresh;
+  float shear = max(dot(strain, strain) - uniforms.onset * uniforms.onset, 0.0) + boil * boil;
+  float eddySpeed = max(carried.x, 0.0) + halfStep * uniforms.eddyCells * shear;
+  eddySpeed /= 1.0 + halfStep * uniforms.decay * max(carried.x, 0.0) / uniforms.eddyCells;
+  eddySpeed = min(eddySpeed, uniforms.cap);
+
+  float turnover = uniforms.advectStep * uniforms.refresh * (0.25 + eddySpeed) / uniforms.eddyCells;
+  float2 p = cell / uniforms.eddyCells;
+  float churn = turbulencePattern(p, uniforms.time);
+  if (fresh > 0.02)
+    churn = mix(churn, 1.8 * turbulencePattern(0.45 * p + 7.7, 0.6 * uniforms.time), saturate(fresh * 2.0));
+  float pattern = mix(carried.y, churn, 1.0 - fast::exp(-turnover));
+
+  turbulenceOut.write(float4(eddySpeed, pattern, fresh, calm), gid);
+}
+
+inline float turbulencePotential(texture2d<float, access::read> turbulence, int2 p, int2 size) {
+  float2 value = turbulence.read(uint2(clamp(p, int2(0), size - 1))).xy;
+  return value.x * value.y;
+}
+
+kernel void fluidTurbulenceApply(texture2d<float, access::read> dyeVelocity [[texture(0)]],
+                                 texture2d<float, access::read> turbulence [[texture(1)]],
+                                 texture2d<float, access::write> velocityOut [[texture(2)]],
+                                 constant TurbulenceUniforms &uniforms [[buffer(0)]],
+                                 uint2 gid [[thread_position_in_grid]]) {
+  int2 size = int2(velocityOut.get_width(), velocityOut.get_height());
+  int2 p = int2(gid);
+  if (p.x >= size.x || p.y >= size.y) return;
+
+  float2 perCell = 0.5 * float2(size) / uniforms.gridSize;
+  float slopeX =
+      turbulencePotential(turbulence, p + int2(1, 0), size) - turbulencePotential(turbulence, p - int2(1, 0), size);
+  float slopeY =
+      turbulencePotential(turbulence, p + int2(0, 1), size) - turbulencePotential(turbulence, p - int2(0, 1), size);
+  float2 eddies = uniforms.eddyCells * float2(slopeY * perCell.y, -slopeX * perCell.x);
+
+  float2 fromWall = float2(min(p, size - 1 - p)) * uniforms.gridSize / float2(size);
+  eddies *= smoothstep(0.0, uniforms.eddyCells, min(fromWall.x, fromWall.y));
+
+  velocityOut.write(float4(dyeVelocity.read(gid).xy + uniforms.strength * eddies, 0, 0), gid);
 }
 
 kernel void fluidResample(texture2d<float, access::sample> src [[texture(0)]],
@@ -1396,12 +1607,13 @@ kernel void fluidDyeMapCorrect(texture2d<half, access::read> lookedUp [[texture(
   dyeOut.write(clamp(corrected, lo, hi), gid);
 }
 
-kernel void fluidDyeDiffuse(texture2d<half, access::read> dyeIn [[texture(0)]],
+kernel void fluidDyeDiffuse(texture2d<half, access::sample> dyeIn [[texture(0)]],
                             texture2d<half, access::write> dyeOut [[texture(1)]],
+                            texture2d<float, access::sample> turbulence [[texture(2)]],
                             constant float &baseStrengthF [[buffer(0)]], constant float &edgeBoostF [[buffer(1)]],
                             constant float2 &edgeFade [[buffer(2)]], constant float &decay [[buffer(3)]],
-                            uint2 gid [[thread_position_in_grid]], uint2 tid [[thread_position_in_threadgroup]],
-                            uint2 tgid [[threadgroup_position_in_grid]]) {
+                            constant float4 &veil [[buffer(4)]], uint2 gid [[thread_position_in_grid]],
+                            uint2 tid [[thread_position_in_threadgroup]], uint2 tgid [[threadgroup_position_in_grid]]) {
   uint w = dyeIn.get_width();
   uint h = dyeIn.get_height();
 
@@ -1444,6 +1656,23 @@ kernel void fluidDyeDiffuse(texture2d<half, access::read> dyeIn [[texture(0)]],
   s = min(s, 0.35h);
 
   half4 out = mix(c, neighbours, s);
+
+  constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+  float2 size = float2(w, h);
+  float2 pos = float2(gid) + 0.5;
+  float4 air = turbulence.sample(linearSampler, pos / size);
+  float curled = smoothstep(0.08, 0.5, air.w);
+  float share = veil.x * (1.0 - smoothstep(0.02, 0.35, air.z)) * mix(veil.w, 1.0, curled);
+  if (share > 0.001) {
+    half4 around = half4(0.0h);
+    for (int i = 0; i < 3; i++) {
+      float2 arm = i == 0 ? veil.yz
+                          : (i == 1 ? float2(-0.5 * veil.y - 0.866 * veil.z, 0.866 * veil.y - 0.5 * veil.z)
+                                    : float2(-0.5 * veil.y + 0.866 * veil.z, -0.866 * veil.y - 0.5 * veil.z));
+      around += dyeIn.sample(linearSampler, (pos + arm) / size) + dyeIn.sample(linearSampler, (pos - arm) / size);
+    }
+    out = mix(out, around * (1.0h / 6.0h), half(share));
+  }
 
   float distToWall = float(min(min(gid.x, w - 1u - gid.x), min(gid.y, h - 1u - gid.y)));
   float inside = smoothstep(0.0, edgeFade.x, distToWall);
@@ -1519,7 +1748,7 @@ kernel void fluidMGDescendDivergence(texture2d<float, access::read> velocity [[t
                                      texture2d<float, access::write> rhsOut [[texture(1)]],
                                      texture2d<float, access::write> pressureOut [[texture(2)]],
                                      texture2d<float, access::write> rhsCoarse [[texture(3)]],
-                                     uint2 gid [[thread_position_in_grid]],
+                                     constant float4 *expansion [[buffer(0)]], uint2 gid [[thread_position_in_grid]],
                                      uint2 tid [[thread_position_in_threadgroup]],
                                      uint2 tgid [[threadgroup_position_in_grid]]) {
   threadgroup float p[kMGTile * kMGTile];
@@ -1534,7 +1763,10 @@ kernel void fluidMGDescendDivergence(texture2d<float, access::read> velocity [[t
     MGEntry e = entries[n];
     if (!e.exists) continue;
     float div = 0.0f;
-    if (e.ring <= 2) div = faceDivergence(velocity, uint2(e.cell), uint(size.x), uint(size.y));
+    if (e.ring <= 2) {
+      div = faceDivergence(velocity, uint2(e.cell), uint(size.x), uint(size.y))
+            - gasExpansion(expansion, float2(e.cell) + 0.5);
+    }
     f[e.index] = div;
     p[e.index] = e.colour == 0u ? -0.25f * div : 0.0f;
   }
@@ -1728,12 +1960,12 @@ kernel void fluidMGAscendProjectPacked(texture2d<float, access::read> pressure [
 
 kernel void fluidDivergenceRHS(texture2d<float, access::read> velocity [[texture(0)]],
                                texture2d<float, access::write> rhsOut [[texture(1)]],
-                               uint2 gid [[thread_position_in_grid]]) {
+                               constant float4 *expansion [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = velocity.get_width();
   uint h = velocity.get_height();
   if (gid.x >= w || gid.y >= h) return;
 
-  float div = faceDivergence(velocity, gid, w, h);
+  float div = faceDivergence(velocity, gid, w, h) - gasExpansion(expansion, float2(gid) + 0.5);
   rhsOut.write(float4(div, 0, 0, 0), gid);
 }
 

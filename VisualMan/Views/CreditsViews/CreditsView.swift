@@ -38,7 +38,7 @@ struct CreditsView: View {
           """)
       }
 
-      Section("Technicolor Gas") {
+      Section {
         CreditRow(
           title: "Covector Fluids",
           role: "Fluid solver method",
@@ -51,6 +51,8 @@ struct CreditsView: View {
             Graphics (TOG), 41, 4, 113:1–113:15.
             """
         )
+
+        GasPlumeCredits()
 
         CreditRow(
           title: "Stochastic Film Grain",
@@ -91,6 +93,14 @@ struct CreditsView: View {
             normalized for the rendering pipeline.
             """
         )
+      } header: {
+        Text("Technicolor Gas")
+      } footer: {
+        Text("""
+          The gas and plume papers listed here informed simplified, \
+          real-time approximations written for this app. No source \
+          code or data from their authors is included.
+          """)
       }
 
       Section("'60s Liquid Light") {

@@ -99,6 +99,12 @@ extension TechnicolorGasRenderer {
     let edgeRate = 1.0 - pow(1.0 - Self.dyeEdgeFadeRate, frameDt * 60.0)
     argumentTable.setAddress(writeUniform(SIMD2<Float>(Self.dyeEdgeFadeCells, edgeRate)), index: 2)
     argumentTable.setAddress(writeUniform(decay), index: 3)
+    argumentTable.setTexture(turbulence.front, index: 2)
+    let angle = Float(frameNumber % 64) * 2.4
+    let reach = Self.agedBlurReach * (0.6 + 0.4 * sin(Float(frameNumber % 64) * 1.7))
+    let share = min(4 * Self.agedBlur * Self.agedBlur * frameDt / (reach * reach), 0.6)
+    argumentTable.setAddress(writeUniform(SIMD4<Float>(share, reach * cos(angle), reach * sin(angle),
+                                                          Self.agedBlurFloor)), index: 4)
     dispatchGrid(encoder: encoder)
   }
 }

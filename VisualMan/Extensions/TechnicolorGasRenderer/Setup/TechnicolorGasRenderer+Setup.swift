@@ -33,6 +33,9 @@ extension TechnicolorGasRenderer {
     let render: MTLComputePipelineState
     let clearRGBA: MTLComputePipelineState
     let vortexField: MTLComputePipelineState
+    let swirlProbe: MTLComputePipelineState
+    let turbulenceEvolve: MTLComputePipelineState
+    let turbulenceApply: MTLComputePipelineState
     let dyeMapReset: MTLComputePipelineState
     let dyeMapAccumulate: MTLComputePipelineState
     let dyeMapAdvance: MTLComputePipelineState
@@ -83,6 +86,9 @@ extension TechnicolorGasRenderer {
       render = try load("fluidRender")
       clearRGBA = try load("fluidClearRGBA")
       vortexField = try load("fluidVortexField")
+      swirlProbe = try load("fluidSwirlProbe")
+      turbulenceEvolve = try load("fluidTurbulenceEvolve")
+      turbulenceApply = try load("fluidTurbulenceApply")
       dyeMapReset = try load("fluidDyeMapReset")
       dyeMapAccumulate = try load("fluidDyeMapAccumulate")
       dyeMapAdvance = try load("fluidDyeMapAdvance")
@@ -136,8 +142,8 @@ extension TechnicolorGasRenderer {
     let vortexFlowA: MTLTexture
     let vortexFlowB: MTLTexture
     let vortexField: MTLTexture
-    let cloudBillowA: MTLTexture
-    let cloudBillowB: MTLTexture
+    let turbulence: TexturePair
+    let cloudBillow: TexturePair
     let cloudDensity: [MTLTexture]
     let cloudLight: MTLTexture
     let mgPressure: [MTLTexture]
@@ -181,8 +187,10 @@ extension TechnicolorGasRenderer {
       vortexFlowA = try load(.rg16Float, "vortexFlowA", max(width / 8, 1), max(height / 8, 1))
       vortexFlowB = try load(.rg16Float, "vortexFlowB", max(width / 16, 1), max(height / 16, 1))
       vortexField = try load(.rgba16Float, "vortexField", max(width / 16, 1), max(height / 16, 1))
-      cloudBillowA = try load(.r16Float, "cloudBillowA", width / 4, height / 4)
-      cloudBillowB = try load(.r16Float, "cloudBillowB", width / 4, height / 4)
+      turbulence = TexturePair(front: try load(.rgba16Float, "turbulenceA", width / 4, height / 4),
+                               back: try load(.rgba16Float, "turbulenceB", width / 4, height / 4))
+      cloudBillow = TexturePair(front: try load(.rgba16Float, "cloudBillowA", width / 4, height / 4),
+                                back: try load(.rgba16Float, "cloudBillowB", width / 4, height / 4))
       cloudLight = try load(.r16Float, "cloudLight", width / 4, height / 4)
 
       var cloudDensity = [MTLTexture]()
@@ -215,8 +223,6 @@ extension TechnicolorGasRenderer {
                                 maxTextureBindCount: 13, maxBufferBindCount: 5)
   }
 
-  static let technicolorLUTSize: Int = 41
-  static let outputExtendedRange = true
   static let standardRangePixelFormat: MTLPixelFormat = .bgra8Unorm_srgb
   static let standardRangeColorSpace = CGColorSpace(name: CGColorSpace.displayP3)
   static let outputPixelFormat: MTLPixelFormat = outputExtendedRange ? .rgba16Float : standardRangePixelFormat
@@ -377,19 +383,6 @@ extension TechnicolorGasRenderer {
     taaHistoryValid = false
     taaHistoryWidth = width
     taaHistoryHeight = height
-  }
-
-  func configureResidencySet() {
-    packedVelocityViews = Self.makePackedVelocityViews([velocityA, velocityB, flowMapStartVelocity])
-    for tex in residentSimulationTextures { residencySet.addAllocation(tex) }
-    residencySet.addAllocation(technicolorLUT)
-    residencySet.addAllocation(technicolorGrain)
-    residencySet.addAllocation(stretchStatsBuffer)
-    for buf in uniformBuffers { residencySet.addAllocation(buf) }
-
-    residencySet.commit()
-
-    commandQueue.addResidencySet(residencySet)
   }
 }
 

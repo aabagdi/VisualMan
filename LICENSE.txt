@@ -75,6 +75,101 @@ source code from the authors' reference implementation is included.
 
 ===============================================================================
 
+GAS PLUMES AND VORTICES
+The plumes, puffs, billows, turbulence, vortices, and ageing of the gas
+in the Technicolor Gas visualizer are informed by the following papers.
+
+Expanding puffs of steam:
+
+  Bryan E. Feldman, James F. O'Brien, and Okan Arikan. 2003. Animating
+  suspended particle explosions. ACM Transactions on Graphics, vol. 22,
+  no. 3, pp. 708–715.
+  https://doi.org/10.1145/882262.882336
+
+  N. Fourcade, F. Poydenot, P. Langlois, F. Barbe, N. Sinnathamby, P.
+  Claudin, and B. Andreotti. Size and Shape of Condensing Steam Jets and
+  Plumes. arXiv:2609.14787, 2026.
+  https://arxiv.org/abs/2609.14787
+
+Plumes that slow down as they travel:
+
+  You-An Lee, Detlef Lohse, and Sander G. Huisman. Scalar transport and
+  nucleation in quasi-two-dimensional starting jets and puffs.
+  International Journal of Multiphase Flow, vol. 168, 104556, 2023.
+  https://doi.org/10.1016/j.ijmultiphaseflow.2023.104556
+
+  Lydia Bourouiba, Eline Dehandschoewercker, and John W. M. Bush.
+  Violent expiratory events: on coughing and sneezing. Journal of Fluid
+  Mechanics, vol. 745, pp. 537–563, 2014.
+  https://doi.org/10.1017/jfm.2014.88
+
+Rolling, billowing lobes on fresh gas:
+
+  Fabrice Neyret. Qualitative Simulation of Convective Cloud Formation
+  and Evolution. Computer Animation and Simulation '97, pp. 113–124,
+  1997.
+  https://doi.org/10.1007/978-3-7091-6874-5_8
+
+  Maud Lastic, Damien Rohmer, Guillaume Cordonnier, Claude Jaupart,
+  Fabrice Neyret, and Marie-Paule Cani. Interactive simulation of plume
+  and pyroclastic volcanic ejections. Proceedings of the ACM on Computer
+  Graphics and Interactive Techniques, vol. 5, no. 1, pp. 1–15, 2022.
+  https://doi.org/10.1145/3522609
+
+  Roddam Narasimha, Sourabh Suhas Diwan, Subrahmanyam Duvvuri, K. R.
+  Sreenivas, and G. S. Bhat. Laboratory simulations show diabatic
+  heating drives cumulus-cloud evolution and entrainment. Proceedings of
+  the National Academy of Sciences, vol. 108, no. 39, pp. 16164–16169,
+  2011.
+  https://doi.org/10.1073/pnas.1112281108
+
+Turbulence carried along by the gas:
+
+  Rahul Narain, Jason Sewall, Mark Carlson, and Ming C. Lin. 2008. Fast
+  animation of turbulence using energy transport and procedural
+  synthesis. ACM Transactions on Graphics, vol. 27, no. 5, pp. 1–8.
+  https://doi.org/10.1145/1409060.1409119
+
+Vortices that wind the gas into open spirals:
+
+  Andrew Selle, Nick Rasmussen, and Ronald Fedkiw. 2005. A vortex
+  particle method for smoke, water and explosions. ACM Transactions on
+  Graphics, vol. 24, no. 3, pp. 910–914.
+  https://doi.org/10.1145/1073204.1073282
+
+  T. S. Lundgren. Strained spiral vortex model for turbulent fine
+  structure. The Physics of Fluids, vol. 25, no. 12, pp. 2193–2203,
+  1982.
+  https://doi.org/10.1063/1.863957
+
+  B. H. Burgess and R. K. Scott. Scaling theory for vortices in the
+  two-dimensional inverse energy cascade. Journal of Fluid Mechanics,
+  vol. 811, pp. 742–756, 2017.
+  https://doi.org/10.1017/jfm.2016.756
+
+  S. N. Hug, W. A. McMullan, J. Mifsud, and S. J. Garrett. Resolved
+  scalar mixing in large eddy simulations of the laboratory mixing
+  layer. Physics of Fluids, vol. 37, no. 4, 045148, 2025.
+  https://doi.org/10.1063/5.0267824
+
+Old gas that calms down and softens:
+
+  Yifei Guan and Pedram Hassanzadeh. Semi-analytical eddy-viscosity and
+  backscattering closures for 2-D geophysical turbulence. Journal of
+  Fluid Mechanics, vol. 1043, R5, 2026.
+  https://doi.org/10.1017/jfm.2026.12056
+
+  Jos Stam and Eugene Fiume. Depicting fire and other gaseous phenomena
+  using diffusion processes. Proceedings of SIGGRAPH '95, pp. 129–136,
+  1995.
+  https://doi.org/10.1145/218380.218430
+
+These papers informed simplified, real-time approximations written
+independently for this project; no source code or data from their
+authors is included.
+
+===============================================================================
+
 STOCHASTIC FILM GRAIN
 The film grain in the Technicolor Gas visualizer is adapted from the model
 described in:

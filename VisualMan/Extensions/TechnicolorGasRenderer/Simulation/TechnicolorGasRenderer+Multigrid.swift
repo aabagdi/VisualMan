@@ -47,10 +47,10 @@ extension TechnicolorGasRenderer {
     return levels
   }
 
-  func projectPressureMultigrid(encoder: GPUComputeEncoder, cycles: Int) {
+  func projectPressureMultigrid(encoder: GPUComputeEncoder, cycles: Int, expansion: GPUBufferAddress) {
     let coarsest = mgPressure.count - 1
     guard coarsest > 0 else {
-      projectPressureDirect(encoder: encoder)
+      projectPressureDirect(encoder: encoder, expansion: expansion)
       return
     }
 
@@ -58,6 +58,7 @@ extension TechnicolorGasRenderer {
     for cycle in 0..<cycles {
       if cycle == 0 {
         encoder.setComputePipelineState(pipelines.mgDescendDivergence)
+        argumentTable.setAddress(expansion, index: 0)
         argumentTable.setTexture(velocityA, index: 0)
       } else {
         encoder.setComputePipelineState(pipelines.mgDescend)
@@ -101,8 +102,9 @@ extension TechnicolorGasRenderer {
     }
   }
 
-  private func projectPressureDirect(encoder: GPUComputeEncoder) {
+  private func projectPressureDirect(encoder: GPUComputeEncoder, expansion: GPUBufferAddress) {
     encoder.setComputePipelineState(pipelines.divergenceRHS)
+    argumentTable.setAddress(expansion, index: 0)
     argumentTable.setTexture(velocityA, index: 0)
     argumentTable.setTexture(mgRHS[0], index: 1)
     dispatchGrid(encoder: encoder)

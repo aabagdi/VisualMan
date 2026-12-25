@@ -119,8 +119,8 @@ extension TechnicolorGasRenderer {
     vortexFlowA = textures.vortexFlowA
     vortexFlowB = textures.vortexFlowB
     vortexField = textures.vortexField
-    cloudBillowA = textures.cloudBillowA
-    cloudBillowB = textures.cloudBillowB
+    turbulence = textures.turbulence
+    cloudBillow = textures.cloudBillow
     cloudDensity = textures.cloudDensity
     cloudLight = textures.cloudLight
     mgPressure = textures.mgPressure
@@ -159,8 +159,8 @@ extension TechnicolorGasRenderer {
      dyeA, dyeB, dyeC, dye0, dyeSoft, dyePsiA, dyePsiB, dyePhiA, dyePhiB,
      bloomA, bloomB, bloomMidA, bloomLoA, halationA, halationB,
      psiA, psiB, flowMapStartVelocity,
-     dyeVelocityA, dyeVelocityB, vortexFlowA, vortexFlowB, vortexField,
-     cloudBillowA, cloudBillowB, cloudLight]
+     dyeVelocityA, dyeVelocityB, vortexFlowA, vortexFlowB, vortexField, turbulence.front, turbulence.back,
+     cloudBillow.front, cloudBillow.back, cloudLight]
     + cloudDensity + mgPressure + mgCorrected + mgRHS
   }
 }

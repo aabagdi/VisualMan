@@ -51,6 +51,7 @@ extension TechnicolorGasRenderer {
 
   private func resetFlowStats() {
     memset(stretchStatsBuffer.contents(), 0, stretchStatsBuffer.length)
+    swirls.reset()
     lastStretchedFraction = 0
     lastFastFraction = 0
     lastDyeStrayFraction = 0

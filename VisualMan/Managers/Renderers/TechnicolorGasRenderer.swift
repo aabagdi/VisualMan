@@ -18,18 +18,19 @@ import QuartzCore
 struct SplatParams {
   var position: SIMD2<Float>
   var radius: Float
-  var padding: Float = 0
+  var clearing: Float = 0
   var value: SIMD3<Float>
   var weight: Float = 0
   var clumpOffset: SIMD2<Float> = .zero
   var clumpValue: SIMD3<Float> = .zero
 
   init(position: SIMD2<Float>, value: SIMD3<Float>, radius: Float, weight: Float = 0,
-       clumpOffset: SIMD2<Float> = .zero, clumpValue: SIMD3<Float> = .zero) {
+       clearing: Float = 0, clumpOffset: SIMD2<Float> = .zero, clumpValue: SIMD3<Float> = .zero) {
     self.position = position
     self.value = value
     self.radius = radius
     self.weight = weight
+    self.clearing = clearing
     self.clumpOffset = clumpOffset
     self.clumpValue = clumpValue
   }
@@ -85,6 +86,11 @@ struct CloudUniforms {
   var thickness: Float
   var vortexLift: Float
   var vortexPresence: Float
+  var lobes: Float
+  var lobeScale: Float
+  var lobeRoll: Float
+  var lobeGrip: Float
+  var lobeHeight: Float
 }
 
 struct DyeMapUniforms {
@@ -154,8 +160,8 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   var vortexFlowA: MTLTexture
   var vortexFlowB: MTLTexture
   var vortexField: MTLTexture
-  var cloudBillowA: MTLTexture
-  var cloudBillowB: MTLTexture
+  var turbulence: TexturePair
+  var cloudBillow: TexturePair
   var cloudDensity: [MTLTexture]
   var cloudLight: MTLTexture
 
@@ -167,7 +173,7 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   let technicolorGrain: MTLTexture
 
   let stretchStatsBuffer: MTLBuffer
-  static let stretchStatsStride: Int = 32
+  static let stretchStatsStride: Int = 32 + 16 * swirlCount
   var lastStretchedFraction: Float = 0
   var lastFastFraction: Float = 0
   var lastDyeStrayFraction: Float = 0
@@ -192,15 +198,12 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
   var frameClock: () -> CFTimeInterval = { CACurrentMediaTime() }
   private var smoothedBass: Float = 0
   private var smoothedMid: Float = 0
-  var bassEnvelope: Float = 0
-  var midEnvelope: Float = 0
-  var highEnvelope: Float = 0
-  var bassFast: Float = 0
-  var midFast: Float = 0
-  var highFast: Float = 0
-  var bassBurst: Float = 0
-  var midBurst: Float = 0
-  var highBurst: Float = 0
+  var bassBand = BandDynamics()
+  var midBand = BandDynamics()
+  var highBand = BandDynamics()
+  var expansionSources: [SIMD4<Float>] = []
+  var freshSources: [SIMD4<Float>] = []
+  var swirls = SwirlField()
   var dynamicsWarm: Bool = false
   var lastExcitement: Float = 0
   var wobblePhase: Float = 0
@@ -304,8 +307,8 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
     self.vortexFlowA = textures.vortexFlowA
     self.vortexFlowB = textures.vortexFlowB
     self.vortexField = textures.vortexField
-    self.cloudBillowA = textures.cloudBillowA
-    self.cloudBillowB = textures.cloudBillowB
+    self.turbulence = textures.turbulence
+    self.cloudBillow = textures.cloudBillow
     self.cloudDensity = textures.cloudDensity
     self.cloudLight = textures.cloudLight
     self.mgPressure = textures.mgPressure

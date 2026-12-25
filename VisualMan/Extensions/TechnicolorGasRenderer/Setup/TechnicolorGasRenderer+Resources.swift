@@ -68,6 +68,19 @@ extension TechnicolorGasRenderer {
                      technicolorGrain: technicolorGrain,
                      stretchStatsBuffer: stretchStatsBuffer)
   }
+
+  func configureResidencySet() {
+    packedVelocityViews = Self.makePackedVelocityViews([velocityA, velocityB, flowMapStartVelocity])
+    for tex in residentSimulationTextures { residencySet.addAllocation(tex) }
+    residencySet.addAllocation(technicolorLUT)
+    residencySet.addAllocation(technicolorGrain)
+    residencySet.addAllocation(stretchStatsBuffer)
+    for buf in uniformBuffers { residencySet.addAllocation(buf) }
+
+    residencySet.commit()
+
+    commandQueue.addResidencySet(residencySet)
+  }
 }
 
 #endif

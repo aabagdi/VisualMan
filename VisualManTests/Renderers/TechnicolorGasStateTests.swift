@@ -140,7 +140,7 @@ extension BaseSuite {
         renderer.injectAudioSplats(encoder: $0, bass: 0.9, mid: 0.2, high: 0.1, suppressed: true)
       }
       #expect(renderer.lastExcitement > 0.9)
-      #expect(renderer.bassBurst > 1)
+      #expect(renderer.bassBand.burst > 1)
     }
 
     @Test func flowMapReinitFollowsStretchWithinItsInterval() async throws {
@@ -192,21 +192,21 @@ extension BaseSuite {
       let renderer = try await TechnicolorGasRendererHarness().renderer
       renderer.frameDt = 1.0 / 60.0
       renderer.stepSinceReinit = 0
-      renderer.bassEnvelope = 0
-      renderer.midEnvelope = 0
-      renderer.highEnvelope = 0
+      renderer.bassBand.envelope = 0
+      renderer.midBand.envelope = 0
+      renderer.highBand.envelope = 0
       let quiet = renderer.advanceBuoyancy()
       let step = renderer.frameDt * TechnicolorGasRenderer.advectionTimeScale
       #expect(abs(quiet.x - step * TechnicolorGasRenderer.buoyancyStrength) < 1e-5)
       #expect(quiet.y == TechnicolorGasRenderer.buoyancySettleSpeed)
       #expect(quiet.z == 0)
 
-      renderer.bassEnvelope = 1
+      renderer.bassBand.envelope = 1
       let loud = renderer.advanceBuoyancy()
       #expect(abs(loud.x - 2 * quiet.x) < 1e-5)
       #expect(abs(loud.z - 2 * step * TechnicolorGasRenderer.vortexConfinement) < 1e-4)
 
-      renderer.bassEnvelope = TechnicolorGasRenderer.vortexConfinementLoudness / 2
+      renderer.bassBand.envelope = TechnicolorGasRenderer.vortexConfinementLoudness / 2
       let soft = renderer.advanceBuoyancy()
       #expect(abs(soft.z - 3 * step * TechnicolorGasRenderer.vortexConfinement / 2) < 1e-4)
     }
