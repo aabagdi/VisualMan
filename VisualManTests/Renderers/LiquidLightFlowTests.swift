@@ -142,7 +142,6 @@ extension BaseSuite {
       let height = 787
       let (phase, scratch) = try harness.makePhaseTextures(width: width, height: height)
       harness.renderer.frameDt = 1.0 / 60.0
-      harness.renderer.pooled = 1
       let stretch: Float = 1.4
       let radius: Float = 24
       let values = (0..<(width * height)).map { index -> Float in
@@ -346,12 +345,12 @@ extension BaseSuite.LiquidLightFlowTests {
     #expect(renderer.twist.swirl == 0)
   }
 
-  @Test func levelDishNeverRunsTheFlow() async throws {
+  @Test func aLevelDishKeepsItsTensionWithoutPooling() async throws {
     let harness = try await LiquidLightRendererHarness()
     harness.renderer.setTilt(SIMD2(0.01, 0.01))
     _ = try harness.renderFrames(5)
     #expect(harness.renderer.slosh == .zero)
-    #expect(harness.renderer.flowTextures == nil)
+    #expect(harness.renderer.flowTextures != nil)
     #expect(!harness.renderer.isPooled)
   }
 

@@ -235,15 +235,16 @@ struct SealedWall {
 };
 
 inline SealedWall sealedWall(float2 p, float2 halfExtent, float radius) {
-  const float turning = 0.20;
-  const float e = 0.004;
   SealedWall wall;
-  wall.share = smoothstep(0.0, turning, wallDistance(p, halfExtent, radius));
-  float right = smoothstep(0.0, turning, wallDistance(p + float2(e, 0.0), halfExtent, radius));
-  float left = smoothstep(0.0, turning, wallDistance(p - float2(e, 0.0), halfExtent, radius));
-  float below = smoothstep(0.0, turning, wallDistance(p + float2(0.0, e), halfExtent, radius));
-  float above = smoothstep(0.0, turning, wallDistance(p - float2(0.0, e), halfExtent, radius));
-  wall.slope = float2(right - left, below - above) / (2.0 * e);
+  float2 sides = p / halfExtent;
+  float across = max(1.0 - sides.x * sides.x, 0.0);
+  float along = max(1.0 - sides.y * sides.y, 0.0);
+  float dish = max(1.0 - dot(p, p) / (radius * radius), 0.0);
+  wall.share = across * along * dish;
+  wall.slope =
+      -2.0
+      * (along * dish * float2(p.x / (halfExtent.x * halfExtent.x), 0.0)
+         + across * dish * float2(0.0, p.y / (halfExtent.y * halfExtent.y)) + across * along * p / (radius * radius));
   wall.close = smoothstep(0.0, 0.05, wallDistance(p, halfExtent, radius));
   return wall;
 }
@@ -278,12 +279,12 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
   float4 result = float4(0.0);
   for (int k = 0; k < 4; k++) {
     float2 tilt = rotate2(params.tilt, LAYER_TILT_ANGLE[k]) * LAYER_TILT_SCALE[k];
-    float2 swirlCoord = p * 1.1 + params.time * 0.03 + float2(3.1, 1.7) * float(k);
+    float2 swirlCoord = p * 2.4 + params.time * 0.08 + float2(3.1, 1.7) * float(k);
     float2 fineCoord = p * 2.6 - params.time * 0.05 + float2(1.3, 6.2) * float(k);
     float strength = params.swirl * LAYER_SWIRL_SCALE[k];
     float2 swirl = (liquidCurl(swirlCoord) + 0.15 * liquidCurl(fineCoord)) * strength;
     float stream = tilt.x * p.y - tilt.y * p.x
-                   + (shaderSimplex2D(swirlCoord) / 1.1 + 0.15 * shaderSimplex2D(fineCoord) / 2.6) * strength;
+                   + (shaderSimplex2D(swirlCoord) / 2.4 + 0.15 * shaderSimplex2D(fineCoord) / 2.6) * strength;
     float2 ambient = wall.share * (tilt + swirl) + stream * float2(wall.slope.y, -wall.slope.x);
     float2 press = p * params.press * LAYER_PRESS_SCALE[k];
 

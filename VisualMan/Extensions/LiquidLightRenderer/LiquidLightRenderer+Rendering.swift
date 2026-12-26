@@ -139,7 +139,7 @@ extension LiquidLightRenderer {
     let lean = SIMD2<Float>(cos(tiltAxis * 0.31 + 1.2), sin(tiltAxis * 0.31 + 1.2))
     let rock = sin(tiltPhase)
     let ambient = 1 - min(1, sloshAmount / Self.ambientYieldTilt)
-    let tilt = (axis * rock * (0.18 + energy * 0.4) + lean * 0.04) * ambient
+    let tilt = (axis * rock * (0.063 + energy * 0.14) + lean * 0.014) * ambient
 
     let pressDelta = audio.x - lastPressBass
     lastPressBass = audio.x
@@ -150,7 +150,7 @@ extension LiquidLightRenderer {
       tilt: tilt,
       frames: frameDt * 60,
       time: time,
-      swirl: 0.04 + audio.y * 0.12,
+      swirl: 0.028 + audio.y * 0.084,
       press: press,
       eps: Self.interfaceEps,
       dishRadius: Self.floorRadius,

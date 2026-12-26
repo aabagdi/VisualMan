@@ -68,6 +68,7 @@ extension LiquidLightRenderer {
   static let flowSpeed: Float = 0.1
   static let pullSeconds: Float = 0.12
   static let cohesionSpeed: Float = 0.15
+  static let calmCohesion: Float = 0.6
   static let cohesionReach: Float = 0.014
   static let flowSoftening: Float = 3.5
   static let carryReach: Float = 0.035
@@ -222,7 +223,7 @@ extension LiquidLightRenderer {
     let size = SIMD2<Float>(Float(simWidth), Float(simHeight))
     let cohesionRadius = Self.cohesionReach * longSide
     let cohesion = Self.cohesionSpeed * longSide / 60 * cohesionRadius * 2.5
-      * max(min(1, pooled / Self.pooledThreshold), stirred * Self.stirCohesion)
+      * max(Self.calmCohesion, min(1, pooled / Self.pooledThreshold), stirred * Self.stirCohesion)
     return LiquidFlowParams(simSize: size,
                             cell: size / SIMD2<Float>(Float(width), Float(height)),
                             pullX: Self.layerWeight * pull.x,
@@ -358,9 +359,7 @@ extension LiquidLightRenderer {
   }
 
   func flowPhase(encoder: GPUComputeEncoder, phase: MTLTexture, scratch: MTLTexture, waves: WaveTextures) {
-    let isStill = slosh == .zero && pooled == 0 && twist.swirl == 0
-      && twist.spin == 0 && pull == .zero && stirred == 0
-    guard !isStill, frameDt > 0, let textures = ensureFlowTextures() else {
+    guard frameDt > 0, let textures = ensureFlowTextures() else {
       flowWarm = false
       return
     }
