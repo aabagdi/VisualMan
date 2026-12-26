@@ -27,17 +27,20 @@ extension TechnicolorGasRenderer {
     argumentTable.setTexture(dst, index: 1)
     argumentTable.setAddress(writeUniform(tapStep), index: 0)
     dispatchGrid(encoder: encoder, width: dst.width, height: dst.height)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
   func smoothDyeVelocity(encoder: GPUComputeEncoder) {
     tentFilter(encoder: encoder, src: velocityA, dst: dyeVelocityA, tapStep: 2)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     tentFilter(encoder: encoder, src: dyeVelocityA, dst: dyeVelocityB, tapStep: Self.dyeVelocitySmoothing)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
   func findVortices(encoder: GPUComputeEncoder) {
     tentFilter(encoder: encoder, src: dyeVelocityB, dst: vortexFlowA, tapStep: 1)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     tentFilter(encoder: encoder, src: vortexFlowA, dst: vortexFlowB, tapStep: 1)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
     let uniforms = VortexUniforms(cells: Float(gridWidth) / Float(vortexField.width),
                                   floor: Self.vortexConfinementFloor,
@@ -48,55 +51,6 @@ extension TechnicolorGasRenderer {
     argumentTable.setTexture(vortexField, index: 1)
     argumentTable.setAddress(writeUniform(uniforms), index: 0)
     dispatchGrid(encoder: encoder, width: vortexField.width, height: vortexField.height)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-  }
-
-  func lightCloud(encoder: GPUComputeEncoder) {
-    let uniforms = CloudUniforms(
-      advectStep: frameDt * Self.advectionTimeScale,
-      regrow: 1 - exp(-frameDt / Self.renderCloudBillowRegrowTime),
-      time: time,
-      billow: Self.renderCloudBillow,
-      billowScale: Self.renderCloudBillowScale,
-      shadow: Self.renderCloudShadow,
-      relief: Self.renderCloudRelief,
-      cavity: Self.renderCloudCavity,
-      ambient: Self.renderCloudAmbient,
-      sun: Self.renderCloudSun,
-      thickness: Self.renderCloudThickness,
-      vortexLift: Self.renderCloudVortexLift,
-      vortexPresence: Self.renderCloudVortexPresence,
-      lobes: Self.renderCloudLobes,
-      lobeScale: Self.renderCloudLobeScale,
-      lobeRoll: Self.renderCloudLobeRoll,
-      lobeGrip: exp(-frameDt / Self.renderCloudLobeSlip),
-      lobeHeight: Self.renderCloudLobeHeight)
-    let uniformsAddress = writeUniform(uniforms)
-
-    encoder.setComputePipelineState(pipelines.cloudDensity)
-    argumentTable.setTexture(dyeA, index: 0)
-    argumentTable.setTexture(dyeVelocityB, index: 1)
-    argumentTable.setTexture(cloudBillow.front, index: 2)
-    argumentTable.setTexture(cloudBillow.back, index: 3)
-    argumentTable.setTexture(cloudDensity[0], index: 4)
-    argumentTable.setTexture(vortexField, index: 5)
-    argumentTable.setTexture(turbulence.front, index: 6)
-    argumentTable.setAddress(uniformsAddress, index: 0)
-    dispatchGrid(encoder: encoder, width: cloudDensity[0].width, height: cloudDensity[0].height)
-    cloudBillow.flip()
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-
-    for level in 1..<cloudDensity.count {
-      tentFilter(encoder: encoder, src: cloudDensity[level - 1], dst: cloudDensity[level], tapStep: 1)
-    }
-
-    encoder.setComputePipelineState(pipelines.cloudLight)
-    for (index, texture) in cloudDensity.enumerated() {
-      argumentTable.setTexture(texture, index: index)
-    }
-    argumentTable.setTexture(cloudLight, index: cloudDensity.count)
-    argumentTable.setAddress(uniformsAddress, index: 0)
-    dispatchGrid(encoder: encoder, width: cloudLight.width, height: cloudLight.height)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
@@ -114,10 +68,10 @@ extension TechnicolorGasRenderer {
   func covectorPullback(encoder: GPUComputeEncoder,
                         psi: MTLTexture,
                         dissipation: Float,
-                        statsAddress: GPUBufferAddress,
+                        statsAddress: GPUBufferAddress?,
                         span: Float,
                         forces: SIMD4<Float> = .zero) {
-    encoder.setComputePipelineState(pipelines.covectorPullback)
+    encoder.setComputePipelineState(statsAddress == nil ? pipelines.covectorPredict : pipelines.covectorPullback)
     argumentTable.setTexture(psi, index: 0)
     argumentTable.setTexture(flowMapStartVelocity, index: 1)
     argumentTable.setTexture(velocityB, index: 2)
@@ -126,10 +80,12 @@ extension TechnicolorGasRenderer {
     argumentTable.setTexture(turbulence.front, index: 5)
     let dragPerSpeed = Self.plumeReach > 0 ? span / (gridScale * Self.plumeReach) : 0
     argumentTable.setAddress(writeUniform(SIMD4<Float>(dissipation, dragPerSpeed, span, 0)), index: 0)
-    argumentTable.setAddress(statsAddress, index: 1)
-    argumentTable.setAddress(writeUniform(Self.flowMapStretchThreshold), index: 2)
     argumentTable.setAddress(writeUniform(Self.maxSpeed), index: 3)
-    argumentTable.setAddress(writeUniform(forces), index: 4)
+    if let statsAddress {
+      argumentTable.setAddress(statsAddress, index: 1)
+      argumentTable.setAddress(writeUniform(Self.flowMapStretchThreshold), index: 2)
+      argumentTable.setAddress(writeUniform(forces), index: 4)
+    }
     dispatchGrid(encoder: encoder)
   }
 
@@ -138,7 +94,7 @@ extension TechnicolorGasRenderer {
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
     covectorPullback(encoder: encoder, psi: psiB, dissipation: dissipation,
-                     statsAddress: currentStretchStatsAddress + 8,
+                     statsAddress: nil,
                      span: stepSinceReinit + 0.5 * frameDt * Self.advectionTimeScale)
     swap(&velocityA, &velocityB)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
@@ -336,16 +292,19 @@ extension TechnicolorGasRenderer {
     advectPsi(encoder: encoder)
     swap(&psiA, &psiB)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+    gpuMark(encoder, .afterFlowTrace)
 
     let forces = advanceBuoyancy()
     covectorPullback(encoder: encoder, psi: psiA, dissipation: dissipation,
                      statsAddress: currentStretchStatsAddress, span: stepSinceReinit, forces: forces)
     swap(&velocityA, &velocityB)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+    gpuMark(encoder, .afterPullback)
 
     injectAudioSplats(encoder: encoder, bass: bass, mid: mid, high: high, suppressed: suppress)
+    gpuMark(encoder, .afterSplats)
     driveSwirls(encoder: encoder)
-    gpuMark(encoder, .afterFlowStep)
+    gpuMark(encoder, .afterSwirls)
 
     projectPressure(encoder: encoder, multigridCycles: Self.multigridFinalCycles, expands: true)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
@@ -373,14 +332,9 @@ extension TechnicolorGasRenderer {
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     gpuMark(encoder, .afterDyeDiffuse)
 
-    runBloomPasses(encoder: encoder, bass: bass, mid: mid)
-    gpuMark(encoder, .afterBloom)
-    runHalationPasses(encoder: encoder, history: historyIn)
-    gpuMark(encoder, .afterHalation)
-    lightCloud(encoder: encoder)
-    gpuMark(encoder, .afterCloud)
+    runFilmPasses(encoder: encoder, bass: bass, mid: mid, history: historyIn)
+    gpuMark(encoder, .afterFilm)
 
-    softenDye(encoder: encoder)
     render(encoder: encoder, historyIn: historyIn, historyOut: historyOut)
     gpuMark(encoder, .afterRender)
   }

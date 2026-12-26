@@ -11,8 +11,9 @@ import os
 
 extension TechnicolorGasRenderer {
   enum GPUMark: Int, CaseIterable {
-    case frameStart, afterPredictorTrace, afterPredictorProjection, afterFlowStep, afterProjection,
-         afterVortices, afterDyeMap, afterDyeDiffuse, afterBloom, afterHalation, afterCloud, afterRender
+    case frameStart, afterPredictorTrace, afterPredictorProjection, afterFlowTrace, afterPullback,
+         afterSplats, afterSwirls, afterProjection,
+         afterVortices, afterDyeMap, afterDyeDiffuse, afterFilm, afterRender
   }
 
   func gpuMark(_ encoder: GPUComputeEncoder, _ mark: GPUMark) {
@@ -112,14 +113,15 @@ extension TechnicolorGasRenderer {
       func median(_ samples: [Double]) -> Double { samples.sorted()[samples.count / 2] }
       let labels: [(GPUMark, String)] = [(.afterPredictorTrace, "predictor trace"),
                                          (.afterPredictorProjection, "predictor projection"),
-                                         (.afterFlowStep, "flow step"),
+                                         (.afterFlowTrace, "flow trace"),
+                                         (.afterPullback, "pullback"),
+                                         (.afterSplats, "splats"),
+                                         (.afterSwirls, "swirls"),
                                          (.afterProjection, "projection"),
                                          (.afterVortices, "dye velocity + vortices"),
                                          (.afterDyeMap, "dye map"),
                                          (.afterDyeDiffuse, "dye diffuse"),
-                                         (.afterBloom, "bloom"),
-                                         (.afterHalation, "halation"),
-                                         (.afterCloud, "cloud lighting"),
+                                         (.afterFilm, "bloom + halation + cloud"),
                                          (.afterRender, "render")]
       let parts = labels.map { "\($0.1) \(f(median(passSamples[$0.0.rawValue])))" }
         .joined(separator: "  ")

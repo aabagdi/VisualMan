@@ -21,6 +21,7 @@ extension TechnicolorGasRenderer {
     let residencySet: GPUResidencySet
     let technicolorLUT: MTLTexture
     let technicolorGrain: MTLTexture
+    let clumpNoise: MTLTexture
     let stretchStatsBuffer: MTLBuffer
   }
 
@@ -48,7 +49,8 @@ extension TechnicolorGasRenderer {
     guard let textures = createTextures(device: device, width: initialGrid, height: initialGrid),
           let residencySet = createResidencySet(device: device),
           let technicolorLUT = createTechnicolorLUT(device: device),
-          let technicolorGrain = createTechnicolorGrain(device: device) else { return nil }
+          let technicolorGrain = createTechnicolorGrain(device: device),
+          let clumpNoise = createClumpNoise(device: device) else { return nil }
     guard let stretchStatsBuffer = device.makeBuffer(
       length: stretchStatsStride * Int(maxFramesInFlight),
       options: .storageModeShared) else { return nil }
@@ -66,7 +68,24 @@ extension TechnicolorGasRenderer {
                      residencySet: residencySet,
                      technicolorLUT: technicolorLUT,
                      technicolorGrain: technicolorGrain,
+                     clumpNoise: clumpNoise,
                      stretchStatsBuffer: stretchStatsBuffer)
+  }
+
+  static func createClumpNoise(device: MTLDevice) -> MTLTexture? {
+    let desc = MTLTextureDescriptor.texture2DDescriptor(
+      pixelFormat: .r16Float, width: 512, height: 512, mipmapped: false)
+    desc.usage = [.shaderRead, .shaderWrite]
+    desc.storageMode = .private
+    let texture = device.makeTexture(descriptor: desc)
+    texture?.label = "Emitter clump noise"
+    return texture
+  }
+
+  func bakeClumpNoise(encoder: GPUComputeEncoder) {
+    encoder.setComputePipelineState(pipelines.bakeClumpNoise)
+    argumentTable.setTexture(clumpNoise, index: 0)
+    dispatchGrid(encoder: encoder, width: clumpNoise.width, height: clumpNoise.height)
   }
 
   func configureResidencySet() {
@@ -74,6 +93,7 @@ extension TechnicolorGasRenderer {
     for tex in residentSimulationTextures { residencySet.addAllocation(tex) }
     residencySet.addAllocation(technicolorLUT)
     residencySet.addAllocation(technicolorGrain)
+    residencySet.addAllocation(clumpNoise)
     residencySet.addAllocation(stretchStatsBuffer)
     for buf in uniformBuffers { residencySet.addAllocation(buf) }
 

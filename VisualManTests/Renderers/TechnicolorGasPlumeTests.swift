@@ -41,6 +41,20 @@ extension BaseSuite.TechnicolorGasSimulationTests {
     #expect(harness.rms(still) < 1e-4)
   }
 
+  @Test func clumpNoiseFillsItsRangeAndTilesWithoutASeam() async throws {
+    let harness = try await TechnicolorGasRendererHarness()
+    let noise = try harness.transfer.floats(of: harness.renderer.clumpNoise)
+    let size = harness.renderer.clumpNoise.width
+    #expect((noise.max() ?? 0) > 0.7 && (noise.min() ?? 0) < -0.7)
+    #expect(abs(noise.reduce(0, +) / Float(noise.count)) < 0.05)
+
+    func steepest(from column: Int, to neighbour: Int) -> Float {
+      (0..<size).map { abs(noise[$0 * size + column] - noise[$0 * size + neighbour]) }.max() ?? 0
+    }
+    let inside = (0..<(size - 1)).map { steepest(from: $0, to: $0 + 1) }.max() ?? 0
+    #expect(steepest(from: size - 1, to: 0) <= inside)
+  }
+
   @Test func freshGasIsTaggedAtThePuffAndAgesAway() async throws {
     let harness = try await TechnicolorGasRendererHarness()
     let renderer = harness.renderer

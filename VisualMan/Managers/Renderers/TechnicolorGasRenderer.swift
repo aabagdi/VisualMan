@@ -6,7 +6,7 @@
 //
 
 enum TechnicolorGasSolver: String, CaseIterable {
-  case pressureMultigrid = "V-grid solver (more realistic)"
+  case pressureMultigrid = "Multigrid solver (more realistic)"
   case jacobi = "Jacobi solver (more efficient)"
 }
 
@@ -34,13 +34,6 @@ struct SplatParams {
     self.clumpOffset = clumpOffset
     self.clumpValue = clumpValue
   }
-}
-
-struct SplatBatchParams {
-  var velocityMode: UInt32
-  var clumping: Float
-  var clumpScale: Float
-  var clumpHue: Float
 }
 
 struct FrameUniforms {
@@ -171,6 +164,7 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
 
   let technicolorLUT: MTLTexture
   let technicolorGrain: MTLTexture
+  let clumpNoise: MTLTexture
 
   let stretchStatsBuffer: MTLBuffer
   static let stretchStatsStride: Int = 32 + 16 * swirlCount
@@ -315,7 +309,7 @@ final class TechnicolorGasRenderer: MetalVisualizerRenderer {
     self.mgCorrected = textures.mgCorrected
     self.mgRHS = textures.mgRHS
     self.technicolorLUT = resources.technicolorLUT
-    self.technicolorGrain = resources.technicolorGrain
+    (technicolorGrain, clumpNoise) = (resources.technicolorGrain, resources.clumpNoise)
     self.stretchStatsBuffer = resources.stretchStatsBuffer
     self.residencySet = resources.residencySet
   }

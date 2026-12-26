@@ -74,7 +74,6 @@ extension TechnicolorGasRenderer {
     argumentTable.setTexture(dyeSoft, index: 1)
     argumentTable.setAddress(writeUniform(SIMD4<Float>(repeating: 1)), index: 0)
     dispatchGrid(encoder: encoder, width: dyeSoft.width, height: dyeSoft.height)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
   func makeGrainCoverage(fence: UInt64) -> MTLTexture? {
@@ -106,34 +105,25 @@ extension TechnicolorGasRenderer {
   static let technicolorHalation = SIMD4<Float>(
     renderTechnicolorHalation, renderTechnicolorHalationKnee, 0, 0)
 
-  func runHalationPasses(encoder: GPUComputeEncoder, history: MTLTexture) {
-    guard let exposure = taaExposure else { return }
-    let width = (halationA.width + 15) & ~15
-    let height = (halationA.height + 15) & ~15
-    let coverage = SIMD2<Float>(Float(history.width) / Float(4 * exposure.width),
-                                Float(history.height) / Float(4 * exposure.height))
+  static let halationStepCount: Int = 7
 
-    encoder.setComputePipelineState(pipelines.halationSource)
-    argumentTable.setTexture(exposure, index: 0)
-    argumentTable.setTexture(halationA, index: 1)
-    argumentTable.setAddress(frameUniformsAddress, index: 0)
-    argumentTable.setAddress(writeUniform(coverage), index: 1)
-    dispatchGrid(encoder: encoder, width: width, height: height)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-
-    for _ in 0..<3 {
-      encoder.setComputePipelineState(pipelines.blurH)
-      argumentTable.setTexture(halationA, index: 0)
-      argumentTable.setTexture(halationB, index: 1)
-      dispatchGrid(encoder: encoder, width: width, height: height)
-      encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-
-      encoder.setComputePipelineState(pipelines.blurV)
-      argumentTable.setTexture(halationB, index: 0)
+  func encodeHalation(step: Int, encoder: GPUComputeEncoder, history: MTLTexture) {
+    guard step < Self.halationStepCount, let exposure = taaExposure else { return }
+    if step == 0 {
+      let coverage = SIMD2<Float>(Float(history.width) / Float(4 * exposure.width),
+                                  Float(history.height) / Float(4 * exposure.height))
+      encoder.setComputePipelineState(pipelines.halationSource)
+      argumentTable.setTexture(exposure, index: 0)
       argumentTable.setTexture(halationA, index: 1)
-      dispatchGrid(encoder: encoder, width: width, height: height)
-      encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+      argumentTable.setAddress(frameUniformsAddress, index: 0)
+      argumentTable.setAddress(writeUniform(coverage), index: 1)
+    } else {
+      let isHorizontal = !step.isMultiple(of: 2)
+      encoder.setComputePipelineState(isHorizontal ? pipelines.blurH : pipelines.blurV)
+      argumentTable.setTexture(isHorizontal ? halationA : halationB, index: 0)
+      argumentTable.setTexture(isHorizontal ? halationB : halationA, index: 1)
     }
+    dispatchGrid(encoder: encoder, width: (halationA.width + 15) & ~15, height: (halationA.height + 15) & ~15)
   }
 }
 

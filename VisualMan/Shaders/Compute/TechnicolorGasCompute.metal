@@ -92,7 +92,6 @@ struct SplatParams {
 };
 
 struct SplatBatchParams {
-  uint velocityMode;
   float clumping;
   float clumpScale;
   float clumpHue;
@@ -186,78 +185,124 @@ inline float4 subtractPressureGradient(float4 vel, float pC, float pL, float pB,
   return vel;
 }
 
-inline float emitterClumps(float2 p) {
-  return smoothstep(-0.7, 0.7, shaderSimplex2D(p));
+constant int kClumpNoisePeriod = 32;
+
+kernel void fluidBakeClumpNoise(texture2d<float, access::write> noiseOut [[texture(0)]],
+                                uint2 gid [[thread_position_in_grid]]) {
+  const float unskew = 0.211324865405187;
+  float2 skewed = (float2(gid) + 0.5) * float(kClumpNoisePeriod) / float(noiseOut.get_width());
+  int2 cell = int2(floor(skewed));
+  float value = 0.0;
+  for (int j = -1; j <= 2; j++) {
+    for (int i = -1; i <= 2; i++) {
+      int2 corner = cell + int2(i, j);
+      float2 offset = skewed - float2(corner);
+      offset -= (offset.x + offset.y) * unskew;
+      int2 wrapped = corner & (kClumpNoisePeriod - 1);
+      value += shader_os2_contrib(wrapped.x, wrapped.y, offset.x, offset.y);
+    }
+  }
+  noiseOut.write(float4(18.24196194486065 * value, 0, 0, 0), gid);
 }
 
-template <typename Field>
-inline void splatBatchInto(Field field, constant SplatParams *splats, uint splatCount, uint2 regionOrigin,
-                           constant SplatBatchParams &batch, uint2 tid) {
+inline float emitterClumps(texture2d<float, access::sample> noise, float2 p) {
+  constexpr sampler tiled(filter::linear, address::repeat);
+  float2 skewed = p + (p.x + p.y) * 0.366025403784439;
+  return smoothstep(-0.7, 0.7, noise.sample(tiled, skewed / float(kClumpNoisePeriod)).r);
+}
+
+constant float kFaintestSplat = 2e-5;
+
+kernel void fluidSplatBatch(texture2d<float, access::read_write> field [[texture(0)]],
+                            texture2d<float, access::sample> clumpNoise [[texture(1)]],
+                            constant SplatParams *splats [[buffer(0)]], constant uint &splatCount [[buffer(1)]],
+                            constant uint2 &regionOrigin [[buffer(2)]], constant SplatBatchParams &batch [[buffer(3)]],
+                            uint2 tid [[thread_position_in_grid]]) {
   uint2 gid = tid + regionOrigin;
-  uint w = field.get_width();
-  uint h = field.get_height();
-  if (gid.x >= w || gid.y >= h) return;
+  if (gid.x >= field.get_width() || gid.y >= field.get_height()) return;
 
   float2 pos = float2(gid) + 0.5;
 
-  float4 current = loadField(field, gid);
+  float4 current = float4(0.0);
   bool anyHit = false;
   for (uint i = 0; i < splatCount; i++) {
     float2 diff = pos - splats[i].position;
     float dist2 = dot(diff, diff);
     float r2 = splats[i].radius * splats[i].radius;
-    if (batch.velocityMode == 2u) {
-      if (dist2 >= r2) continue;
-      anyHit = true;
-      float2 fade = saturate(1.0 - (dist2 - diff + 0.25) / r2);
-      current.xy += splats[i].value.x * float2(-diff.y, diff.x) * fade * fade * fade;
-      continue;
-    }
     if (dist2 >= 6.0 * r2) continue;
+    if (!anyHit) current = field.read(gid);
     anyHit = true;
     float falloff = fast::exp(-dist2 / r2);
-    if (batch.velocityMode != 0u) {
-      float2 faceDist2 = dist2 - diff + 0.25;
-      float2 weight = min(fast::exp(-faceDist2 / r2) * splats[i].value.z, 1.0);
-      current.xy = mix(current.xy, splats[i].value.xy, weight);
+    current *= 1.0 - splats[i].clearing * falloff;
+    float3 richest = max(splats[i].value, splats[i].clumpValue);
+    float strongest = max(max(richest.x, richest.y), max(richest.z, abs(splats[i].weight)));
+    if (strongest * falloff < kFaintestSplat) continue;
+    float2 clumpPos = (pos - splats[i].clumpOffset) * batch.clumpScale;
+    float pattern = emitterClumps(clumpNoise, clumpPos);
+    float fill = 1.0 - batch.clumping * pattern;
+    float lean = smoothstep(0.55, 0.7, pattern) * batch.clumpHue;
+    float3 clumpDye = splats[i].clumpValue;
+    clumpDye -= min(clumpDye.x, min(clumpDye.y, clumpDye.z));
+    float3 dye = mix(splats[i].value, clumpDye, lean);
+    float4 added = current + float4(dye, splats[i].weight) * (falloff * fill);
+    float cap = 1.5 * fill;
+    float3 proportions = clumpDye / max(max(clumpDye.x, max(clumpDye.y, clumpDye.z)), 1e-6);
+    float3 dyeCap = cap * mix(float3(1.0), proportions, lean);
+    current.xyz = max(current.xyz, min(added.xyz, dyeCap));
+    current.w = (splats[i].weight >= 0.0) ? max(current.w, min(added.w, cap)) : min(current.w, max(added.w, -cap));
+  }
+  if (!anyHit) return;
+  current.xyz = min(current.xyz, float3(1.5));
+  current.w = clamp(current.w, -1.5, 1.5);
+  field.write(current, gid);
+}
+
+template <typename Field>
+inline void velocitySplatsInto(Field velocity, Field startVelocity, constant SplatParams *splats, uint splatCount,
+                               uint2 regionOrigin, bool spins, uint2 tid) {
+  uint2 gid = tid + regionOrigin;
+  if (gid.x >= velocity.get_width() || gid.y >= velocity.get_height()) return;
+
+  float2 pos = float2(gid) + 0.5;
+  float2 keep = float2(1.0);
+  float2 push = float2(0.0);
+  bool anyHit = false;
+  for (uint i = 0; i < splatCount; i++) {
+    float2 diff = pos - splats[i].position;
+    float dist2 = dot(diff, diff);
+    float r2 = splats[i].radius * splats[i].radius;
+    if (dist2 >= (spins ? r2 : 6.0 * r2)) continue;
+    anyHit = true;
+    float2 faceDist2 = dist2 - diff + 0.25;
+    if (spins) {
+      float2 fade = saturate(1.0 - faceDist2 / r2);
+      push += splats[i].value.x * float2(-diff.y, diff.x) * fade * fade * fade;
     } else {
-      current *= 1.0 - splats[i].clearing * falloff;
-      float2 clumpPos = (pos - splats[i].clumpOffset) * batch.clumpScale;
-      float pattern = emitterClumps(clumpPos);
-      float fill = 1.0 - batch.clumping * pattern;
-      float lean = smoothstep(0.55, 0.7, pattern) * batch.clumpHue;
-      float3 clumpDye = splats[i].clumpValue;
-      clumpDye -= min(clumpDye.x, min(clumpDye.y, clumpDye.z));
-      float3 dye = mix(splats[i].value, clumpDye, lean);
-      float4 added = current + float4(dye, splats[i].weight) * (falloff * fill);
-      float cap = 1.5 * fill;
-      float3 proportions = clumpDye / max(max(clumpDye.x, max(clumpDye.y, clumpDye.z)), 1e-6);
-      float3 dyeCap = cap * mix(float3(1.0), proportions, lean);
-      current.xyz = max(current.xyz, min(added.xyz, dyeCap));
-      current.w = (splats[i].weight >= 0.0) ? max(current.w, min(added.w, cap)) : min(current.w, max(added.w, -cap));
+      float2 weight = min(fast::exp(-faceDist2 / r2) * splats[i].value.z, 1.0);
+      keep *= 1.0 - weight;
+      push = mix(push, splats[i].value.xy, weight);
     }
   }
   if (!anyHit) return;
-  if (batch.velocityMode == 0u) {
-    current.xyz = min(current.xyz, float3(1.5));
-    current.w = clamp(current.w, -1.5, 1.5);
-  }
-  storeField(field, current, gid);
+  storeField(velocity, float4(loadField(velocity, gid).xy * keep + push, 0.0, 1.0), gid);
+  storeField(startVelocity, float4(loadField(startVelocity, gid).xy * keep + push, 0.0, 1.0), gid);
 }
 
-kernel void fluidSplatBatch(texture2d<float, access::read_write> field [[texture(0)]],
-                            constant SplatParams *splats [[buffer(0)]], constant uint &splatCount [[buffer(1)]],
-                            constant uint2 &regionOrigin [[buffer(2)]], constant SplatBatchParams &batch [[buffer(3)]],
-                            uint2 tid [[thread_position_in_grid]]) {
-  splatBatchInto(field, splats, splatCount, regionOrigin, batch, tid);
+kernel void fluidVelocitySplats(texture2d<float, access::read_write> velocity [[texture(0)]],
+                                texture2d<float, access::read_write> startVelocity [[texture(1)]],
+                                constant SplatParams *splats [[buffer(0)]], constant uint &splatCount [[buffer(1)]],
+                                constant uint2 &regionOrigin [[buffer(2)]], constant uint &spins [[buffer(3)]],
+                                uint2 tid [[thread_position_in_grid]]) {
+  velocitySplatsInto(velocity, startVelocity, splats, splatCount, regionOrigin, spins != 0u, tid);
 }
 
-kernel void fluidSplatBatchPacked(texture2d<uint, access::read_write> field [[texture(0)]],
-                                  constant SplatParams *splats [[buffer(0)]], constant uint &splatCount [[buffer(1)]],
-                                  constant uint2 &regionOrigin [[buffer(2)]],
-                                  constant SplatBatchParams &batch [[buffer(3)]],
-                                  uint2 tid [[thread_position_in_grid]]) {
-  splatBatchInto(field, splats, splatCount, regionOrigin, batch, tid);
+kernel void fluidVelocitySplatsPacked(texture2d<uint, access::read_write> velocity [[texture(0)]],
+                                      texture2d<uint, access::read_write> startVelocity [[texture(1)]],
+                                      constant SplatParams *splats [[buffer(0)]],
+                                      constant uint &splatCount [[buffer(1)]],
+                                      constant uint2 &regionOrigin [[buffer(2)]], constant uint &spins [[buffer(3)]],
+                                      uint2 tid [[thread_position_in_grid]]) {
+  velocitySplatsInto(velocity, startVelocity, splats, splatCount, regionOrigin, spins != 0u, tid);
 }
 
 kernel void fluidTentFilter(texture2d<float, access::sample> src [[texture(0)]],
@@ -1127,6 +1172,95 @@ kernel void fluidPsiAdvect(texture2d<float, access::sample> velocity [[texture(0
   psiOut.write(float4(psiBack, 0, 0), gid);
 }
 
+template <bool corrects>
+inline uint2 covectorPullbackInto(texture2d<float, access::read> psi, texture2d<float, access::sample> u0,
+                                  texture2d<float, access::write> uOut, texture2d<float, access::read> dye,
+                                  texture2d<float, access::sample> vortexField,
+                                  texture2d<float, access::sample> turbulence, float4 losses, float stretchThreshold,
+                                  float maxSpeed, float4 forces, uint2 gid) {
+  int w = int(psi.get_width());
+  int h = int(psi.get_height());
+  uint2 tally = uint2(0u);
+  if (int(gid.x) >= w || int(gid.y) >= h) return tally;
+
+  int xL = max(int(gid.x) - 1, 0);
+  int yD = max(int(gid.y) - 1, 0);
+
+  float2 psiL = psi.read(uint2(uint(xL), gid.y)).xy;
+  float2 psiD = psi.read(uint2(gid.x, uint(yD))).xy;
+  float2 psiC = psi.read(gid).xy;
+
+  half2 dpsi_dx = half2(psiC - psiL);
+  half2 dpsi_dy = half2(psiC - psiD);
+
+  {
+    half2 dev_x = dpsi_dx - half2(1, 0);
+    half2 dev_y = dpsi_dy - half2(0, 1);
+    half devX = length(dev_x);
+    half devY = length(dev_y);
+    if (corrects) {
+      int xL2 = max(int(gid.x) - 2, 0);
+      int xR2 = min(int(gid.x) + 2, w - 1);
+      int yD2 = max(int(gid.y) - 2, 0);
+      int yU2 = min(int(gid.y) + 2, h - 1);
+      float2 wx =
+          (psi.read(uint2(uint(xR2), gid.y)).xy - psi.read(uint2(uint(xL2), gid.y)).xy) / float(max(xR2 - xL2, 1));
+      float2 wy =
+          (psi.read(uint2(gid.x, uint(yU2))).xy - psi.read(uint2(gid.x, uint(yD2))).xy) / float(max(yU2 - yD2, 1));
+      float wideDev = max(length(wx - float2(1, 0)), length(wy - float2(0, 1)));
+      tally.x = (wideDev > stretchThreshold) ? 1u : 0u;
+    }
+    if (devX > 0.5h) dpsi_dx = half2(1, 0) + dev_x * (0.5h / devX);
+    if (devY > 0.5h) dpsi_dy = half2(0, 1) + dev_y * (0.5h / devY);
+  }
+
+  constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+  float2 size = float2(float(w), float(h));
+  half2 u0x = half2(sampleFaceVelocity(u0, linearSampler, 0.5 * (psiC + psiL), size));
+  half2 u0y = half2(sampleFaceVelocity(u0, linearSampler, 0.5 * (psiC + psiD), size));
+
+  half2 uh;
+  uh.x = dot(dpsi_dx, u0x);
+  uh.y = dot(dpsi_dy, u0y);
+
+  float calm = min(turbulence.sample(linearSampler, (float2(gid) + 0.5) / size).w * losses.z / 9.0, 0.2);
+  if (calm > 0.002) {
+    float2 posX = 0.5 * (psiC + psiL) + float2(0.5, 0.0);
+    float2 posY = 0.5 * (psiC + psiD) + float2(0.0, 0.5);
+    const float2 arms[4] = { float2(3.0, 0.0), float2(-3.0, 0.0), float2(0.0, 3.0), float2(0.0, -3.0) };
+    half2 mean = half2(0.0h);
+    for (int i = 0; i < 4; i++) {
+      mean.x += half(u0.sample(linearSampler, (posX + arms[i]) / size).x);
+      mean.y += half(u0.sample(linearSampler, (posY + arms[i]) / size).y);
+    }
+    uh += half(calm) * (mean - 4.0h * half2(u0x.x, u0y.y));
+  }
+
+  float2 u = float2(uh) * losses.x;
+  u /= 1.0 + losses.y * fast::length(u);
+  if (gid.x == 0u) u.x = 0;
+  if (gid.y == 0u) u.y = 0;
+
+  if (any(isnan(u)) || any(isinf(u))) u = float2(0);
+  float sp = fast::length(u);
+  tally.y = (sp > 0.5 * maxSpeed) ? 1u : 0u;
+  if (sp > maxSpeed) u *= maxSpeed / sp;
+
+  if (corrects && (forces.x != 0.0 || forces.z != 0.0)) {
+    float2 vortexSize = float2(vortexField.get_width(), vortexField.get_height());
+    float2 push = forces.z * sampleBSpline(vortexField, linearSampler, (float2(gid) + 0.5) / size, vortexSize).xy;
+    if (gid.x > 0u) u.x += push.x;
+    if (gid.y > 0u) {
+      float settle = 1.0 - saturate(fast::length(u) / forces.y);
+      float weight = 0.5 * (dye.read(gid).w + dye.read(uint2(gid.x, gid.y - 1u)).w);
+      u.y += forces.x * weight * settle + push.y;
+    }
+  }
+
+  uOut.write(float4(u, 0, 0), gid);
+  return tally;
+}
+
 kernel void fluidCovectorPullback(texture2d<float, access::read> psi [[texture(0)]],
                                   texture2d<float, access::sample> u0 [[texture(1)]],
                                   texture2d<float, access::write> uOut [[texture(2)]],
@@ -1137,98 +1271,28 @@ kernel void fluidCovectorPullback(texture2d<float, access::read> psi [[texture(0
                                   constant float &stretchThreshold [[buffer(2)]],
                                   constant float &maxSpeed [[buffer(3)]], constant float4 &forces [[buffer(4)]],
                                   uint2 gid [[thread_position_in_grid]]) {
-  int w = int(psi.get_width());
-  int h = int(psi.get_height());
-  bool inBounds = int(gid.x) < w && int(gid.y) < h;
-  uint stretched = 0u;
-  uint fast = 0u;
+  uint2 tally = covectorPullbackInto<true>(psi, u0, uOut, dye, vortexField, turbulence, losses, stretchThreshold,
+                                           maxSpeed, forces, gid);
 
-  if (inBounds) {
-    int xL = max(int(gid.x) - 1, 0);
-    int yD = max(int(gid.y) - 1, 0);
-
-    float2 psiL = psi.read(uint2(uint(xL), gid.y)).xy;
-    float2 psiD = psi.read(uint2(gid.x, uint(yD))).xy;
-    float2 psiC = psi.read(gid).xy;
-
-    half2 dpsi_dx = half2(psiC - psiL);
-    half2 dpsi_dy = half2(psiC - psiD);
-
-    {
-      half2 dev_x = dpsi_dx - half2(1, 0);
-      half2 dev_y = dpsi_dy - half2(0, 1);
-      half devX = length(dev_x);
-      half devY = length(dev_y);
-      {
-        int xL2 = max(int(gid.x) - 2, 0);
-        int xR2 = min(int(gid.x) + 2, w - 1);
-        int yD2 = max(int(gid.y) - 2, 0);
-        int yU2 = min(int(gid.y) + 2, h - 1);
-        float2 wx =
-            (psi.read(uint2(uint(xR2), gid.y)).xy - psi.read(uint2(uint(xL2), gid.y)).xy) / float(max(xR2 - xL2, 1));
-        float2 wy =
-            (psi.read(uint2(gid.x, uint(yU2))).xy - psi.read(uint2(gid.x, uint(yD2))).xy) / float(max(yU2 - yD2, 1));
-        float wideDev = max(length(wx - float2(1, 0)), length(wy - float2(0, 1)));
-        stretched = (wideDev > stretchThreshold) ? 1u : 0u;
-      }
-      if (devX > 0.5h) dpsi_dx = half2(1, 0) + dev_x * (0.5h / devX);
-      if (devY > 0.5h) dpsi_dy = half2(0, 1) + dev_y * (0.5h / devY);
-    }
-
-    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
-    float2 size = float2(float(w), float(h));
-    half2 u0x = half2(sampleFaceVelocity(u0, linearSampler, 0.5 * (psiC + psiL), size));
-    half2 u0y = half2(sampleFaceVelocity(u0, linearSampler, 0.5 * (psiC + psiD), size));
-
-    half2 uh;
-    uh.x = dot(dpsi_dx, u0x);
-    uh.y = dot(dpsi_dy, u0y);
-
-    float calm = min(turbulence.sample(linearSampler, (float2(gid) + 0.5) / size).w * losses.z / 9.0, 0.2);
-    if (calm > 0.002) {
-      float2 posX = 0.5 * (psiC + psiL) + float2(0.5, 0.0);
-      float2 posY = 0.5 * (psiC + psiD) + float2(0.0, 0.5);
-      const float2 arms[4] = { float2(3.0, 0.0), float2(-3.0, 0.0), float2(0.0, 3.0), float2(0.0, -3.0) };
-      half2 mean = half2(0.0h);
-      for (int i = 0; i < 4; i++) {
-        mean.x += half(u0.sample(linearSampler, (posX + arms[i]) / size).x);
-        mean.y += half(u0.sample(linearSampler, (posY + arms[i]) / size).y);
-      }
-      uh += half(calm) * (mean - 4.0h * half2(u0x.x, u0y.y));
-    }
-
-    float2 u = float2(uh) * losses.x;
-    u /= 1.0 + losses.y * fast::length(u);
-    if (gid.x == 0u) u.x = 0;
-    if (gid.y == 0u) u.y = 0;
-
-    if (any(isnan(u)) || any(isinf(u))) u = float2(0);
-    float sp = fast::length(u);
-    fast = (sp > 0.5 * maxSpeed) ? 1u : 0u;
-    if (sp > maxSpeed) u *= maxSpeed / sp;
-
-    if (forces.x != 0.0 || forces.z != 0.0) {
-      float2 vortexSize = float2(vortexField.get_width(), vortexField.get_height());
-      float2 push = forces.z * sampleBSpline(vortexField, linearSampler, (float2(gid) + 0.5) / size, vortexSize).xy;
-      if (gid.x > 0u) u.x += push.x;
-      if (gid.y > 0u) {
-        float settle = 1.0 - saturate(fast::length(u) / forces.y);
-        float weight = 0.5 * (dye.read(gid).w + dye.read(uint2(gid.x, gid.y - 1u)).w);
-        u.y += forces.x * weight * settle + push.y;
-      }
-    }
-
-    uOut.write(float4(u, 0, 0), gid);
-  }
-
-  uint groupStretched = simdCount(stretched != 0u);
+  uint groupStretched = simdCount(tally.x != 0u);
   if (simd_is_first() && groupStretched > 0u) {
     atomic_fetch_add_explicit(stats, groupStretched, memory_order_relaxed);
   }
-  uint groupFast = simdCount(fast != 0u);
+  uint groupFast = simdCount(tally.y != 0u);
   if (simd_is_first() && groupFast > 0u) {
     atomic_fetch_add_explicit(stats + 1, groupFast, memory_order_relaxed);
   }
+}
+
+kernel void fluidCovectorPredict(texture2d<float, access::read> psi [[texture(0)]],
+                                 texture2d<float, access::sample> u0 [[texture(1)]],
+                                 texture2d<float, access::write> uOut [[texture(2)]],
+                                 texture2d<float, access::read> dye [[texture(3)]],
+                                 texture2d<float, access::sample> vortexField [[texture(4)]],
+                                 texture2d<float, access::sample> turbulence [[texture(5)]],
+                                 constant float4 &losses [[buffer(0)]], constant float &maxSpeed [[buffer(3)]],
+                                 uint2 gid [[thread_position_in_grid]]) {
+  covectorPullbackInto<false>(psi, u0, uOut, dye, vortexField, turbulence, losses, 0.0, maxSpeed, float4(0.0), gid);
 }
 
 kernel void fluidClearRGBA(texture2d<float, access::write> t [[texture(0)]], uint2 gid [[thread_position_in_grid]]) {

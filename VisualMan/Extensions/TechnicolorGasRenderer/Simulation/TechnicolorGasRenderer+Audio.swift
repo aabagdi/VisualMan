@@ -26,6 +26,12 @@ private struct GasPalette {
   }
 }
 
+struct SplatBatchParams {
+  var clumping: Float
+  var clumpScale: Float
+  var clumpHue: Float
+}
+
 private let bassPalette = GasPalette(dyes: [
   SIMD3<Float>(0.00, 1.00, 1.00),
   SIMD3<Float>(0.00, 1.00, 0.75),
@@ -113,27 +119,18 @@ extension TechnicolorGasRenderer {
     let heldBass = bassBand.puff.held(bass)
     let heldMid = midBand.puff.held(mid)
     let heldHigh = highBand.puff.held(high)
-    if heldBass > 0.01 {
-      collectBassJets(bass: heldBass)
-      flushSplats(encoder: encoder)
-    }
-    if heldMid > 0.01 {
-      collectMidJets(mid: heldMid)
-      flushSplats(encoder: encoder)
-    }
-    if heldHigh > 0.02 {
-      collectHighJets(high: heldHigh)
-      flushSplats(encoder: encoder)
-    }
+    if heldBass > 0.01 { collectBassJets(bass: heldBass) }
+    if heldMid > 0.01 { collectMidJets(mid: heldMid) }
+    if heldHigh > 0.02 { collectHighJets(high: heldHigh) }
+    flushSplats(encoder: encoder)
   }
 
   private func flushSplats(encoder: GPUComputeEncoder) {
     for cluster in splatClusters(forceSplats) {
-      dispatchBatchedSplats(encoder: encoder, texture: velocityA, cluster: cluster, mode: .push)
-      dispatchBatchedSplats(encoder: encoder, texture: flowMapStartVelocity, cluster: cluster, mode: .push)
+      dispatchSplats(encoder: encoder, cluster: cluster, mode: .push)
     }
     for cluster in splatClusters(dyeSplats) {
-      dispatchBatchedSplats(encoder: encoder, texture: dyeA, cluster: cluster, mode: .dye)
+      dispatchSplats(encoder: encoder, cluster: cluster, mode: .dye)
     }
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     forceSplats.removeAll(keepingCapacity: true)
@@ -175,29 +172,34 @@ extension TechnicolorGasRenderer {
     return clusters
   }
 
-  func dispatchBatchedSplats(encoder: GPUComputeEncoder,
-                             texture: MTLTexture,
-                             cluster: SplatCluster,
-                             mode: SplatMode) {
+  func dispatchSplats(encoder: GPUComputeEncoder, cluster: SplatCluster, mode: SplatMode) {
     let regionW = cluster.maxX - cluster.minX
     let regionH = cluster.maxY - cluster.minY
     if regionW <= 0 || regionH <= 0 { return }
 
-    let pass = mode != .dye
-      ? velocityPass(pipelines.splatBatch, packed: pipelines.splatBatchPacked, velocity: texture)
-      : (pipeline: pipelines.splatBatch, texture: texture)
-    encoder.setComputePipelineState(pass.pipeline)
-    argumentTable.setTexture(pass.texture, index: 0)
     argumentTable.setAddress(writeUniformArray(cluster.splats.map(\.params)), index: 0)
     let count = UInt32(cluster.splats.count)
     argumentTable.setAddress(writeUniform(count), index: 1)
     let origin = SIMD2<UInt32>(UInt32(cluster.minX), UInt32(cluster.minY))
     argumentTable.setAddress(writeUniform(origin), index: 2)
-    let batch = SplatBatchParams(velocityMode: mode.rawValue,
-                                 clumping: Self.emitterClumping,
-                                 clumpScale: 1 / (gridScale * Self.emitterClumpSize),
-                                 clumpHue: Self.emitterClumpHue)
-    argumentTable.setAddress(writeUniform(batch), index: 3)
+
+    if mode == .dye {
+      let batch = SplatBatchParams(clumping: Self.emitterClumping,
+                                   clumpScale: 1 / (gridScale * Self.emitterClumpSize),
+                                   clumpHue: Self.emitterClumpHue)
+      encoder.setComputePipelineState(pipelines.splatBatch)
+      argumentTable.setTexture(dyeA, index: 0)
+      argumentTable.setTexture(clumpNoise, index: 1)
+      argumentTable.setAddress(writeUniform(batch), index: 3)
+    } else {
+      let flow = velocityPass(pipelines.velocitySplats, packed: pipelines.velocitySplatsPacked, velocity: velocityA)
+      let start = velocityPass(pipelines.velocitySplats, packed: pipelines.velocitySplatsPacked,
+                               velocity: flowMapStartVelocity)
+      encoder.setComputePipelineState(flow.pipeline)
+      argumentTable.setTexture(flow.texture, index: 0)
+      argumentTable.setTexture(start.texture, index: 1)
+      argumentTable.setAddress(writeUniform(UInt32(mode == .spin ? 1 : 0)), index: 3)
+    }
     dispatchGrid(encoder: encoder, width: regionW, height: regionH)
   }
 

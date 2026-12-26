@@ -10,7 +10,7 @@ import Foundation
 import Metal
 import simd
 
-enum SplatMode: UInt32 {
+enum SplatMode {
   case dye, push, spin
 }
 
@@ -181,8 +181,7 @@ extension TechnicolorGasRenderer {
     }
     guard !spins.isEmpty else { return }
     for cluster in splatClusters(spins, reach: 1) {
-      dispatchBatchedSplats(encoder: encoder, texture: velocityA, cluster: cluster, mode: .spin)
-      dispatchBatchedSplats(encoder: encoder, texture: flowMapStartVelocity, cluster: cluster, mode: .spin)
+      dispatchSplats(encoder: encoder, cluster: cluster, mode: .spin)
     }
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }

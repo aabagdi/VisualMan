@@ -14,13 +14,16 @@ extension TechnicolorGasRenderer {
   struct MissingResource: Error { let name: String }
 
   struct Pipelines {
+    let bakeClumpNoise: MTLComputePipelineState
     let splatBatch: MTLComputePipelineState
+    let velocitySplats: MTLComputePipelineState
     let tentFilter: MTLComputePipelineState
     let cloudDensity: MTLComputePipelineState
     let cloudLight: MTLComputePipelineState
     let psiInit: MTLComputePipelineState
     let psiAdvect: MTLComputePipelineState
     let covectorPullback: MTLComputePipelineState
+    let covectorPredict: MTLComputePipelineState
     let copyRG: MTLComputePipelineState
     let divergence: MTLComputePipelineState
     let jacobiMerged: MTLComputePipelineState
@@ -54,26 +57,27 @@ extension TechnicolorGasRenderer {
     let technicolorBakeLUT: MTLComputePipelineState
     let technicolorBakeGrainCoverage: MTLComputePipelineState
     let technicolorBakeGrain: MTLComputePipelineState
-    let splatBatchPacked: MTLComputePipelineState?
+    let velocitySplatsPacked: MTLComputePipelineState?
     let gradientSubtractPacked: MTLComputePipelineState?
     let mgAscendProjectPacked: MTLComputePipelineState?
     let dyeMapAdvanceUnfiltered: MTLComputePipelineState?
 
     nonisolated init(features: GPUShaderFeatures,
                      make: (String) -> MTLComputePipelineState?) throws(MissingResource) {
-      let packsVelocity = !features.readWritesRG16Float
       func load(_ name: String) throws(MissingResource) -> MTLComputePipelineState {
-        guard let pipeline = make(name) else { throw MissingResource(name: name) }
-        return pipeline
+        if let pipeline = make(name) { pipeline } else { throw MissingResource(name: name) }
       }
 
+      bakeClumpNoise = try load("fluidBakeClumpNoise")
       splatBatch = try load("fluidSplatBatch")
+      velocitySplats = try load("fluidVelocitySplats")
       tentFilter = try load("fluidTentFilter")
       cloudDensity = try load("fluidCloudDensity")
       cloudLight = try load("fluidCloudLight")
       psiInit = try load("fluidPsiInit")
       psiAdvect = try load("fluidPsiAdvect")
       covectorPullback = try load("fluidCovectorPullback")
+      covectorPredict = try load("fluidCovectorPredict")
       copyRG = try load("fluidCopyRG")
       divergence = try load("fluidDivergence")
       jacobiMerged = try load("fluidJacobiMerged")
@@ -107,9 +111,9 @@ extension TechnicolorGasRenderer {
       technicolorBakeLUT = try load("technicolorBakeLUT")
       technicolorBakeGrainCoverage = try load("technicolorBakeGrainCoverage")
       technicolorBakeGrain = try load("technicolorBakeGrain")
-      splatBatchPacked = packsVelocity ? try load("fluidSplatBatchPacked") : nil
-      gradientSubtractPacked = packsVelocity ? try load("fluidGradientSubtractPacked") : nil
-      mgAscendProjectPacked = packsVelocity ? try load("fluidMGAscendProjectPacked") : nil
+      velocitySplatsPacked = features.readWritesRG16Float ? nil : try load("fluidVelocitySplatsPacked")
+      gradientSubtractPacked = features.readWritesRG16Float ? nil : try load("fluidGradientSubtractPacked")
+      mgAscendProjectPacked = features.readWritesRG16Float ? nil : try load("fluidMGAscendProjectPacked")
       dyeMapAdvanceUnfiltered = features.filtersFloat32 ? nil : try load("fluidDyeMapAdvanceUnfiltered")
     }
   }
@@ -321,6 +325,7 @@ extension TechnicolorGasRenderer {
                               depth: Self.technicolorLUTSize),
       threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 4))
 
+    bakeClumpNoise(encoder: encoder)
     if let grainCoverage { bakeGrain(encoder: encoder, coverage: grainCoverage) }
 
     encoder.endEncoding()

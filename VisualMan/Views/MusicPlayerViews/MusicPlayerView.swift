@@ -288,7 +288,7 @@ private struct PlayerControlsLayer: View {
 extension TechnicolorGasSolver {
   var displayName: LocalizedStringResource {
     switch self {
-    case .pressureMultigrid: "V-grid solver (more realistic)"
+    case .pressureMultigrid: "Multigrid solver (more realistic)"
     case .jacobi: "Jacobi solver (more efficient)"
     }
   }

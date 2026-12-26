@@ -9,19 +9,16 @@
 import Metal
 
 extension TechnicolorGasRenderer {
-  func runBloomPasses(encoder: GPUComputeEncoder,
-                      bass: Float,
-                      mid: Float) {
-    bloomThresholdBlurH(encoder: encoder, dst: bloomB, size: Self.bloomSize,
-                        bass: bass, mid: mid)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-    blurBloomV(encoder: encoder, src: bloomB, dst: bloomA, size: Self.bloomSize)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+  static let bloomStepCount: Int = 4
 
-    bloomDownsample(encoder: encoder, src: bloomA, dst: bloomMidA, dstSize: Self.bloomSizeMid)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-    bloomDownsample(encoder: encoder, src: bloomMidA, dst: bloomLoA, dstSize: Self.bloomSizeLo)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+  func encodeBloom(step: Int, encoder: GPUComputeEncoder, bass: Float, mid: Float) {
+    switch step {
+    case 0: bloomThresholdBlurH(encoder: encoder, dst: bloomB, size: Self.bloomSize, bass: bass, mid: mid)
+    case 1: blurBloomV(encoder: encoder, src: bloomB, dst: bloomA, size: Self.bloomSize)
+    case 2: bloomDownsample(encoder: encoder, src: bloomA, dst: bloomMidA, dstSize: Self.bloomSizeMid)
+    case 3: bloomDownsample(encoder: encoder, src: bloomMidA, dst: bloomLoA, dstSize: Self.bloomSizeLo)
+    default: break
+    }
   }
 
   func bloomThresholdBlurH(encoder: GPUComputeEncoder,
