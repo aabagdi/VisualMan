@@ -29,7 +29,7 @@ struct WaveParams {
 };
 
 constant float FILM_DRAG = 0.02;
-constant float LEVEL_RETURN = 0.02;
+constant float LEVEL_RETURN = 0.004;
 constant float STEEP_SMOOTHING = 0.15;
 
 inline float waveOpenness(float2 position, constant WaveParams &params) {
@@ -187,5 +187,5 @@ kernel void liquidWaveSurface(texture2d<float, access::read> waves [[texture(0)]
   float wet = smoothstep(0.05, 0.4, here.x);
   float2 slope = clamp(0.5 * float2(toRight + toLeft, toBelow + toAbove) * wet, -15.0, 15.0);
   surface.write(float4(here.x, slope, clamp(curvature * wet, -1200.0, 1200.0)), gid);
-  drift.write(float4(0.5 * (here.y + left.y), 0.5 * (here.z + above.z), 0.0, 0.0), gid);
+  drift.write(float4(0.5 * (here.y + left.y), 0.5 * (here.z + above.z), here.x, 0.0), gid);
 }

@@ -58,7 +58,7 @@ struct LiquidAdvectParams {
   var swirl: Float
   var press: Float
   var eps: Float
-  var pad0: Float = 0
+  var dishRadius: Float
   var pad1: Float = 0
   var pad2: Float = 0
   var drops: LiquidLightDrops
@@ -85,7 +85,7 @@ struct LiquidFlowParams {
   var cohesion: Float
   var cohesionRadius: Float
   var swirl: Float
-  var pad: Float = 0
+  var restore: Float
 }
 
 struct LiquidWaveParams {

@@ -180,6 +180,18 @@ extension BaseSuite {
       #expect(simd_length(SIMD2(eye.x, eye.y)) < 0.01)
     }
 
+    @Test func aLongerMemoryHoldsTheTilt() {
+      let start = turned(about: SIMD3(0, 1, 0), radians: 0.4)
+      var brief = start
+      var lasting = start
+      for _ in 0..<600 {
+        brief = TiltTracker.advance(eye: brief, rotationRate: .zero, seconds: 1.0 / 60.0)
+        lasting = TiltTracker.advance(eye: lasting, rotationRate: .zero, seconds: 1.0 / 60.0, memorySeconds: 30)
+      }
+      #expect(abs(brief.x) < abs(start.x) * 0.45)
+      #expect(abs(lasting.x) > abs(start.x) * 0.65)
+    }
+
     @Test func screenAxesFollowTheInterfaceOrientation() {
       let eye = SIMD3<Float>(0.2, 0.1, 0.97)
       #expect(TiltTracker.screenTilt(eye: eye, orientation: .portrait) == SIMD2(0.2, -0.1))

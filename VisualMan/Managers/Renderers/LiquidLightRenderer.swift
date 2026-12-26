@@ -234,14 +234,16 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
       phaseCarryOver = nil
     } else if !simValid {
       seedPhase(encoder: encoder, phaseOut: src)
-      encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
       simValid = true
+      rememberVolume(encoder: encoder, phase: src, waves: waves)
     }
 
     stirPhase(encoder: encoder, phase: src, scratch: dst, waves: waves)
     flowPhase(encoder: encoder, phase: src, scratch: dst, waves: waves)
     advectPhase(encoder: encoder, phaseIn: src, phaseOut: dst, audio: audio)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+    swap(&src, &dst)
+    restoreVolume(encoder: encoder, phaseIn: src, phaseOut: dst, waves: waves)
     swap(&src, &dst)
 
     reduceMassMultiplier(encoder: encoder, phase: src)

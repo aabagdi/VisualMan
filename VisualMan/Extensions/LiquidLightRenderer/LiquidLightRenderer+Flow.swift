@@ -23,6 +23,7 @@ extension LiquidLightRenderer {
     let tallyTiles: MTLComputePipelineState
     let tallyTotal: MTLComputePipelineState
     let rebalance: MTLComputePipelineState
+    let restore: MTLComputePipelineState
   }
 
   struct FlowLevel {
@@ -67,13 +68,14 @@ extension LiquidLightRenderer {
   static let cohesionReach: Float = 0.014
   static let flowSoftening: Float = 3.5
   static let flowTallyTile = 32
-  static let flowTallyStride = 2 * MemoryLayout<SIMD4<Float>>.stride
+  static let volumeRestoreRate: Float = 0.02
+  static let flowTallyStride = 3 * MemoryLayout<SIMD4<Float>>.stride
   static let tiltDeadZone: Float = 0.03
   static let ambientYieldTilt: Float = 0.12
   static let maxPull: Float = 0.7
   static let turnDeadZone: Float = 0.12
   static let turnToWake: Float = 0.6
-  static let wakeSeconds: Float = 10
+  static let wakeSeconds: Float = 25
   static let swirlGain: Float = 0.6
   static let swirlSeconds: Float = 1.5
   static let maxSwirl: Float = 2.5
@@ -87,6 +89,7 @@ extension LiquidLightRenderer {
   static let pooledThreshold: Float = 0.25
 
   var usesTilt: Bool { true }
+  var tiltMemorySeconds: Float { 30 }
 
   func setTilt(_ tilt: SIMD2<Float>) {
     deviceTilt = tilt
@@ -222,7 +225,8 @@ extension LiquidLightRenderer {
                             softening: Self.flowSoftening,
                             cohesion: cohesion,
                             cohesionRadius: cohesionRadius,
-                            swirl: twist.swirl / 60)
+                            swirl: twist.swirl / 60,
+                            restore: Self.volumeRestoreRate)
   }
 
   private func flowPass(_ encoder: GPUComputeEncoder, _ pipeline: MTLComputePipelineState,
@@ -328,6 +332,19 @@ extension LiquidLightRenderer {
     tallyVolume(encoder: encoder, phase: scratch, surface: after, slot: 1, params: params)
     argumentTable.setBuffer(flowTallyBuffer, index: 1)
     flowPass(encoder, flowPipelines.rebalance, textures: [scratch, phase], params: params, grid: phase)
+  }
+
+  func rememberVolume(encoder: GPUComputeEncoder, phase: MTLTexture, waves: WaveTextures) {
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+    let params = writeUniform(flowParams(width: waves.now.width, height: waves.now.height, startScale: 1))
+    tallyVolume(encoder: encoder, phase: phase, surface: waves.now, slot: 2, params: params)
+  }
+
+  func restoreVolume(encoder: GPUComputeEncoder, phaseIn: MTLTexture, phaseOut: MTLTexture, waves: WaveTextures) {
+    let params = writeUniform(flowParams(width: waves.now.width, height: waves.now.height, startScale: 1))
+    tallyVolume(encoder: encoder, phase: phaseIn, surface: waves.now, slot: 1, params: params)
+    argumentTable.setBuffer(flowTallyBuffer, index: 1)
+    flowPass(encoder, flowPipelines.restore, textures: [phaseIn, phaseOut], params: params, grid: phaseOut)
   }
 
   func flowPhase(encoder: GPUComputeEncoder, phase: MTLTexture, scratch: MTLTexture, waves: WaveTextures) {

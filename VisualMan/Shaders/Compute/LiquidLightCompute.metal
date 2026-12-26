@@ -36,7 +36,7 @@ struct AdvectParams {
   float swirl;
   float press;
   float eps;
-  float pad0;
+  float dishRadius;
   float pad1;
   float pad2;
   float4 drops[4];
@@ -223,6 +223,31 @@ inline float dropSwellFlow(float dist, float age, float finalRadius, float longS
   return 0.5 * amp * s * fast::exp(-s * s) * 1.65 * envelope;
 }
 
+inline float wallDistance(float2 p, float2 halfExtent, float radius) {
+  float2 edges = halfExtent - abs(p);
+  return min(radius - length(p), min(edges.x, edges.y));
+}
+
+struct SealedWall {
+  float share;
+  float2 slope;
+  float close;
+};
+
+inline SealedWall sealedWall(float2 p, float2 halfExtent, float radius) {
+  const float turning = 0.20;
+  const float e = 0.004;
+  SealedWall wall;
+  wall.share = smoothstep(0.0, turning, wallDistance(p, halfExtent, radius));
+  float right = smoothstep(0.0, turning, wallDistance(p + float2(e, 0.0), halfExtent, radius));
+  float left = smoothstep(0.0, turning, wallDistance(p - float2(e, 0.0), halfExtent, radius));
+  float below = smoothstep(0.0, turning, wallDistance(p + float2(0.0, e), halfExtent, radius));
+  float above = smoothstep(0.0, turning, wallDistance(p - float2(0.0, e), halfExtent, radius));
+  wall.slope = float2(right - left, below - above) / (2.0 * e);
+  wall.close = smoothstep(0.0, 0.05, wallDistance(p, halfExtent, radius));
+  return wall;
+}
+
 kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0)]],
                             texture2d<float, access::write> phaseOut [[texture(1)]],
                             constant AdvectParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
@@ -232,10 +257,11 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
 
   constexpr sampler bilinear(filter::linear, address::mirrored_repeat);
   float2 size = params.simSize;
-  float2 px = float2(gid) + 0.5;
-  float2 uv = px / size;
   float longSide = max(size.x, size.y);
+  float2 px = insideDish(float2(gid) + 0.5, size, params.dishRadius * longSide);
+  float2 uv = px / size;
   float2 p = (uv - 0.5) * size / longSide;
+  SealedWall wall = sealedWall(p, size * 0.5 / longSide, params.dishRadius);
 
   float2 pushVel = float2(0.0);
   for (int i = 0; i < 4; i++) {
@@ -253,9 +279,12 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
   for (int k = 0; k < 4; k++) {
     float2 tilt = rotate2(params.tilt, LAYER_TILT_ANGLE[k]) * LAYER_TILT_SCALE[k];
     float2 swirlCoord = p * 1.1 + params.time * 0.03 + float2(3.1, 1.7) * float(k);
-    float2 swirl =
-        liquidCurl(swirlCoord) + 0.15 * liquidCurl(p * 2.6 - params.time * 0.05 + float2(1.3, 6.2) * float(k));
-    swirl *= params.swirl * LAYER_SWIRL_SCALE[k];
+    float2 fineCoord = p * 2.6 - params.time * 0.05 + float2(1.3, 6.2) * float(k);
+    float strength = params.swirl * LAYER_SWIRL_SCALE[k];
+    float2 swirl = (liquidCurl(swirlCoord) + 0.15 * liquidCurl(fineCoord)) * strength;
+    float stream = tilt.x * p.y - tilt.y * p.x
+                   + (shaderSimplex2D(swirlCoord) / 1.1 + 0.15 * shaderSimplex2D(fineCoord) / 2.6) * strength;
+    float2 ambient = wall.share * (tilt + swirl) + stream * float2(wall.slope.y, -wall.slope.x);
     float2 press = p * params.press * LAYER_PRESS_SCALE[k];
 
     float2 swell = float2(0.0);
@@ -269,7 +298,7 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
       swell += dir * dropSwellFlow(d, st.z, st.x, longSide) * st.w;
     }
 
-    float2 vel = (tilt + swirl) * params.frames + press + pushVel + swell * params.frames;
+    float2 vel = ambient * params.frames + wall.close * (press + pushVel + swell * params.frames);
     float2 srcUV = (px - vel) / size;
     float phi = sampleCatmullRom(phaseIn, bilinear, srcUV, size)[k];
     result[k] = clamp(phi, -1.0, 1.0);
@@ -597,7 +626,7 @@ inline float pooledDepth(float2 p, float2 halfExtent, float radius, float2 slosh
   float2 outward =
       wall == rim ? p / max(length(p), 1e-4) : (edges.x < edges.y ? float2(sign(p.x), 0.0) : float2(0.0, sign(p.y)));
   float pool = max(dot(slosh, outward), 0.0) * fast::exp(-max(wall, 0.0) / WALL_POOL_WIDTH);
-  return clamp(level + WALL_POOL * pool, DISH_FILM_DEPTH, 2.4);
+  return clamp(level + WALL_POOL * pool, DISH_FILM_DEPTH, 2.8);
 }
 
 inline float vnoise(float2 p) {

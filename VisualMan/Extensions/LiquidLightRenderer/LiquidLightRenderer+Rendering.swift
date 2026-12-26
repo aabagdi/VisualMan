@@ -153,6 +153,7 @@ extension LiquidLightRenderer {
       swirl: 0.04 + audio.y * 0.12,
       press: press,
       eps: Self.interfaceEps,
+      dishRadius: Self.apertureRadius,
       drops: LiquidLightDrops(slot0: drops[0], slot1: drops[1], slot2: drops[2], slot3: drops[3]),
       dropState: dropStateUniforms()
     )
@@ -225,7 +226,7 @@ extension LiquidLightRenderer {
     dispatch(encoder, width: output.width, height: output.height)
   }
 
-  static let halogen = SIMD4<Float>(1.0, 0.91, 0.70, 0)
+  static let halogen = SIMD4<Float>(1.0, 0.89, 0.58, 0)
 
   static let plates: [LiquidLightPlate] = [
     LiquidLightPlate(dyeA: SIMD4(0.93, 0.07, 0.09, 0), dyeB: SIMD4(1.0, 0.84, 0.12, 0),

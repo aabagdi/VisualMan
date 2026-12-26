@@ -197,4 +197,36 @@ extension BaseSuite {
   }
 }
 
+extension BaseSuite.LiquidLightSimulationTests {
+  @Test func dyeOutsideTheRimNeverComesIn() async throws {
+    let harness = try await LiquidLightRendererHarness()
+    let renderer = harness.renderer
+    let width = 96
+    let height = 192
+    let (phase, scratch) = try harness.makePhaseTextures(width: width, height: height)
+    renderer.frameDt = 1.0 / 60.0
+    func radius(_ index: Int) -> Float {
+      let offsetX = Float(index % width) + 0.5 - Float(width) / 2
+      let offsetY = Float(index / width) + 0.5 - Float(height) / 2
+      return (offsetX * offsetX + offsetY * offsetY).squareRoot() / Float(height)
+    }
+    let rim = LiquidLightRenderer.apertureRadius
+    let values = (0..<(width * height)).flatMap { index in
+      [Float](repeating: radius(index) > rim + 0.015 ? 1 : -1, count: 4)
+    }
+    try harness.transfer.upload(values, to: phase)
+    renderer.setTilt(SIMD2(0.3, 0.7))
+    var (src, dst) = (phase, scratch)
+    for _ in 0..<240 {
+      try harness.frame {
+        renderer.advectPhase(encoder: $0, phaseIn: src, phaseOut: dst, audio: SIMD3(0.8, 0.8, 0.8))
+      }
+      swap(&src, &dst)
+    }
+    let after = try harness.transfer.floats(of: src)
+    let entered = after.indices.count { radius($0 / 4) < rim && after[$0] > -0.9 }
+    #expect(entered == 0)
+  }
+}
+
 #endif

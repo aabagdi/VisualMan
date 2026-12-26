@@ -92,7 +92,8 @@ extension LiquidLightRenderer {
           let flowAdvect = makePipeline("liquidFlowAdvect"),
           let flowTallyTiles = makePipeline("liquidFlowTallyTiles"),
           let flowTallyTotal = makePipeline("liquidFlowTallyTotal"),
-          let flowRebalance = makePipeline("liquidFlowRebalance") else {
+          let flowRebalance = makePipeline("liquidFlowRebalance"),
+          let flowRestore = makePipeline("liquidFlowRestore") else {
       return nil
     }
     return FlowPipelines(soften: flowSoften, gatherAcross: flowGatherAcross,
@@ -100,7 +101,7 @@ extension LiquidLightRenderer {
                          smooth: flowSmooth, restrict: flowRestrict,
                          prolong: flowProlong, velocity: flowVelocity, advect: flowAdvect,
                          tallyTiles: flowTallyTiles, tallyTotal: flowTallyTotal,
-                         rebalance: flowRebalance)
+                         rebalance: flowRebalance, restore: flowRestore)
   }
 
   static func createArgumentTables(device: MTLDevice) -> [GPUArgumentTable]? {

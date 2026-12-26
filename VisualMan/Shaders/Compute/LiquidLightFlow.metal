@@ -21,7 +21,7 @@ struct FlowParams {
   float cohesion;
   float cohesionRadius;
   float swirl;
-  float pad;
+  float restore;
 };
 
 constant float FLOW_JACOBI = 0.8;
@@ -296,7 +296,8 @@ kernel void liquidFlowAdvect(texture2d<float, access::sample> phaseIn [[texture(
   FlowSample start = sampleFlow(velocityX, velocityY, position, params.cell);
   constexpr sampler smoothly(filter::linear, address::clamp_to_edge);
   float scale = max(params.simSize.x, params.simSize.y) / 60.0;
-  float2 carriedHere = drift.sample(smoothly, position / params.simSize).xy * scale;
+  float3 riding = drift.sample(smoothly, position / params.simSize).xyz;
+  float2 carriedHere = riding.xy * scale;
   float2 upstream = position - 0.5 * params.frames * carriedHere;
   float2 carried = drift.sample(smoothly, upstream / params.simSize).xy * scale;
   float4 result;
@@ -306,12 +307,15 @@ kernel void liquidFlowAdvect(texture2d<float, access::sample> phaseIn [[texture(
     float2 from = position - params.frames * (carried + float2(middle.x[k], middle.y[k]));
     result[k] = sampleCatmullRom(phaseIn, bilinear, from / params.simSize, params.simSize)[k];
   }
+  float drained = (1.0 - smoothstep(0.03, 0.14, riding.z)) * saturate(params.frames / 45.0);
+  result = mix(result, float4(-1.0), drained);
   phaseOut.write(clamp(result, -1.0, 1.0), gid);
 }
 
 struct FlowTally {
   float4 volume;
   float4 interface;
+  float4 capacity;
 };
 
 constant uint FLOW_TALLY_TILE = 32;
@@ -324,7 +328,7 @@ kernel void liquidFlowTallyTiles(texture2d<float, access::read> phase [[texture(
   uint2 start = gid * FLOW_TALLY_TILE;
   uint2 end = min(start + FLOW_TALLY_TILE, size);
   constexpr sampler smoothly(filter::linear, address::clamp_to_edge);
-  FlowTally tally = { float4(0.0), float4(0.0) };
+  FlowTally tally = { float4(0.0), float4(0.0), float4(0.0) };
   for (uint y = start.y; y < end.y; y++) {
     for (uint x = start.x; x < end.x; x++) {
       float4 phi = clamp(phase.read(uint2(x, y)), -1.0, 1.0);
@@ -333,6 +337,7 @@ kernel void liquidFlowTallyTiles(texture2d<float, access::read> phase [[texture(
       depth *= flowOpenness(position, params);
       tally.volume += depth * (1.0 + phi);
       tally.interface += depth * (1.0 - phi * phi);
+      tally.capacity += depth;
     }
   }
   tiles[gid.y * grid.x + gid.x] = tally;
@@ -341,10 +346,11 @@ kernel void liquidFlowTallyTiles(texture2d<float, access::read> phase [[texture(
 kernel void liquidFlowTallyTotal(device const FlowTally *tiles [[buffer(1)]], device FlowTally &total [[buffer(2)]],
                                  constant uint &tileCount [[buffer(0)]], uint tid [[thread_position_in_grid]]) {
   if (tid != 0) return;
-  FlowTally sum = { float4(0.0), float4(0.0) };
+  FlowTally sum = { float4(0.0), float4(0.0), float4(0.0) };
   for (uint i = 0; i < tileCount; i++) {
     sum.volume += tiles[i].volume;
     sum.interface += tiles[i].interface;
+    sum.capacity += tiles[i].capacity;
   }
   total = sum;
 }
@@ -357,6 +363,20 @@ kernel void liquidFlowRebalance(texture2d<float, access::read> phaseIn [[texture
   float4 missing = tallies[0].volume - tallies[1].volume;
   float4 share = clamp(missing / max(tallies[1].interface, 1.0), -0.25, 0.25);
   share *= flowOpenness(float2(gid) + 0.5, params);
+  float4 phi = clamp(phaseIn.read(gid), -1.0, 1.0);
+  phaseOut.write(clamp(phi + share * (1.0 - phi * phi), -1.0, 1.0), gid);
+}
+
+kernel void liquidFlowRestore(texture2d<float, access::read> phaseIn [[texture(0)]],
+                              texture2d<float, access::write> phaseOut [[texture(1)]],
+                              constant FlowParams &params [[buffer(0)]], device const FlowTally *tallies [[buffer(1)]],
+                              uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= phaseOut.get_width() || gid.y >= phaseOut.get_height()) return;
+  FlowTally filled = tallies[2];
+  FlowTally current = tallies[1];
+  float4 target = filled.volume / max(filled.capacity, 1.0) * current.capacity;
+  float4 share = clamp((target - current.volume) / max(current.interface, 1.0), -1.5, 1.5);
+  share *= saturate(params.frames * params.restore);
   float4 phi = clamp(phaseIn.read(gid), -1.0, 1.0);
   phaseOut.write(clamp(phi + share * (1.0 - phi * phi), -1.0, 1.0), gid);
 }

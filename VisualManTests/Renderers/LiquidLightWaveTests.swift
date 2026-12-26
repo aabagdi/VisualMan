@@ -151,7 +151,7 @@ extension BaseSuite {
       renderer.setTurn(DeviceTurn(rate: rate))
       _ = try run(harness, frames: 6, tilting: true)
       let drift = try harness.transfer.floats(of: try #require(renderer.waveTextures).drift)
-      let above = ((grid.height / 2 - 30) * grid.width + grid.width / 2) * 2
+      let above = ((grid.height / 2 - 30) * grid.width + grid.width / 2) * 4
       #expect(drift[above] * rate > 0, "the surface should lag behind the turn")
 
       let spinning = try run(harness, frames: 90, tilting: true)
@@ -159,6 +159,27 @@ extension BaseSuite {
       renderer.setTurn(DeviceTurn())
       let settled = try run(harness, frames: 1200, tilting: true)
       #expect(abs(depth(settled, from: 0.3, to: 0.38) - depth(settled, from: 0, to: 0.1)) < 0.05)
+    }
+
+    @Test func aSharpTiltDrainsTheHighSideAndLevellingRefillsIt() async throws {
+      let harness = try await dish()
+      let renderer = harness.renderer
+      func dryShare(_ heights: [Float]) -> Float {
+        let inside = heights.enumerated().filter { index, _ in
+          let position = SIMD2(Float(index % grid.width) + 0.5, Float(index / grid.width) + 0.5)
+            - SIMD2(Float(grid.width), Float(grid.height)) / 2
+          return (position * position).sum().squareRoot() < 0.39 * Float(grid.height)
+        }
+        return Float(inside.count { $0.element < -0.85 }) / Float(inside.count)
+      }
+      renderer.setTilt(SIMD2(0, 0.7))
+      let held = try run(harness, frames: 300, tilting: true)
+      #expect(dryShare(held) > 0.3, "only \(dryShare(held)) of the dish drained")
+      #expect(abs(mean(held)) < 0.02)
+      renderer.setTilt(.zero)
+      let levelled = try run(harness, frames: 900, tilting: true)
+      #expect(dryShare(levelled) == 0)
+      #expect(abs(mean(levelled)) < 0.02)
     }
 
     @Test func liquidKeepsMovingAfterTheTiltIsReversed() async throws {

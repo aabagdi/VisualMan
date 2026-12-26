@@ -108,7 +108,7 @@ extension BaseSuite {
       let renderer = harness.renderer
       let (phase, scratch) = try harness.makePhaseTextures(width: Self.width, height: Self.height)
       renderer.frameDt = 1.0 / 60.0
-      renderer.setTilt(SIMD2(0, 0.4))
+      renderer.setTilt(SIMD2(0, 0.15))
       try uploadDisc(harness, to: phase, inverted: gap)
       var last = try centreRows(harness, phase, inverted: gap)
       for _ in 0..<4 {
@@ -171,6 +171,37 @@ extension BaseSuite {
       let after = try liquidVolumes(harness, phase)
       for layer in 0..<4 {
         #expect(abs(after[layer] / before[layer] - 1) < 0.05, "layer \(layer): \(before[layer]) -> \(after[layer])")
+      }
+    }
+
+    @Test func eachDyeReturnsToItsOwnShare() async throws {
+      let harness = try await LiquidLightRendererHarness()
+      let renderer = harness.renderer
+      let (phase, scratch) = try harness.makePhaseTextures(width: Self.width, height: Self.height)
+      renderer.frameDt = 1.0 / 60.0
+      try harness.seed(phase)
+      let resting = try #require(renderer.ensureWaveTextures())
+      try harness.frame {
+        let waves = renderer.stepWaves(encoder: $0, textures: resting)
+        renderer.rememberVolume(encoder: $0, phase: phase, waves: waves)
+      }
+      let waves = try #require(renderer.waveTextures)
+      let wanted = try liquidVolumes(harness, phase)
+      let thinned = try harness.transfer.floats(of: phase).map { value in
+        tanh(atanh(min(max(value, -0.99), 0.99)) - 1)
+      }
+      try harness.transfer.upload(thinned, to: phase)
+      let lost = try liquidVolumes(harness, phase)
+      var (src, dst) = (phase, scratch)
+      for _ in 0..<400 {
+        try harness.frame { renderer.restoreVolume(encoder: $0, phaseIn: src, phaseOut: dst, waves: waves) }
+        swap(&src, &dst)
+      }
+      let restored = try liquidVolumes(harness, src)
+      for layer in 0..<4 {
+        #expect(lost[layer] < wanted[layer] * 0.97)
+        #expect(abs(restored[layer] / wanted[layer] - 1) < 0.02,
+                "layer \(layer): \(wanted[layer]) -> \(lost[layer]) -> \(restored[layer])")
       }
     }
 

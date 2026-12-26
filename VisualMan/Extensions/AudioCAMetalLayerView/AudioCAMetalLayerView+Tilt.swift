@@ -29,6 +29,7 @@ extension AudioCAMetalLayerView.Coordinator {
       }
       return
     }
+    tiltTracker.memorySeconds = renderer.tiltMemorySeconds
     tiltTracker.start()
     renderer.setTilt(tiltTracker.update(seconds: seconds, orientation: orientation))
     renderer.setTurn(tiltTracker.turn(orientation: orientation))

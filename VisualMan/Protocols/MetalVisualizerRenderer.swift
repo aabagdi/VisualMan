@@ -35,6 +35,7 @@ protocol MetalVisualizerRenderer: AnyObject {
   func setSimulationDetail(_ detail: Float)
   func setTouches(_ touches: [VisualizerTouch])
   var usesTilt: Bool { get }
+  var tiltMemorySeconds: Float { get }
   func setTilt(_ tilt: SIMD2<Float>)
   func setTurn(_ turn: DeviceTurn)
   func setDisplayDensity(pixelsPerCentimetre: Float)
@@ -50,6 +51,7 @@ extension MetalVisualizerRenderer {
   func setSimulationDetail(_ detail: Float) {}
   func setTouches(_ touches: [VisualizerTouch]) {}
   var usesTilt: Bool { false }
+  var tiltMemorySeconds: Float { TiltTracker.recentreSeconds }
   func setTilt(_ tilt: SIMD2<Float>) {}
   func setTurn(_ turn: DeviceTurn) {}
   func setDisplayDensity(pixelsPerCentimetre: Float) {}

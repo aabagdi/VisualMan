@@ -67,7 +67,7 @@ extension LiquidLightRenderer {
           let lambda = device.makeBuffer(length: stride, options: .storageModePrivate),
           let probe = device.makeBuffer(length: probeSlots * probeCount * stride,
                                         options: .storageModeShared),
-          let flowTally = device.makeBuffer(length: 2 * flowTallyStride, options: .storageModePrivate) else {
+          let flowTally = device.makeBuffer(length: 3 * flowTallyStride, options: .storageModePrivate) else {
       return nil
     }
     tiles.label = "LiquidLight.reduceTiles"

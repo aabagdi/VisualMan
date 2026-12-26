@@ -59,6 +59,7 @@ final class TiltTracker {
   nonisolated static let settledTilt: Float = 0.002
 
   private let source: any TiltMotionSource
+  var memorySeconds: Float = TiltTracker.recentreSeconds
   private var eye = TiltTracker.restEye
   private(set) var isRunning = false
   private var awaitsFirstStep = false
@@ -85,7 +86,7 @@ final class TiltTracker {
     let step = awaitsFirstStep ? 0 : seconds
     awaitsFirstStep = false
     if isRunning, let rate = source.rotationRate {
-      eye = Self.advance(eye: eye, rotationRate: rate, seconds: step)
+      eye = Self.advance(eye: eye, rotationRate: rate, seconds: step, memorySeconds: memorySeconds)
     }
     return Self.screenTilt(eye: eye, orientation: orientation)
   }
@@ -114,9 +115,10 @@ final class TiltTracker {
     return next / length
   }
 
-  nonisolated static func advance(eye: SIMD3<Float>, rotationRate: SIMD3<Float>, seconds: Float) -> SIMD3<Float> {
+  nonisolated static func advance(eye: SIMD3<Float>, rotationRate: SIMD3<Float>, seconds: Float,
+                                  memorySeconds: Float = recentreSeconds) -> SIMD3<Float> {
     var next = eye - simd_cross(rotationRate, eye) * seconds
-    next += (restEye - next) * (1 - exp(-seconds / recentreSeconds))
+    next += (restEye - next) * (1 - exp(-seconds / memorySeconds))
     let length = simd_length(next)
     guard length > 1e-4 else { return restEye }
     return next / length

@@ -41,15 +41,15 @@ extension LiquidLightRenderer {
   }
 
   static let waveSpeed: Float = 0.26
-  static let waveDamping: Float = 0.5
+  static let waveDamping: Float = 0.7
   static let waveSmoothing: Float = 9e-5
-  static let waveLean: Float = 2.0
+  static let waveLean: Float = 4.5
   static let waveImpactDepth: Float = 0.3
   static let waveImpactRadius: Float = 0.012
   static let waveStepLimit: Float = 0.45
   static let waveSpeedLimit: Float = 0.22
   static let calmDepthCap: Float = 1.5
-  static let tiltedDepthCap: Float = 3
+  static let tiltedDepthCap: Float = 4.5
   static let maxWaveSteps = 20
   static let wakeWidth: Float = 1.1
   static let wakeGrip: Float = 14
@@ -75,7 +75,7 @@ extension LiquidLightRenderer {
     }
     guard let firstState = texture(.rgba32Float), let secondState = texture(.rgba32Float),
           let firstSurface = texture(.rgba16Float), let secondSurface = texture(.rgba16Float),
-          let drift = texture(.rg16Float) else { return nil }
+          let drift = texture(.rgba16Float) else { return nil }
     let keepsLiquid = previous.map {
       $0.isStarted && abs(Float($0.simWidth) / Float($0.simHeight) - Float(simWidth) / Float(simHeight)) < 0.02
     } ?? false
@@ -108,7 +108,8 @@ extension LiquidLightRenderer {
     let direction = pull / strength
     let halfExtent = dishExtent * 0.5
     let reach = min(Self.apertureRadius, abs(direction.x) * halfExtent.x + abs(direction.y) * halfExtent.y)
-    return pull * (Self.waveLean / reach)
+    let slope = strength / max(1 - strength * strength, 0.1).squareRoot()
+    return direction * (slope * Self.waveLean / reach)
   }
 
   private func waveParams(cell: SIMD2<Float>, timing: WaveTiming, startsFlat: Bool,
