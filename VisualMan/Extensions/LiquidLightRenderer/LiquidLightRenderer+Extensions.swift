@@ -11,8 +11,9 @@ import os
 
 extension LiquidLightRenderer {
   static let renderScale: Float = 0.75
-  static let apertureRadius: Float = 0.40
-  static let floorRadius: Float = 0.381
+  static let dishZoom: Float = 0.88
+  static let apertureRadius: Float = 0.40 * dishZoom
+  static let floorRadius: Float = 0.381 * dishZoom
   static let simScale: Float = 0.3
 
   static let interfaceEps: Float = 0.775

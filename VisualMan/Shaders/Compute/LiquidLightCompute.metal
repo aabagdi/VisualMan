@@ -76,10 +76,10 @@ struct BlurParams {
 };
 
 constant float SQRT2 = 1.41421356;
-constant float GLASS_WIDTH = 0.026;
+constant float GLASS_WIDTH = 0.026 * DISH_ZOOM;
 constant float BEAD_LIFT = 3.2;
-constant float STAGE_SPILL = 0.022;
-constant float WALL_WIDTH = 0.016;
+constant float STAGE_SPILL = 0.022 * DISH_ZOOM;
+constant float WALL_WIDTH = 0.016 * DISH_ZOOM;
 constant float2 KEY_LIGHT = float2(-0.607, -0.795);
 constant float MENISCUS_LENGTH = 0.010;
 constant float MENISCUS_HEIGHT = 0.18;
@@ -150,8 +150,8 @@ kernel void liquidSimSeed(texture2d<float, access::write> phaseOut [[texture(0)]
   float2 size = float2(w, h);
   float longSide = max(size.x, size.y);
   float2 uv = (float2(gid) + 0.5) / size;
-  float2 p = (uv - 0.5) * size / longSide;
-  float simH = longSide;
+  float2 p = (uv - 0.5) * size / longSide / DISH_ZOOM;
+  float simH = longSide * DISH_ZOOM;
   float eps = params.eps;
 
   SeedLayer a = { 1.3, 0.10, 0.11, 0.55, float2(0.014, 0.038), 0.09, 0.40, float2(0.010, 0.026) };

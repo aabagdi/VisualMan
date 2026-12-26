@@ -9,11 +9,11 @@
 import Metal
 
 extension LiquidLightRenderer {
-  static let dripScatter: Float = 0.03
+  static let dripScatter: Float = 0.03 * dishZoom
   static let pooledScatter: Float = 0.3
   static let pooledWaterShare: Float = 0.5
   static let dropSpreadSeconds: Float = 0.85
-  static let dropRunSpeed: Float = 0.5
+  static let dropRunSpeed: Float = 0.5 * dishZoom
   static let uphillLanding: Float = 0.3
   static let landingDepth: Float = 0.5
   static let strandedDepth: Float = 0.15
@@ -65,9 +65,9 @@ extension LiquidLightRenderer {
     let cooldownOK = (wallClock - lastDropWallTime) > 2.5
     if transient && cooldownOK && settled && !inResumeGrace {
       lastDropWallTime = wallClock
-      emitDrop(size: 0.045 + 0.025 * hashUnit(3.3), scatter: Self.dripScatter)
+      emitDrop(size: (0.045 + 0.025 * hashUnit(3.3)) * Self.dishZoom, scatter: Self.dripScatter)
     } else if wallClock >= nextDripWallTime && (settled || isPooled) && !inResumeGrace {
-      let size = 0.022 + 0.024 * hashUnit(5.1)
+      let size = (0.022 + 0.024 * hashUnit(5.1)) * Self.dishZoom
       emitDrop(size: hashUnit(9.9) < waterShare ? -size : size,
                scatter: isPooled ? Self.pooledScatter : Self.dripScatter)
       let burst = hashUnit(11.3) < 0.15

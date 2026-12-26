@@ -143,7 +143,7 @@ extension BaseSuite {
       let (phase, scratch) = try harness.makePhaseTextures(width: width, height: height)
       harness.renderer.frameDt = 1.0 / 60.0
       let stretch: Float = 1.4
-      let radius: Float = 24
+      let radius = 24 * LiquidLightRenderer.dishZoom
       let values = (0..<(width * height)).map { index -> Float in
         let offsetX = (Float(index % width) + 0.5 - Float(width) / 2) * stretch
         let offsetY = (Float(index / width) + 0.5 - Float(height) / 2) / stretch

@@ -64,14 +64,14 @@ extension LiquidLightRenderer {
   static let warmStart: Float = 0.98
 
   static let layerWeight = SIMD4<Float>(0.8, 0.65, 1.0, 0.5)
-  static let flowSpeed: Float = 0.1
+  static let flowSpeed: Float = 0.1 * dishZoom
   static let pullSeconds: Float = 0.12
-  static let cohesionSpeed: Float = 0.15
+  static let cohesionSpeed: Float = 0.15 * dishZoom
   static let calmCohesion: Float = 0.6
-  static let cohesionReach: Float = 0.014
+  static let cohesionReach: Float = 0.014 * dishZoom
   static let flowSoftening: Float = 3.5
-  static let carryReach: Float = 0.035
-  static let glassReach: Float = 0.05
+  static let carryReach: Float = 0.035 * dishZoom
+  static let glassReach: Float = 0.05 * dishZoom
   static let flowTallyTile = 16
   static let volumeRestoreRate: Float = 0.02
   static let flowTallyStride = 3 * MemoryLayout<SIMD4<Float>>.stride

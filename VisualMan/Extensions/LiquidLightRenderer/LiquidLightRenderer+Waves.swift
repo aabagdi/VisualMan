@@ -40,7 +40,7 @@ extension LiquidLightRenderer {
     var speedCap: Float
   }
 
-  static let waveSpeed: Float = 0.26
+  static let waveSpeed: Float = 0.26 * dishZoom
   static let waveDamping: Float = 0.7
   static let waveSmoothing: Float = 9e-5
   static let waveLean: Float = 4.5

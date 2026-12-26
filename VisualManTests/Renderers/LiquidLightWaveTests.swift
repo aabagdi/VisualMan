@@ -13,6 +13,7 @@ import Testing
 extension BaseSuite {
   @MainActor
   @Suite struct LiquidLightWaveTests {
+    private static let rim = LiquidLightRenderer.apertureRadius
     private static let simWidth = 192
     private static let simHeight = 384
 
@@ -108,7 +109,7 @@ extension BaseSuite {
       var lowestAfterwards: Float = .greatestFiniteMagnitude
       for _ in 0..<60 {
         let heights = try run(harness, frames: 6, tilting: true)
-        let row = Int(Float(grid.height) * (0.5 - LiquidLightRenderer.apertureRadius * 0.9))
+        let row = Int(Float(grid.height) * (0.5 - Self.rim * 0.9))
         let level = heights[row * grid.width + grid.width / 2]
         if level > highest {
           highest = level
@@ -127,7 +128,7 @@ extension BaseSuite {
       for (index, height) in heights.enumerated() {
         let position = SIMD2(Float(index % grid.width) + 0.5, Float(index / grid.width) + 0.5)
           - SIMD2(Float(grid.width), Float(grid.height)) / 2
-        guard (position * position).sum().squareRoot() < 0.38 * Float(grid.height) else { continue }
+        guard (position * position).sum().squareRoot() < 0.95 * Self.rim * Float(grid.height) else { continue }
         volume += height + 1
         weighted += position * (height + 1)
       }
@@ -143,7 +144,7 @@ extension BaseSuite {
           let position = SIMD2(Float(index % grid.width) + 0.5, Float(index / grid.width) + 0.5)
             - SIMD2(Float(grid.width), Float(grid.height)) / 2
           let radius = (position * position).sum().squareRoot() / Float(grid.height)
-          return radius >= inner && radius < outer
+          return radius >= inner * Self.rim && radius < outer * Self.rim
         }
         return mean(picked.map(\.element))
       }
@@ -155,10 +156,10 @@ extension BaseSuite {
       #expect(drift[above] * rate > 0, "the surface should lag behind the turn")
 
       let spinning = try run(harness, frames: 90, tilting: true)
-      #expect(depth(spinning, from: 0.3, to: 0.38) > depth(spinning, from: 0, to: 0.1) + 0.2)
+      #expect(depth(spinning, from: 0.75, to: 0.95) > depth(spinning, from: 0, to: 0.25) + 0.2)
       renderer.setTurn(DeviceTurn())
       let settled = try run(harness, frames: 1200, tilting: true)
-      #expect(abs(depth(settled, from: 0.3, to: 0.38) - depth(settled, from: 0, to: 0.1)) < 0.05)
+      #expect(abs(depth(settled, from: 0.75, to: 0.95) - depth(settled, from: 0, to: 0.25)) < 0.05)
     }
 
     @Test func aSharpTiltDrainsTheHighSideAndLevellingRefillsIt() async throws {
@@ -168,7 +169,7 @@ extension BaseSuite {
         let inside = heights.enumerated().filter { index, _ in
           let position = SIMD2(Float(index % grid.width) + 0.5, Float(index / grid.width) + 0.5)
             - SIMD2(Float(grid.width), Float(grid.height)) / 2
-          return (position * position).sum().squareRoot() < 0.39 * Float(grid.height)
+          return (position * position).sum().squareRoot() < 0.975 * Self.rim * Float(grid.height)
         }
         return Float(inside.count { $0.element < -0.85 }) / Float(inside.count)
       }
@@ -230,7 +231,7 @@ extension BaseSuite {
       for (index, depth) in depths.enumerated() {
         let position = SIMD2(Float(index % state.width) + 0.5 - Float(state.width) / 2,
                              Float(index / state.width) + 0.5 - Float(state.height) / 2)
-        guard (position * position).sum().squareRoot() < 0.38 * Float(state.height) else { continue }
+        guard (position * position).sum().squareRoot() < 0.95 * Self.rim * Float(state.height) else { continue }
         volume += depth
         weighted += position.y * depth
       }

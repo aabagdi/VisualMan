@@ -151,6 +151,7 @@ inline float shaderSimplex2D(float2 pos) {
 }
 
 constant float DISH_FILM_DEPTH = 0.12;
+constant float DISH_ZOOM = 0.88;
 constant float WAVE_REFRACTION = 3e-4;
 constant float WAVE_FOCUS = 5e-4;
 

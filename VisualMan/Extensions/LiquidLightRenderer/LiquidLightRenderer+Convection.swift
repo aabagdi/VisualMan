@@ -33,7 +33,7 @@ extension LiquidLightRenderer {
   }
 
   static let convectionGrid = 96
-  static let convectionCells: Float = 8
+  static let convectionCells: Float = 8 / dishZoom
   static let convectionRate: Float = 1.0
   static let maxConvectionStep: Float = 0.0045
   static let warmingSeconds: Float = 50
