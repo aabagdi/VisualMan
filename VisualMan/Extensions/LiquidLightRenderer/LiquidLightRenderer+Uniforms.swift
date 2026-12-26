@@ -104,6 +104,18 @@ struct LiquidWaveParams {
   var pad: Float = 0
   var spin: SIMD4<Float>
   var impacts: LiquidLightDrops
+  var wakes: LiquidLightDrops
+}
+
+struct LiquidStirParams {
+  var extent: SIMD2<Float>
+  var tineRadius: Float
+  var dishRadius: Float
+  var strokeCount: UInt32
+  var padA: UInt32 = 0
+  var padB: UInt32 = 0
+  var padC: UInt32 = 0
+  var strokes: LiquidLightDrops
 }
 
 struct LiquidProbeParams {
@@ -127,6 +139,7 @@ struct BlurParams {
   var bloomRadius: Float
   var bloomStrength: Float
   var whiteLevel: Float
+  var apertureRadius: Float
 }
 
 struct FeedbackParams {

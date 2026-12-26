@@ -27,6 +27,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var blurPipeline: MTLComputePipelineState
   let flowPipelines: FlowPipelines
   let wavePipelines: WavePipelines
+  let stirPipeline: MTLComputePipelineState
 
   var time: Float = 0
   var frameDt: Float = 1.0 / 60.0
@@ -53,6 +54,8 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var waveCarryOver: MTLTexture?
   var pendingImpacts: [WaveImpact] = []
   var pooled: Float = 0
+  var fingers: [StirringFinger] = []
+  var stirred: Float = 0
 
   var smoothedBass: Float = 0
   var lastDropWallTime: Float = -10
@@ -72,17 +75,13 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var argumentTables: [GPUArgumentTable]
   var uniformBuffers = [MTLBuffer]()
   var uniformOffset: Int = 0
-  static let uniformBufferSize: Int = 4096
+  static let uniformBufferSize: Int = 8192
   let sharedEvent: MTLSharedEvent
   var frameNumber: UInt64 = 0
   let residencySet: GPUResidencySet
   nonisolated static let logger = Logger(subsystem: "com.VisualMan", category: "LiquidLightRenderer")
 
   var currentUniformBuffer: MTLBuffer
-
-  static let renderScale: Float = 0.75
-  static let apertureRadius: Float = 0.40
-  static let simScale: Float = 0.3
 
   nonisolated static let reduceTileSize = 16
   nonisolated static let reduceGroupThreads = reduceTileSize * reduceTileSize
@@ -174,6 +173,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     self.blurPipeline = pipelines.blur
     self.flowPipelines = pipelines.flow
     self.wavePipelines = pipelines.waves
+    self.stirPipeline = pipelines.stir
     self.residencySet = residencySet
 
     configureResidencySet()
@@ -238,6 +238,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
       simValid = true
     }
 
+    stirPhase(encoder: encoder, phase: src, scratch: dst, waves: waves)
     flowPhase(encoder: encoder, phase: src, scratch: dst, waves: waves)
     advectPhase(encoder: encoder, phaseIn: src, phaseOut: dst, audio: audio)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)

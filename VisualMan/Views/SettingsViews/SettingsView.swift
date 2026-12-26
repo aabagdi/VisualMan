@@ -81,8 +81,8 @@ struct SettingsView: View {
         Text("Interaction")
       } footer: {
         Text("""
-          Lets you press and tilt LCD Game of Life, tilt '60s Liquid Light, and drag and pinch 3D Bars \
-          to move the camera. Touch and tilt in LCD Game of Life and '60s Liquid Light work while the \
+          Lets you press and tilt LCD Game of Life, stir and tilt '60s Liquid Light, and drag and pinch \
+          3D Bars to move the camera. Touch and tilt in LCD Game of Life and '60s Liquid Light work while the \
           playback controls are hidden.
           """)
       }

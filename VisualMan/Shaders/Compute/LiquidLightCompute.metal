@@ -72,6 +72,7 @@ struct BlurParams {
   float bloomRadius;
   float bloomStrength;
   float whiteLevel;
+  float apertureRadius;
 };
 
 struct FeedbackParams {
@@ -82,6 +83,14 @@ struct FeedbackParams {
 };
 
 constant float SQRT2 = 1.41421356;
+constant float GLASS_WIDTH = 0.026;
+constant float BEAD_LIFT = 3.2;
+constant float STAGE_SPILL = 0.022;
+constant float WALL_WIDTH = 0.016;
+constant float2 KEY_LIGHT = float2(-0.607, -0.795);
+constant float MENISCUS_LENGTH = 0.010;
+constant float MENISCUS_HEIGHT = 0.18;
+constant float LENS_PITCH = 0.0045;
 constant float WAVE_REFRACTION = 3e-4;
 constant float WAVE_FOCUS = 5e-4;
 constant float WALL_POOL = 0.4;
@@ -494,6 +503,94 @@ inline float4 sampleSmoothSurface(texture2d<float, access::sample> surface, samp
   return upper * lowWeight.y + lower * highWeight.y;
 }
 
+inline float schlick(float cosine) {
+  float away = 1.0 - saturate(cosine);
+  float away2 = away * away;
+  return 0.04 + 0.96 * away2 * away2 * away;
+}
+
+inline float lensRiser(float ring, float sharpness) {
+  return pow(0.5 + 0.5 * cos(6.2831853 * ring), sharpness);
+}
+
+struct DishGlass {
+  float2 view;
+  float inside;
+  float clear;
+  float outer;
+  float across;
+  float wall;
+  float3 light;
+};
+
+struct BeadRay {
+  float landing;
+  float deviation;
+};
+
+inline BeadRay throughBead(float across, float index) {
+  float into = asin(clamp(across, -0.999, 0.999));
+  float within = asin(clamp(across, -0.999, 0.999) / index);
+  float deviation = 2.0 * (into - within);
+  float leaving = sin(into) - 2.0 * cos(within) * sin(into - within);
+  return { leaving - BEAD_LIFT * tan(clamp(deviation, -1.35, 1.35)), deviation };
+}
+
+inline float stageLight(float radius, float outer) {
+  return fast::exp(-max(radius - outer, 0.0) / STAGE_SPILL);
+}
+
+inline DishGlass throughDish(float2 radial, float circ, float R, float pixel, float wobble) {
+  DishGlass glass;
+  float halfWidth = 0.5 * GLASS_WIDTH * (1.0 + 0.06 * wobble);
+  float middle = R + halfWidth;
+  glass.outer = R + 2.0 * halfWidth;
+  glass.inside = smoothstep(R - pixel, R + pixel, circ);
+  glass.across = clamp((circ - middle) / halfWidth, -1.0, 1.0);
+
+  BeadRay ray = throughBead(glass.across, 1.517);
+  float landing = middle + halfWidth * ray.landing;
+  glass.clear = smoothstep(R - 0.002, R + 0.002, landing) * glass.inside;
+
+  float cosine = sqrt(max(1.0 - glass.across * glass.across, 0.0));
+  float passes = 1.0 - schlick(cosine);
+  float aimed = mix(0.30, 1.0, fast::exp(-ray.deviation * ray.deviation * 5.0));
+  float edge = 1.0 - smoothstep(0.86, 0.99, abs(glass.across));
+  float3 spill = float3(stageLight(middle + halfWidth * throughBead(glass.across, 1.500).landing, glass.outer),
+                        stageLight(landing, glass.outer),
+                        stageLight(middle + halfWidth * throughBead(glass.across, 1.540).landing, glass.outer));
+  float3 tint = float3(0.60, 0.74, 0.86) * mix(1.15, 0.72, cosine);
+  glass.light = mix(float3(1.0), spill * tint * passes * passes * aimed * edge, glass.inside);
+
+  float key = dot(radial, KEY_LIGHT);
+  float foot = R - WALL_WIDTH;
+  glass.wall = saturate((circ - foot) / WALL_WIDTH);
+  float onWall = smoothstep(foot - pixel, foot + pixel, circ) * (1.0 - glass.inside);
+  float wallShade = mix(0.80, 0.42, glass.wall) * (1.0 - 0.45 * key);
+  wallShade += 0.30 * fast::exp(-pow((glass.wall - 0.30) / 0.10, 2.0)) * (1.0 - 0.6 * key);
+  glass.light *= mix(1.0, wallShade, onWall);
+
+  float shadow = smoothstep(foot - 0.030, foot + 0.004, length(radial * circ + KEY_LIGHT * 0.022));
+  float glow = (length(radial * circ - KEY_LIGHT * 0.020) - foot - 0.004) / 0.007;
+  glass.light *= mix(1.0 - 0.62 * shadow * saturate(key * 1.4 + 0.25), 1.0, max(onWall, glass.inside));
+  glass.light *= 1.0 + 0.55 * fast::exp(-glow * glow) * saturate(-key * 1.3) * (1.0 - onWall) * (1.0 - glass.inside);
+
+  float3 normal = float3(radial * glass.across, cosine);
+  float facing = dot(normal, fast::normalize(float3(KEY_LIGHT, 0.75)));
+  glass.light *= mix(1.0, 0.30 + 0.95 * saturate(facing), glass.inside);
+
+  float bend = pow(saturate(circ / R), 8.0) * 0.004;
+  float seen = circ < foot ? circ - bend : foot - 0.004 - 0.9 * (circ - foot);
+  glass.view = radial * (circ < R ? seen : min(landing, foot));
+  return glass;
+}
+
+inline float beadGlint(float2 radial, float across, float3 light, float sharpness) {
+  float3 normal = float3(radial * across, sqrt(max(1.0 - across * across, 0.0)));
+  float3 halfway = fast::normalize(fast::normalize(light) + float3(0.0, 0.0, 1.0));
+  return pow(saturate(dot(normal, halfway)), sharpness);
+}
+
 inline float pooledDepth(float2 p, float2 halfExtent, float radius, float2 slosh, float level) {
   float2 edges = halfExtent - abs(p);
   float rim = radius - length(p);
@@ -561,16 +658,25 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float R = params.apertureRadius;
   float circ = fast::length(p);
   float2 radial = circ > 1e-4 ? p / circ : float2(0.0);
-  const float groovePitch = 0.0045;
-  float grooves = sin(6.2831853 * fract(circ / groovePitch));
+  float reach = saturate(circ / R);
+  DishGlass glass = throughDish(radial, circ, R, pixel, vnoise(radial * 4.0 + 7.3));
+  float2 viewUV = glass.view * longSide / size + 0.5;
 
-  float4 surface = sampleSmoothSurface(waves, bilinear, uv);
+  float4 surface = sampleSmoothSurface(waves, bilinear, viewUV);
+  float fromWall = max(R - WALL_WIDTH - circ, 0.0) / MENISCUS_LENGTH;
+  float climb = MENISCUS_HEIGHT * fast::exp(-fromWall) * saturate(surface.x) * (1.0 - glass.inside);
+  surface += float4(climb, radial * climb / MENISCUS_LENGTH, climb / (MENISCUS_LENGTH * MENISCUS_LENGTH));
+  float focusLine = fast::exp(-(fromWall - 2.6) * (fromWall - 2.6) * 2.0) * 0.28 * saturate(surface.x);
+
+  float ring = circ / LENS_PITCH;
+  float facet = sin(6.2831853 * ring) - 0.25 * sin(12.5663706 * ring);
+  float2 lensBend = -radial * facet * LENS_PITCH * (0.03 + 0.10 * reach * reach) * (1.0 - glass.inside);
   float2 rippleDisp = -surface.yz * WAVE_REFRACTION;
-  float caustic = -surface.w * WAVE_FOCUS;
+  float caustic = -surface.w * WAVE_FOCUS + focusLine;
 
   float2 shimmer = float2(vnoise(p * 6.0 + time * 1.5), vnoise(p * 6.0 + float2(3.1, 7.4) - time * 1.3)) * 0.0012
-                   + radial * grooves * 0.00035 + rippleDisp;
-  float2 suv = uv + shimmer * longSide / size;
+                   + lensBend + rippleDisp;
+  float2 suv = viewUV + shimmer * longSide / size;
 
   float2 simSize = params.simSize;
   float2 texel = 1.0 / simSize;
@@ -591,10 +697,10 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
     float phiNear = phase.sample(bilinear, suv - offset * 0.5)[k];
     float phiFar = phase.sample(bilinear, suv - offset)[k];
     layers[k] = resolveLayer(phi[k], phiNear, phiFar, float2(gx[k], gy[k]), params.eps, max(simSize.x, simSize.y),
-                             pixel, rimWidth, lightDir);
+                             pixel * mix(1.0, 6.0, glass.inside), rimWidth, lightDir);
   }
 
-  float depth = pooledDepth(p, size * 0.5 / longSide, R, params.slosh, surface.x);
+  float depth = pooledDepth(glass.view, size * 0.5 / longSide, R, params.slosh, surface.x);
   float film = smoothstep(0.0, 0.6, depth);
 
   float3 T = float3(1.0);
@@ -631,21 +737,34 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float3 waterT = pow(water.rgb, depth);
   T *= mix(float3(1.0), waterT, water.w * gaps);
 
-  float beam = 1.0 - smoothstep(R - 0.010, R + 0.003, circ);
-  float rimward = smoothstep(R * 0.45, R, circ);
+  float outer = glass.outer;
+  float beam = 1.0 - smoothstep(outer - 1.5 * pixel, outer + 1.5 * pixel, circ);
+  float rimward = smoothstep(R * 0.45, R, circ) * (1.0 - 0.85 * glass.inside);
   float3 lamp = params.plate[5].rgb;
   lamp = mix(lamp, lamp * float3(1.0, 0.78, 0.50) * 0.8, rimward);
   float hotspot = fast::exp(-circ * circ / (R * R) * 2.2);
   float flicker = 1.0 + 0.012 * fast::sin(time * 37.0) + 0.012 * vnoise(float2(time * 9.0, 0.5));
   lamp *= (1.0 + hotspot * 0.14 + params.bass * 0.10) * flicker;
 
-  float sheet2 = sin(6.2831853 * fract(length(p - float2(0.011, -0.007)) / (groovePitch * 1.012)));
-  float fresnel = 1.0 + grooves * (0.012 + 0.035 * rimward) + grooves * sheet2 * 0.02;
-  lamp *= fresnel * (1.0 + clamp(caustic, -0.35, 0.5));
+  float spreadColour = 0.07 * reach;
+  float sharpness = mix(7.0, 3.0, reach);
+  float3 risers = float3(lensRiser(ring - spreadColour, sharpness), lensRiser(ring, sharpness),
+                         lensRiser(ring + spreadColour, sharpness));
+  lamp *= 1.0 - risers * (0.03 + 0.15 * reach * reach);
+  lamp *= 1.0 + clamp(caustic, -0.4, 0.5);
+
+  T = mix(T, float3(1.0), glass.clear * 0.5);
+  lamp *= glass.light;
 
   float lumaT = dot(T, float3(0.333));
   float3 scatter = covSum > 0.0 ? additive / max(covSum, 1.0) : float3(0.0);
   float3 result = lamp * (T + 0.2 * scatter * (1.0 - lumaT)) + lamp * spec;
+
+  float3 key = float3(KEY_LIGHT, 0.9);
+  float glints = 0.85 * beadGlint(radial, glass.across, key, 220.0) + 0.20 * beadGlint(radial, glass.across, key, 24.0)
+                 + 0.40 * beadGlint(radial, glass.across, float3(0.35, 1.1, 1.0), 320.0)
+                 + 0.35 * beadGlint(radial, glass.across, float3(0.9, -0.9, 0.9), 420.0);
+  result += float3(0.94, 0.97, 1.0) * glints * glass.inside;
 
   result *= 1.0 - glassDust(float2(gid) * 1.333);
 
@@ -658,7 +777,7 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float grain = shaderHash21(float2(gid) + fract(time * 13.7) * 97.0) - 0.5;
   result += grain * 0.02;
 
-  float flare = fast::exp(-max(circ - R, 0.0) * 60.0) * (1.0 - beam) * 0.05;
+  float flare = fast::exp(-max(circ - outer, 0.0) * 60.0) * (1.0 - beam) * 0.05;
   result = result * beam + params.plate[5].rgb * flare;
 
   output.write(float4(clamp(result, 0.0, params.whiteLevel), 1.0), gid);
@@ -723,6 +842,8 @@ kernel void liquidGlassBlur(texture2d<float, access::read> input [[texture(0)]],
 
   float blurStrength = smoothstep(dynamicInner, dynamicOuter, dist);
   blurStrength *= blurStrength;
+  float2 fromCentre = (uv - 0.5) * float2(w, h) / float(max(w, h));
+  blurStrength *= 1.0 - 0.9 * smoothstep(params.apertureRadius - 0.04, params.apertureRadius, length(fromCentre));
 
   float radius = params.bloomRadius + blurStrength * params.maxBlurRadius * (1.0 + params.bass * 0.3);
 

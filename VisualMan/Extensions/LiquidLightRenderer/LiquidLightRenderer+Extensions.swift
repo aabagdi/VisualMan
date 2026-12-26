@@ -10,6 +10,10 @@ import Metal
 import os
 
 extension LiquidLightRenderer {
+  static let renderScale: Float = 0.75
+  static let apertureRadius: Float = 0.40
+  static let simScale: Float = 0.3
+
   static let interfaceEps: Float = 0.775
   static let mobility: Float = 1.0
   static let acMobility: Float = 0.8
@@ -28,6 +32,7 @@ extension LiquidLightRenderer {
     let blur: MTLComputePipelineState
     let flow: FlowPipelines
     let waves: WavePipelines
+    let stir: MTLComputePipelineState
   }
 
   nonisolated static func createPipelines(device: MTLDevice, compiler: GPUPipelineCompiler) -> Pipelines? {
@@ -51,6 +56,7 @@ extension LiquidLightRenderer {
           let feedbackPipeline = makePipeline("liquidLightFeedback"),
           let blurPipeline = makePipeline("liquidGlassBlur"),
           let flow = createFlowPipelines(makePipeline),
+          let stirPipeline = makePipeline("liquidStir"),
           let waveMomentum = makePipeline("liquidWaveMomentum"),
           let waveStep = makePipeline("liquidWaveStep"),
           let waveSurface = makePipeline("liquidWaveSurface") else {
@@ -67,7 +73,8 @@ extension LiquidLightRenderer {
                      reduceTiles: reduceTilesPipeline, reduceFinal: reduceFinalPipeline,
                      relax: relaxPipeline, probe: probePipeline, render: renderPipeline,
                      feedback: feedbackPipeline, blur: blurPipeline,
-                     flow: flow, waves: WavePipelines(momentum: waveMomentum, step: waveStep, surface: waveSurface))
+                     flow: flow, waves: WavePipelines(momentum: waveMomentum, step: waveStep, surface: waveSurface),
+                     stir: stirPipeline)
   }
 
   nonisolated private static func createFlowPipelines(

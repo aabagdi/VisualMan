@@ -51,6 +51,8 @@ extension LiquidLightRenderer {
   static let calmDepthCap: Float = 1.5
   static let tiltedDepthCap: Float = 3
   static let maxWaveSteps = 20
+  static let wakeWidth: Float = 1.1
+  static let wakeGrip: Float = 14
 
   func releaseWaveTextures(keeping kept: MTLTexture? = nil) {
     for texture in (waveTextures?.all ?? []) + (waveCarryOver.map { [$0] } ?? []) where texture !== kept {
@@ -87,7 +89,7 @@ extension LiquidLightRenderer {
   }
 
   func waveTiming(cell: Float) -> WaveTiming {
-    let isCalm = pull == .zero && pooled == 0 && twist.spin == 0
+    let isCalm = pull == .zero && pooled == 0 && twist.spin == 0 && stirred == 0
     let depthCap = isCalm ? Self.calmDepthCap : Self.tiltedDepthCap
     let travel = Self.waveSpeed * depthCap.squareRoot() * frameDt
     let steps = max(1, min(Self.maxWaveSteps, Int((travel / (Self.waveStepLimit * cell)).rounded(.up))))
@@ -96,7 +98,7 @@ extension LiquidLightRenderer {
                       speedCap: Self.waveSpeedLimit * cell / max(seconds, 1e-5))
   }
 
-  private var dishExtent: SIMD2<Float> {
+  var dishExtent: SIMD2<Float> {
     SIMD2<Float>(Float(simWidth), Float(simHeight)) / Float(max(simWidth, simHeight, 1))
   }
 
@@ -118,7 +120,9 @@ extension LiquidLightRenderer {
                      damping: Self.waveDamping, smoothing: Self.waveSmoothing,
                      depthCap: timing.depthCap, speedCap: timing.speedCap,
                      startsFlat: startsFlat ? 1 : 0,
-                     spin: SIMD4<Float>(twist.spin, twist.spinChange, 0, 0), impacts: impacts)
+                     spin: SIMD4<Float>(twist.spin, twist.spinChange,
+                                        Self.tineRadius * Self.wakeWidth, Self.wakeGrip),
+                     impacts: impacts, wakes: stirWakes)
   }
 
   private func takeImpacts() -> LiquidLightDrops {

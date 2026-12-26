@@ -21,6 +21,7 @@ struct LiquidLightVisualizerView: View {
       wantsExtendedDynamicRange: LiquidLightRenderer.outputExtendedRange,
       standardRangeColorSpace: LiquidLightRenderer.standardRangeColorSpace,
       standardRangePixelFormat: LiquidLightRenderer.standardRangePixelFormat,
+      tracksTouches: touchesEnabled,
       tracksTilt: touchesEnabled)
   }
 

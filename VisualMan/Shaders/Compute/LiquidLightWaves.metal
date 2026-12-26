@@ -25,6 +25,7 @@ struct WaveParams {
   float pad;
   float4 spin;
   float4 impacts[4];
+  float4 wakes[4];
 };
 
 constant float FILM_DRAG = 0.02;
@@ -66,6 +67,15 @@ inline float2 waveSpun(float2 speed, float2 arm, constant WaveParams &params) {
   return curved + lag + outward;
 }
 
+inline float2 waveStirred(float2 speed, float2 position, constant WaveParams &params) {
+  float grip = saturate(params.spin.w * params.frameDt);
+  for (int i = 0; i < 4; i++) {
+    float2 offset = (position - params.wakes[i].xy) / params.spin.z;
+    speed = mix(speed, params.wakes[i].zw, grip * fast::exp(-0.5 * dot(offset, offset)));
+  }
+  return speed;
+}
+
 kernel void liquidWaveMomentum(texture2d<float, access::read> wavesIn [[texture(0)]],
                                texture2d<float, access::write> wavesOut [[texture(1)]],
                                constant WaveParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
@@ -94,8 +104,10 @@ kernel void liquidWaveMomentum(texture2d<float, access::read> wavesIn [[texture(
                              waveSample(wavesIn, fromRight * toGrid - lowerShift).z);
   float2 speedLower = float2(waveSample(wavesIn, fromLower * toGrid - rightShift).y,
                              waveSample(wavesIn, fromLower * toGrid - lowerShift).z);
-  float across = waveSpun(speedRight, rightFace - 0.5 * params.extent, params).x;
-  float along = waveSpun(speedLower, lowerFace - 0.5 * params.extent, params).y;
+  speedRight = waveSpun(speedRight, rightFace - 0.5 * params.extent, params);
+  speedLower = waveSpun(speedLower, lowerFace - 0.5 * params.extent, params);
+  float across = waveStirred(speedRight, rightFace, params).x;
+  float along = waveStirred(speedLower, lowerFace, params).y;
   wavesOut.write(float4(height, across, along, 0.0), gid);
 }
 

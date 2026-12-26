@@ -58,7 +58,7 @@ extension LiquidLightRenderer {
 
   static let flowLevelCount = 5
   static let flowCoarsestSweeps = 8
-  static let flowWarmStart: Float = 0.98
+  static let warmStart: Float = 0.98
 
   static let layerWeight = SIMD4<Float>(0.8, 0.65, 1.0, 0.5)
   static let flowSpeed: Float = 0.1
@@ -138,6 +138,7 @@ extension LiquidLightRenderer {
     pooled += (pooling - pooled) * (1 - exp(-frameDt / seconds))
     if slosh == .zero, pooled < 1e-3 { pooled = 0 }
     updatePull()
+    updateStirring()
   }
 
   func updatePull() {
@@ -204,14 +205,15 @@ extension LiquidLightRenderer {
                         velocityX: velocityX, velocityY: velocityY)
   }
 
-  private func flowParams(level: FlowLevel, startScale: Float) -> LiquidFlowParams {
+  private func flowParams(width: Int, height: Int, startScale: Float) -> LiquidFlowParams {
     let longSide = Float(max(simWidth, simHeight))
     let pull = slosh * (Self.flowSpeed * longSide / 60)
     let size = SIMD2<Float>(Float(simWidth), Float(simHeight))
     let cohesionRadius = Self.cohesionReach * longSide
-    let cohesion = Self.cohesionSpeed * longSide / 60 * cohesionRadius * 2.5 * min(1, pooled / Self.pooledThreshold)
+    let cohesion = Self.cohesionSpeed * longSide / 60 * cohesionRadius * 2.5
+      * max(min(1, pooled / Self.pooledThreshold), stirred * Self.stirCohesion)
     return LiquidFlowParams(simSize: size,
-                            cell: size / SIMD2<Float>(Float(level.width), Float(level.height)),
+                            cell: size / SIMD2<Float>(Float(width), Float(height)),
                             pullX: Self.layerWeight * pull.x,
                             pullY: Self.layerWeight * pull.y,
                             dishRadius: Self.apertureRadius * longSide,
@@ -237,12 +239,12 @@ extension LiquidLightRenderer {
 
   func solveFlow(encoder: GPUComputeEncoder, phase: MTLTexture, textures: FlowTextures, waves: WaveTextures) {
     let levels = textures.levels
-    let params = levels.map { writeUniform(flowParams(level: $0, startScale: 1)) }
+    let params = levels.map { writeUniform(flowParams(width: $0.width, height: $0.height, startScale: 1)) }
+    let warmth = flowWarm ? Self.warmStart : 0
     let restart = levels.enumerated().map { index, level in
-      writeUniform(flowParams(level: level, startScale: index == 0 && flowWarm ? Self.flowWarmStart : 0))
+      writeUniform(flowParams(width: level.width, height: level.height, startScale: index == 0 ? warmth : 0))
     }
     let coarsest = levels.count - 1
-
     func smooth(_ index: Int, from input: Int, params: GPUBufferAddress) {
       let level = levels[index]
       flowPass(encoder, flowPipelines.smooth,
@@ -283,12 +285,16 @@ extension LiquidLightRenderer {
       smooth(index, from: 1, params: params[index])
     }
     flowWarm = true
+    writeFlowVelocity(encoder: encoder, textures: textures, waves: waves, params: params[0])
+  }
 
+  private func writeFlowVelocity(encoder: GPUComputeEncoder, textures: FlowTextures, waves: WaveTextures,
+                                 params: GPUBufferAddress) {
     let faces = [(textures.forceX, textures.velocityX), (textures.forceY, textures.velocityY)]
     for (axis, face) in faces.enumerated() {
       argumentTable.setAddress(writeUniform(UInt32(axis)), index: 1)
-      flowPass(encoder, flowPipelines.velocity, textures: [face.0, levels[0].pressure[0], face.1, waves.now],
-               params: params[0], grid: face.1)
+      flowPass(encoder, flowPipelines.velocity, textures: [face.0, textures.levels[0].pressure[0], face.1, waves.now],
+               params: params, grid: face.1)
     }
   }
 
@@ -314,22 +320,30 @@ extension LiquidLightRenderer {
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
+  func keepingVolume(encoder: GPUComputeEncoder, phase: MTLTexture, scratch: MTLTexture,
+                     before: MTLTexture, after: MTLTexture, move: () -> Void) {
+    let params = writeUniform(flowParams(width: after.width, height: after.height, startScale: 1))
+    tallyVolume(encoder: encoder, phase: phase, surface: before, slot: 0, params: params)
+    move()
+    tallyVolume(encoder: encoder, phase: scratch, surface: after, slot: 1, params: params)
+    argumentTable.setBuffer(flowTallyBuffer, index: 1)
+    flowPass(encoder, flowPipelines.rebalance, textures: [scratch, phase], params: params, grid: phase)
+  }
+
   func flowPhase(encoder: GPUComputeEncoder, phase: MTLTexture, scratch: MTLTexture, waves: WaveTextures) {
     let isStill = slosh == .zero && pooled == 0 && twist.swirl == 0
-      && twist.spin == 0 && pull == .zero
+      && twist.spin == 0 && pull == .zero && stirred == 0
     guard !isStill, frameDt > 0, let textures = ensureFlowTextures() else {
       flowWarm = false
       return
     }
-    let params = writeUniform(flowParams(level: textures.levels[0], startScale: 1))
-    tallyVolume(encoder: encoder, phase: phase, surface: waves.before, slot: 0, params: params)
-    solveFlow(encoder: encoder, phase: phase, textures: textures, waves: waves)
-    flowPass(encoder, flowPipelines.advect,
-             textures: [phase, textures.velocityX, textures.velocityY, scratch, waves.drift],
-             params: params, grid: scratch)
-    tallyVolume(encoder: encoder, phase: scratch, surface: waves.now, slot: 1, params: params)
-    argumentTable.setBuffer(flowTallyBuffer, index: 1)
-    flowPass(encoder, flowPipelines.rebalance, textures: [scratch, phase], params: params, grid: phase)
+    keepingVolume(encoder: encoder, phase: phase, scratch: scratch, before: waves.before, after: waves.now) {
+      solveFlow(encoder: encoder, phase: phase, textures: textures, waves: waves)
+      let grid = textures.velocityX
+      flowPass(encoder, flowPipelines.advect,
+               textures: [phase, textures.velocityX, textures.velocityY, scratch, waves.drift],
+               params: writeUniform(flowParams(width: grid.width, height: grid.height, startScale: 1)), grid: scratch)
+    }
   }
 }
 

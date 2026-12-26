@@ -321,7 +321,8 @@ extension LiquidLightRenderer {
       mid: audio.y,
       bloomRadius: 18.0,
       bloomStrength: 0.28 + audio.x * 0.1,
-      whiteLevel: whiteLevel
+      whiteLevel: whiteLevel,
+      apertureRadius: Self.apertureRadius
     )
     argumentTable.setAddress(writeUniform(blurParams), index: 0)
     dispatch(encoder, width: output.width, height: output.height)
