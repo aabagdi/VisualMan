@@ -510,7 +510,7 @@ inline float schlick(float cosine) {
 }
 
 inline float lensRiser(float ring, float sharpness) {
-  return pow(0.5 + 0.5 * cos(6.2831853 * ring), sharpness);
+  return pow(saturate(0.5 + 0.5 * cos(6.2831853 * ring)), sharpness);
 }
 
 struct DishGlass {
@@ -567,13 +567,12 @@ inline DishGlass throughDish(float2 radial, float circ, float R, float pixel, fl
   glass.wall = saturate((circ - foot) / WALL_WIDTH);
   float onWall = smoothstep(foot - pixel, foot + pixel, circ) * (1.0 - glass.inside);
   float wallShade = mix(0.80, 0.42, glass.wall) * (1.0 - 0.45 * key);
-  wallShade += 0.30 * fast::exp(-pow((glass.wall - 0.30) / 0.10, 2.0)) * (1.0 - 0.6 * key);
+  float waterline = (glass.wall - 0.30) / 0.10;
+  wallShade += 0.10 * fast::exp(-waterline * waterline) * (1.0 - 0.6 * key);
   glass.light *= mix(1.0, wallShade, onWall);
 
   float shadow = smoothstep(foot - 0.030, foot + 0.004, length(radial * circ + KEY_LIGHT * 0.022));
-  float glow = (length(radial * circ - KEY_LIGHT * 0.020) - foot - 0.004) / 0.007;
   glass.light *= mix(1.0 - 0.62 * shadow * saturate(key * 1.4 + 0.25), 1.0, max(onWall, glass.inside));
-  glass.light *= 1.0 + 0.55 * fast::exp(-glow * glow) * saturate(-key * 1.3) * (1.0 - onWall) * (1.0 - glass.inside);
 
   float3 normal = float3(radial * glass.across, cosine);
   float facing = dot(normal, fast::normalize(float3(KEY_LIGHT, 0.75)));
@@ -627,18 +626,6 @@ inline float3 agedFilm(float3 c, float white) {
   return highlightRolloff(c, white);
 }
 
-inline float glassDust(float2 pxPos) {
-  float2 cell = floor(pxPos / 46.0);
-  float2 h = shaderHash22(cell + 31.7);
-  if (h.x > 0.14) return 0.0;
-  float2 centre = (cell + 0.2 + 0.6 * shaderHash22(cell + 9.1)) * 46.0;
-  float radius = 1.2 + h.y * 2.2;
-  float d = length(pxPos - centre);
-  float speck = 1.0 - smoothstep(radius - 1.0, radius + 1.0, d);
-  float bubble = step(0.09, h.x) * (1.0 - smoothstep(0.0, radius * 0.6, d));
-  return speck * (0.55 - 0.9 * bubble);
-}
-
 kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0)]],
                               texture2d<float, access::sample> phase [[texture(1)]],
                               texture2d<float, access::sample> waves [[texture(2)]],
@@ -666,13 +653,12 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float fromWall = max(R - WALL_WIDTH - circ, 0.0) / MENISCUS_LENGTH;
   float climb = MENISCUS_HEIGHT * fast::exp(-fromWall) * saturate(surface.x) * (1.0 - glass.inside);
   surface += float4(climb, radial * climb / MENISCUS_LENGTH, climb / (MENISCUS_LENGTH * MENISCUS_LENGTH));
-  float focusLine = fast::exp(-(fromWall - 2.6) * (fromWall - 2.6) * 2.0) * 0.28 * saturate(surface.x);
 
   float ring = circ / LENS_PITCH;
   float facet = sin(6.2831853 * ring) - 0.25 * sin(12.5663706 * ring);
   float2 lensBend = -radial * facet * LENS_PITCH * (0.03 + 0.10 * reach * reach) * (1.0 - glass.inside);
   float2 rippleDisp = -surface.yz * WAVE_REFRACTION;
-  float caustic = -surface.w * WAVE_FOCUS + focusLine;
+  float caustic = -surface.w * WAVE_FOCUS;
 
   float2 shimmer = float2(vnoise(p * 6.0 + time * 1.5), vnoise(p * 6.0 + float2(3.1, 7.4) - time * 1.3)) * 0.0012
                    + lensBend + rippleDisp;
@@ -741,7 +727,7 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float beam = 1.0 - smoothstep(outer - 1.5 * pixel, outer + 1.5 * pixel, circ);
   float rimward = smoothstep(R * 0.45, R, circ) * (1.0 - 0.85 * glass.inside);
   float3 lamp = params.plate[5].rgb;
-  lamp = mix(lamp, lamp * float3(1.0, 0.78, 0.50) * 0.8, rimward);
+  lamp = mix(lamp, lamp * float3(0.78, 0.76, 0.72), rimward);
   float hotspot = fast::exp(-circ * circ / (R * R) * 2.2);
   float flicker = 1.0 + 0.012 * fast::sin(time * 37.0) + 0.012 * vnoise(float2(time * 9.0, 0.5));
   lamp *= (1.0 + hotspot * 0.14 + params.bass * 0.10) * flicker;
@@ -766,8 +752,6 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
                  + 0.35 * beadGlint(radial, glass.across, float3(0.9, -0.9, 0.9), 420.0);
   result += float3(0.94, 0.97, 1.0) * glints * glass.inside;
 
-  result *= 1.0 - glassDust(float2(gid) * 1.333);
-
   float weave = vnoise(float2(gid) * 0.33) * 0.015 + vnoise(float2(gid) * 0.09) * 0.012;
   result *= 1.0 + weave;
   result += params.plate[5].rgb * 0.03;
@@ -777,8 +761,7 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float grain = shaderHash21(float2(gid) + fract(time * 13.7) * 97.0) - 0.5;
   result += grain * 0.02;
 
-  float flare = fast::exp(-max(circ - outer, 0.0) * 60.0) * (1.0 - beam) * 0.05;
-  result = result * beam + params.plate[5].rgb * flare;
+  result *= beam;
 
   output.write(float4(clamp(result, 0.0, params.whiteLevel), 1.0), gid);
 }
