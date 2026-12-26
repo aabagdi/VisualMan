@@ -216,6 +216,7 @@ extension LiquidLightRenderer {
                          output: MTLTexture,
                          trail: MTLTexture,
                          phase: MTLTexture,
+                         bubbleMap: MTLTexture,
                          waves: WaveTextures,
                          audio: SIMD3<Float>) {
     encoder.setComputePipelineState(pipelines.render)
@@ -224,6 +225,8 @@ extension LiquidLightRenderer {
     argumentTable.setTexture(waves.now, index: 2)
     argumentTable.setTexture(noiseLattice, index: 3)
     argumentTable.setTexture(trail, index: 4)
+    argumentTable.setTexture(bubbleMap, index: 5)
+    argumentTable.setBuffer(bubbles.population[0], index: 1)
     let retention = historyValid ? pow(max(0, 0.45 - audio.x * 0.15), frameDt * 60) : 0
 
     let params = LiquidLightParams(

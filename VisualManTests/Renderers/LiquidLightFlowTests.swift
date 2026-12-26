@@ -382,7 +382,7 @@ extension BaseSuite.LiquidLightFlowTests {
     let flowCount = try #require(renderer.flowTextures).all.count
     _ = try #require(renderer.ensureFrameTextures(width: 150, height: 225))
     #expect(renderer.flowTextures == nil)
-    #expect(renderer.pendingTextureReleases.count == 6 + flowCount)
+    #expect(renderer.pendingTextureReleases.count == 7 + flowCount)
     let output = try harness.renderFrames(3)
     #expect(try harness.transfer.floats(of: output).allSatisfy { $0.isFinite })
   }

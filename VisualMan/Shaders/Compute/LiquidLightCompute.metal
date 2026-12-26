@@ -6,6 +6,7 @@
 //
 
 #include <metal_stdlib>
+#include "../Utilities/LiquidLightBubble.h"
 #include "../Utilities/ShaderUtils.h"
 using namespace metal;
 
@@ -682,6 +683,75 @@ inline float3 agedFilm(float3 c, float white) {
   return highlightRolloff(c, white);
 }
 
+struct BubbleLook {
+  float cover;
+  float shadow;
+  float glint;
+  float3 through;
+};
+
+inline float3 turnHue(float3 colour, float angle) {
+  const float3 grey = float3(0.57735);
+  float c = cos(angle), s = sin(angle);
+  return clamp(colour * c + cross(grey, colour) * s + grey * dot(grey, colour) * (1.0 - c), 0.03, 1.0);
+}
+
+inline float3 bubbleDye(float roll, constant float4 *plate) {
+  float choice = roll * 8.0;
+  int pick = int(choice);
+  float inner = fract(choice);
+  float3 dye = pick == 0   ? float3(0.96, 0.97, 0.93)
+               : pick < 3  ? plate[1].rgb
+               : pick == 3 ? plate[3].rgb
+               : pick < 6  ? plate[0].rgb
+               : pick == 6 ? plate[2].rgb
+                           : plate[4].rgb;
+  float shift = (inner - 0.5) * (pick == 5 || pick == 2 ? 2.4 : 0.9);
+  return max(turnHue(dye, pick == 0 ? 0.0 : shift), 0.02);
+}
+
+inline uint bubbleAt(texture2d<float, access::read> map, float2 uv) {
+  float2 size = float2(map.get_width(), map.get_height());
+  return uint(map.read(uint2(clamp(floor(uv * size), float2(0.0), size - 1.0))).x + 0.5);
+}
+
+inline BubbleLook resolveBubble(Bubble bubble, float2 here, float pixel, constant float4 *plate) {
+  BubbleLook look;
+  float2 offset = here - bubble.position;
+  BubbleShape shape = bubbleShape(bubble, offset);
+  float opacity = bubbleOpacity(bubble);
+  float radius = shape.radius;
+  float s = saturate(shape.away / radius);
+  const float2 light = float2(-0.607, -0.795);
+  float towards = dot(shape.arm / max(shape.away, 1e-5), light);
+
+  float strength = mix(0.30, 1.25, fract(bubble.core * 7.0));
+  float dome = sqrt(max(1.0 - s * s, 0.0));
+  float3 through = pow(bubbleDye(bubble.tint, plate), strength * (0.75 + 0.35 * dome));
+  float wall = smoothstep(max(1.0 - 0.0028 / radius, 0.45), 1.0, s);
+
+  if (bubble.core > BUBBLE_CORE && bubble.radius > 0.0045) {
+    float coreRadius = mix(0.38, 0.68, fract(bubble.core * 23.0));
+    float2 lean = float2(cos(bubble.core * 91.0), sin(bubble.core * 91.0)) * 0.20;
+    float inCore = length(shape.arm / radius - lean) / coreRadius;
+    float soft = mix(0.42, 0.05, smoothstep(0.007, 0.018, bubble.radius));
+    float3 heart = pow(bubbleDye(fract(bubble.core * 13.0 + 0.37), plate), 0.65);
+    float inside = 1.0 - smoothstep(1.0 - soft, 1.0 + soft * 0.3, inCore);
+    through = mix(through, heart, inside);
+    through *= 1.0 - 0.28 * (1.0 - soft) * fast::exp(-pow((inCore - 1.0) / 0.10, 2.0));
+  }
+
+  through *= 1.0 - wall * (0.55 - 0.25 * saturate(-towards));
+  through *= 1.08 - 0.16 * s * s + 0.10 * s * (1.0 - wall) * -towards;
+
+  float2 glintArm = shape.arm / radius - light * 0.52;
+  look.cover = (1.0 - smoothstep(-pixel, pixel, shape.away - radius)) * opacity;
+  look.shadow = opacity * (1.0 - smoothstep(-0.0012, 0.0036, shape.away - 0.0022 * towards - radius));
+  look.glint = 0.16 * fast::exp(-dot(glintArm, glintArm) * 40.0);
+  look.through = through;
+  return look;
+}
+
 inline float4 samplePhase(texture2d<float, access::sample> phase, sampler s, float2 uv, float2 size) {
   float2 grid = uv * size;
   float2 corner = floor(grid - 0.5) + 0.5;
@@ -709,6 +779,8 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
                               texture2d<float, access::sample> waves [[texture(2)]],
                               texture2d<float, access::sample> lattice [[texture(3)]],
                               texture2d<float, access::read> trail [[texture(4)]],
+                              texture2d<float, access::read> bubbleMap [[texture(5)]],
+                              device const Bubble *bubbles [[buffer(1)]],
                               constant LiquidLightParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = output.get_width();
   uint h = output.get_height();
@@ -807,6 +879,26 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float4 water = params.plate[4];
   float3 waterT = pow(water.rgb, depth);
   T *= mix(float3(1.0), waterT, water.w * gaps);
+
+  uint nearest = bubbleAt(bubbleMap, suv);
+  if (nearest > 0) {
+    float2 here = (suv - 0.5) * size / longSide;
+    float wet = saturate(depth / 0.3) * (1.0 - glass.inside);
+    Bubble bubble = bubbles[nearest - 1];
+    uint host = uint(bubble.host + 0.5);
+    if (host > 0 && bubbleAlive(bubbles[host - 1])) {
+      BubbleLook outside = resolveBubble(bubbles[host - 1], here, pixel, params.plate);
+      outside.cover *= wet;
+      T *= 1.0 - 0.22 * outside.shadow * film * (1.0 - outside.cover) * (1.0 - glass.inside);
+      T = mix(T, outside.through * pow(max(T, 0.004), 0.17), outside.cover);
+      spec = spec * (1.0 - outside.cover) + outside.glint * outside.cover;
+    }
+    BubbleLook look = resolveBubble(bubble, here, pixel, params.plate);
+    look.cover *= wet;
+    T *= 1.0 - 0.22 * look.shadow * film * (1.0 - look.cover) * (1.0 - glass.inside);
+    T = mix(T, look.through * pow(max(T, 0.004), 0.17), look.cover);
+    spec = spec * (1.0 - look.cover) + look.glint * look.cover;
+  }
 
   float outer = glass.outer;
   float beam = 1.0 - smoothstep(outer - 1.5 * pixel, outer + 1.5 * pixel, circ);

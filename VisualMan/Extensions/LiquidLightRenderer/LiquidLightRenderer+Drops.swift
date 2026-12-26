@@ -114,6 +114,7 @@ extension LiquidLightRenderer {
     dropSizes[nextDropSlot] = size
     pendingImpacts.append(WaveImpact(position: pos, size: abs(size)))
     if pendingImpacts.count > 4 { pendingImpacts.removeFirst() }
+    if hashUnit(16.3) < 0.4 { bubbleUp(at: pos, count: 1, scatter: 1.6 * abs(size)) }
     dropSwellGains[nextDropSlot] = ontoSameColour ? Self.sameColourSwellGain : 1
     nextDropSlot = (nextDropSlot + 1) % 4
   }

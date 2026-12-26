@@ -297,6 +297,12 @@ is informed by the other papers listed here.
     https://doi.org/10.1063/1.1744102
     Used for: separation of the coloured liquids (Cahn–Hilliard equation)
 
+  Foam Mechanics at the Bubble Scale
+    D. J. Durian. Foam Mechanics at the Bubble Scale. Physical
+    Review Letters, vol. 75, no. 26, pp. 4780–4783, 1995.
+    https://doi.org/10.1103/PhysRevLett.75.4780
+    Used for: bubbles that crowd together without merging
+
   Interfacial Gravity Waves in a Two-Fluid System
     M. La Rocca, G. Sciortino, and M. A. Boniforti. Interfacial
     gravity waves in a two-fluid system. Fluid Dynamics Research,
@@ -325,6 +331,13 @@ is informed by the other papers listed here.
     https://dougjam.github.io/mixwell-2026/
     Used for: stirring the liquid with a finger
     Paper licensed under CC BY 4.0.
+
+  Modeling of Three-Phase Interactions
+    Jang Min Park and Patrick D. Anderson. Diffuse-interface modeling
+    of three-phase interactions. Applied Physics Letters, vol. 108,
+    191604, 2016.
+    https://doi.org/10.1063/1.4949477
+    Used for: droplets that swallow smaller droplets
 
   Multigrid for the Cahn–Hilliard–Hele–Shaw System
     S. M. Wise. Unconditionally Stable Finite Difference,
@@ -381,6 +394,20 @@ is informed by the other papers listed here.
     pp. 474–519, 2011.
     https://doi.org/10.1017/S0022112010004477
     Used for: inertia of the liquid as the dish tilts and spins
+
+  Simulation of Three-Phase Flows
+    F. Boyer, C. Lapuerta, S. Minjeaud, B. Piar, and M. Quintard.
+    Cahn–Hilliard/Navier–Stokes Model for the Simulation of
+    Three-Phase Flows. Transport in Porous Media, vol. 82, no. 3,
+    pp. 463–483, 2010.
+    https://doi.org/10.1007/s11242-009-9408-z
+    Used for: bubbles caught where two liquids meet
+
+  The Cheerios Effect
+    Dominic Vella and L. Mahadevan. The "Cheerios effect". American
+    Journal of Physics, vol. 73, no. 9, pp. 817–825, 2005.
+    https://doi.org/10.1119/1.1898523
+    Used for: bubbles that drift together into rafts
 
   Two-Layer Fluid Flows on Inclined Surfaces
     Kasturi S. Shah, Samuel S. Pegler, and Brent M. Minchew.

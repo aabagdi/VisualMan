@@ -43,6 +43,7 @@ extension LiquidLightRenderer {
     let waves: WavePipelines
     let stir: MTLComputePipelineState
     let convection: ConvectionPipelines
+    let bubbles: BubblePipelines
   }
 
   nonisolated static func createPipelines(device: MTLDevice, compiler: GPUPipelineCompiler) -> Pipelines? {
@@ -69,6 +70,7 @@ extension LiquidLightRenderer {
           let stirPipeline = makePipeline("liquidStir"),
           let convectionStep = makePipeline("liquidConvectionStep"),
           let convectionSpread = makePipeline("liquidConvectionSpread"),
+          let bubbles = createBubblePipelines(makePipeline),
           let waveMomentum = makePipeline("liquidWaveMomentum"),
           let waveStep = makePipeline("liquidWaveStep"),
           let waveSurface = makePipeline("liquidWaveSurface") else {
@@ -88,7 +90,17 @@ extension LiquidLightRenderer {
                      blur: blurPipeline,
                      flow: flow, waves: WavePipelines(momentum: waveMomentum, step: waveStep, surface: waveSurface),
                      stir: stirPipeline,
-                     convection: ConvectionPipelines(step: convectionStep, spread: convectionSpread))
+                     convection: ConvectionPipelines(step: convectionStep, spread: convectionSpread),
+                     bubbles: bubbles)
+  }
+
+  nonisolated private static func createBubblePipelines(
+    _ makePipeline: (String) -> MTLComputePipelineState?
+  ) -> BubblePipelines? {
+    guard let step = makePipeline("liquidBubbleStep"),
+          let tiles = makePipeline("liquidBubbleTiles"),
+          let map = makePipeline("liquidBubbleMap") else { return nil }
+    return BubblePipelines(step: step, tiles: tiles, map: map)
   }
 
   nonisolated private static func createFlowPipelines(
@@ -131,6 +143,7 @@ extension LiquidLightRenderer {
     residencySet.addAllocation(lambdaBuffer)
     residencySet.addAllocation(probeBuffer)
     residencySet.addAllocation(flowTallyBuffer)
+    for buffer in bubbles.all { residencySet.addAllocation(buffer) }
     for texture in convection.all + ambientFlow.all + [noiseLattice] { residencySet.addAllocation(texture) }
     residencySet.commit()
     commandQueue.addResidencySet(residencySet)

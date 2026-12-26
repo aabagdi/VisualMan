@@ -198,6 +198,53 @@ extension Credit {
         """
     ),
     Credit(
+      title: "Foam Mechanics at the Bubble Scale",
+      role: "Bubbles that crowd together without merging",
+      attribution: "Durian, 1995",
+      license: nil,
+      url: URL(string: "https://doi.org/10.1103/PhysRevLett.75.4780"),
+      note: """
+        D. J. Durian. Foam Mechanics at the Bubble Scale. Physical \
+        Review Letters, vol. 75, no. 26, pp. 4780–4783, 1995.
+        """
+    ),
+    Credit(
+      title: "The Cheerios Effect",
+      role: "Bubbles that drift together into rafts",
+      attribution: "Vella & Mahadevan, 2005",
+      license: nil,
+      url: URL(string: "https://doi.org/10.1119/1.1898523"),
+      note: """
+        Dominic Vella and L. Mahadevan. The “Cheerios effect”. \
+        American Journal of Physics, vol. 73, no. 9, pp. 817–825, 2005.
+        """
+    ),
+    Credit(
+      title: "Simulation of Three-Phase Flows",
+      role: "Bubbles caught where two liquids meet",
+      attribution: "Boyer et al., 2010",
+      license: nil,
+      url: URL(string: "https://doi.org/10.1007/s11242-009-9408-z"),
+      note: """
+        F. Boyer, C. Lapuerta, S. Minjeaud, B. Piar, and M. Quintard. \
+        Cahn–Hilliard/Navier–Stokes Model for the Simulation of \
+        Three-Phase Flows. Transport in Porous Media, vol. 82, no. 3, \
+        pp. 463–483, 2010.
+        """
+    ),
+    Credit(
+      title: "Modeling of Three-Phase Interactions",
+      role: "Droplets that swallow smaller droplets",
+      attribution: "Park & Anderson, 2016",
+      license: nil,
+      url: URL(string: "https://doi.org/10.1063/1.4949477"),
+      note: """
+        Jang Min Park and Patrick D. Anderson. Diffuse-interface \
+        modeling of three-phase interactions. Applied Physics \
+        Letters, vol. 108, 191604, 2016.
+        """
+    ),
+    Credit(
       title: "An Inexpensive BRDF Model",
       role: "Light lost at the edges of the glass dish",
       attribution: "Schlick, 1994",

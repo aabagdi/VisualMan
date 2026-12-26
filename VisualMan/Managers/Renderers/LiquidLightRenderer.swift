@@ -46,6 +46,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var stirred: Float = 0
   var convection: Convection
   let ambientFlow: AmbientFlow
+  var bubbles: Bubbles
   let noiseLattice: MTLTexture
 
   var smoothedBass: Float = 0
@@ -135,7 +136,9 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     guard let scratch = Self.makeScratchBuffers(device: device),
           let convection = Self.makeConvection(device: device),
           let ambientFlow = Self.makeAmbientFlow(device: device),
-          let noiseLattice = Self.makeNoiseLattice(device: device) else { return nil }
+          let noiseLattice = Self.makeNoiseLattice(device: device),
+          let bubbles = Self.makeBubbles(device: device) else { return nil }
+    self.bubbles = bubbles
     self.convection = convection
     self.ambientFlow = ambientFlow
     self.noiseLattice = noiseLattice
@@ -214,6 +217,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     } else if !simValid {
       seedPhase(encoder: encoder, phaseOut: src)
       simValid = true
+      bubbles.startsFresh = true
       rememberVolume(encoder: encoder, phase: src, waves: waves)
     }
 
@@ -237,7 +241,8 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     if src !== textures.phase[0] {
       frameTextures = FrameTextures(history: textures.history,
                                     final: textures.final,
-                                    phase: [src, dst])
+                                    phase: [src, dst],
+                                    bubbleMap: textures.bubbleMap)
     }
     return src
   }
@@ -270,8 +275,9 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
 
     let phase = encodeSimulation(encoder: encoder, textures: textures, waves: waves, audio: smoothed)
 
+    stepBubbles(encoder: encoder, phase: phase, map: textures.bubbleMap, waves: waves, audio: smoothed)
     renderLiquidLight(encoder: encoder, output: historyOut, trail: historyIn, phase: phase,
-                      waves: waves, audio: smoothed)
+                      bubbleMap: textures.bubbleMap, waves: waves, audio: smoothed)
     historyValid = true
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 

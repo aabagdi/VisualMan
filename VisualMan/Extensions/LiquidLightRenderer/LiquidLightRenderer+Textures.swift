@@ -14,8 +14,9 @@ extension LiquidLightRenderer {
     let history: [MTLTexture]
     let final: [MTLTexture]
     let phase: [MTLTexture]
+    let bubbleMap: MTLTexture
 
-    var all: [MTLTexture] { history + final + phase }
+    var all: [MTLTexture] { history + final + phase + [bubbleMap] }
   }
 
   static let outputExtendedRange = true
@@ -125,18 +126,22 @@ extension LiquidLightRenderer {
     let colorDesc = Self.colorTextureDescriptor(width: width, height: height)
     let historyDesc = Self.historyTextureDescriptor(width: width, height: height)
     let phaseDesc = Self.phaseTextureDescriptor(width: simWidth, height: simHeight)
+    let mapDesc = Self.phaseTextureDescriptor(width: simWidth, height: simHeight)
+    mapDesc.pixelFormat = .r16Float
 
     guard let historyA = device.makeTexture(descriptor: historyDesc),
           let historyB = device.makeTexture(descriptor: historyDesc),
           let finalA = device.makeTexture(descriptor: colorDesc),
           let finalB = device.makeTexture(descriptor: colorDesc),
           let phaseA = device.makeTexture(descriptor: phaseDesc),
-          let phaseB = device.makeTexture(descriptor: phaseDesc) else {
+          let phaseB = device.makeTexture(descriptor: phaseDesc),
+          let bubbleMap = device.makeTexture(descriptor: mapDesc) else {
       return nil
     }
     return FrameTextures(history: [historyA, historyB],
                          final: [finalA, finalB],
-                         phase: [phaseA, phaseB])
+                         phase: [phaseA, phaseB],
+                         bubbleMap: bubbleMap)
   }
 
   func warmUpGPU() {
@@ -197,7 +202,10 @@ extension LiquidLightRenderer {
     reduceMassMultiplier(encoder: encoder, phase: phaseB)
     relaxPhase(encoder: encoder, phaseIn: phaseB, phaseOut: phaseA, step: 0)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-    renderLiquidLight(encoder: encoder, output: history, trail: color, phase: phaseA, waves: waves, audio: .zero)
+    stepBubbles(encoder: encoder, phase: phaseA, map: phaseB, waves: waves, audio: .zero)
+    bubbles.startsFresh = true
+    renderLiquidLight(encoder: encoder, output: history, trail: color, phase: phaseA, bubbleMap: phaseB,
+                      waves: waves, audio: .zero)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     renderBlur(encoder: encoder, input: history, output: color2, audio: .zero)
   }
