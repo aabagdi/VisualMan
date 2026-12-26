@@ -22,6 +22,8 @@ struct FlowParams {
   float cohesionRadius;
   float swirl;
   float restore;
+  float carryRadius;
+  float glassReach;
 };
 
 constant float FLOW_JACOBI = 0.8;
@@ -89,6 +91,11 @@ inline float4 flowFaceConcentration(texture2d<float, access::read> concentration
 
 constant int FLOW_GATHER_TAPS = 8;
 
+inline float taperedWeight(float t) {
+  float inside = 1.0 - t * t;
+  return fast::exp(-3.125 * t * t) * inside * inside;
+}
+
 inline float flowFaceDepth(texture2d<float, access::read> surface, int2 c, int2 step, int2 size) {
   int2 neighbour = clamp(c + step, int2(0), size - 1);
   float depth = 0.5 * (surface.read(uint2(c)).x + surface.read(uint2(neighbour)).x);
@@ -107,8 +114,7 @@ inline float4 gatherNeighbourhood(texture2d<float, access::sample> concentration
     float reach = float(i) * spacing;
     float2 position = centre + axis * reach;
     if (any(position < 0.0) || any(position > params.simSize)) continue;
-    float weight = fast::exp(-0.5 * reach * reach / (params.cohesionRadius * params.cohesionRadius))
-                   * max(flowOpenness(position, params), 1e-4);
+    float weight = taperedWeight(float(i) / float(FLOW_GATHER_TAPS + 1));
     sum += weight * concentration.sample(bilinear, position / params.cell / size);
     total += weight;
   }
@@ -264,6 +270,56 @@ kernel void liquidFlowVelocity(texture2d<float, access::read> force [[texture(0)
   int2 next = axis == 0 ? int2(1, 0) : int2(0, 1);
   float4 slope = (pressure.read(uint2(c + next)) - pressure.read(gid)) / params.cell[axis];
   velocity.write((force.read(gid) - opening * slope) / flowFaceDepth(surface, c, next, size), gid);
+}
+
+constant int CARRY_TAPS = 10;
+
+inline float4 carryNeighbourhood(texture2d<float, access::sample> carry, uint2 gid, float2 axis, bool weighsDepth,
+                                 constant FlowParams &params) {
+  constexpr sampler bilinear(filter::linear, address::clamp_to_edge);
+  float2 size = float2(carry.get_width(), carry.get_height());
+  float2 centre = (float2(gid) + 0.5) * params.cell;
+  float spacing = 2.5 * params.carryRadius / float(CARRY_TAPS);
+  float4 sum = float4(0.0);
+  for (int i = -CARRY_TAPS; i <= CARRY_TAPS; i++) {
+    float reach = float(i) * spacing;
+    float2 position = centre + axis * reach;
+    if (any(position < 0.0) || any(position > params.simSize)) continue;
+    float weight = taperedWeight(float(i) / float(CARRY_TAPS + 1));
+    float4 found = carry.sample(bilinear, position / params.cell / size);
+    if (weighsDepth) {
+      float depth =
+          max(found.z, 1e-3) * saturate((params.dishRadius - length(position - 0.5 * params.simSize)) / spacing + 0.5);
+      found = float4(found.xy * depth, 0.0, depth);
+    }
+    sum += weight * found;
+  }
+  return sum;
+}
+
+kernel void liquidFlowCarryAcross(texture2d<float, access::sample> drift [[texture(0)]],
+                                  texture2d<float, access::write> gathered [[texture(1)]],
+                                  constant FlowParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= gathered.get_width() || gid.y >= gathered.get_height()) return;
+  gathered.write(carryNeighbourhood(drift, gid, float2(1.0, 0.0), true, params), gid);
+}
+
+kernel void liquidFlowCarryAlong(texture2d<float, access::sample> gathered [[texture(0)]],
+                                 texture2d<float, access::write> carry [[texture(1)]],
+                                 texture2d<float, access::read> drift [[texture(2)]],
+                                 constant FlowParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= carry.get_width() || gid.y >= carry.get_height()) return;
+  float4 sum = carryNeighbourhood(gathered, gid, float2(0.0, 1.0), false, params);
+  float2 velocity = sum.xy / max(sum.w, 1e-6);
+  float2 position = (float2(gid) + 0.5) * params.cell;
+  float2 arm = position - 0.5 * params.simSize;
+  float distance = max(length(arm), 1e-3);
+  float2 outward = arm / distance;
+  float2 toSides = 0.5 * params.simSize - abs(arm);
+  velocity *= smoothstep(0.0, params.glassReach, toSides);
+  float sealed = 1.0 - smoothstep(0.0, params.glassReach, params.dishRadius - distance);
+  velocity -= sealed * dot(velocity, outward) * outward;
+  carry.write(float4(velocity, drift.read(gid).z, 0.0), gid);
 }
 
 struct FlowSample {

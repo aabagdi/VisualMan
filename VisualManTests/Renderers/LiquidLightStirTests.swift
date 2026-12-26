@@ -125,7 +125,7 @@ extension BaseSuite {
       let waves = try #require(renderer.waveTextures)
       let drift = try dish.harness.transfer.floats(of: waves.drift)
       let cell = (waves.drift.height / 2) * waves.drift.width + Int(Float(waves.drift.width) * 0.6)
-      #expect(drift[cell * 2] > 0.01, "wake died at once: \(drift[cell * 2])")
+      #expect(drift[cell * 4] > 0.01, "wake died at once: \(drift[cell * 4])")
     }
 
     @Test func fingersStayInsideTheDishAndExtraOnesAreIgnored() async throws {

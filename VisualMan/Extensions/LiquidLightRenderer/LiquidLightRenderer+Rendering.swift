@@ -153,7 +153,7 @@ extension LiquidLightRenderer {
       swirl: 0.04 + audio.y * 0.12,
       press: press,
       eps: Self.interfaceEps,
-      dishRadius: Self.apertureRadius,
+      dishRadius: Self.floorRadius,
       drops: LiquidLightDrops(slot0: drops[0], slot1: drops[1], slot2: drops[2], slot3: drops[3]),
       dropState: dropStateUniforms()
     )

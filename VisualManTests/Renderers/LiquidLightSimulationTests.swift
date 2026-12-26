@@ -227,6 +227,42 @@ extension BaseSuite.LiquidLightSimulationTests {
     let entered = after.indices.count { radius($0 / 4) < rim && after[$0] > -0.9 }
     #expect(entered == 0)
   }
+
+  @Test func dyeStopsShortOfTheGlassAndStaysWholeInside() async throws {
+    let harness = try await LiquidLightRendererHarness()
+    let renderer = harness.renderer
+    let width = 362
+    let height = 787
+    let (phase, scratch) = try harness.makePhaseTextures(width: width, height: height)
+    renderer.frameDt = 1.0 / 60.0
+    try harness.transfer.upload([Float](repeating: 1, count: width * height * 4), to: phase)
+    try harness.frame { renderer.advectPhase(encoder: $0, phaseIn: phase, phaseOut: scratch, audio: .zero) }
+    let values = channel(try harness.transfer.floats(of: scratch), 0, of: 4)
+    let floor = LiquidLightRenderer.floorRadius * Float(height)
+    #expect(values.allSatisfy { $0.isFinite })
+    for (index, phi) in values.enumerated() {
+      let offsetX = Float(index % width) + 0.5 - Float(width) / 2
+      let offsetY = Float(index / width) + 0.5 - Float(height) / 2
+      let radius = (offsetX * offsetX + offsetY * offsetY).squareRoot()
+      if radius > floor + 4 { #expect(phi < -0.99) }
+      if radius < floor - 6 { #expect(phi > 0.98) }
+    }
+  }
+
+  @Test func turningAnUprightPhonePullsTowardsTheEdgeThatIsNowLowest() async throws {
+    let harness = try await LiquidLightRendererHarness()
+    let renderer = harness.renderer
+    renderer.frameDt = 1.0 / 60.0
+    renderer.setTurn(DeviceTurn(rate: 0, down: SIMD2(0, 1)))
+    for _ in 0..<60 { renderer.updateSlosh() }
+    #expect(renderer.slosh == .zero, "a phone held still must stay level")
+
+    renderer.setTurn(DeviceTurn(rate: 3, down: SIMD2(1, 0)))
+    for _ in 0..<30 { renderer.updateSlosh() }
+    renderer.setTurn(DeviceTurn(rate: 0, down: SIMD2(1, 0)))
+    for _ in 0..<120 { renderer.updateSlosh() }
+    #expect(renderer.slosh.x > 0.4 && abs(renderer.slosh.y) < 0.02)
+  }
 }
 
 #endif

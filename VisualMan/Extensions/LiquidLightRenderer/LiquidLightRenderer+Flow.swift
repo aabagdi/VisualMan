@@ -24,6 +24,8 @@ extension LiquidLightRenderer {
     let tallyTotal: MTLComputePipelineState
     let rebalance: MTLComputePipelineState
     let restore: MTLComputePipelineState
+    let carryAcross: MTLComputePipelineState
+    let carryAlong: MTLComputePipelineState
   }
 
   struct FlowLevel {
@@ -38,13 +40,14 @@ extension LiquidLightRenderer {
     let levels: [FlowLevel]
     let concentration: MTLTexture
     let gathered: [MTLTexture]
+    let carry: [MTLTexture]
     let forceX: MTLTexture
     let forceY: MTLTexture
     let velocityX: MTLTexture
     let velocityY: MTLTexture
 
     var all: [MTLTexture] {
-      levels.flatMap { $0.pressure + [$0.source] } + gathered
+      levels.flatMap { $0.pressure + [$0.source] } + gathered + carry
       + [concentration, forceX, forceY, velocityX, velocityY] }
   }
 
@@ -67,6 +70,8 @@ extension LiquidLightRenderer {
   static let cohesionSpeed: Float = 0.15
   static let cohesionReach: Float = 0.014
   static let flowSoftening: Float = 3.5
+  static let carryReach: Float = 0.035
+  static let glassReach: Float = 0.05
   static let flowTallyTile = 32
   static let volumeRestoreRate: Float = 0.02
   static let flowTallyStride = 3 * MemoryLayout<SIMD4<Float>>.stride
@@ -199,12 +204,15 @@ extension LiquidLightRenderer {
     guard let concentration = texture(.rgba16Float, width: width, height: height),
           let gatheredAcross = texture(.rgba16Float, width: width, height: height),
           let gatheredAlong = texture(.rgba16Float, width: width, height: height),
+          let carryAcross = texture(.rgba16Float, width: width, height: height),
+          let carryAlong = texture(.rgba16Float, width: width, height: height),
           let forceX = texture(.rgba16Float, width: width, height: height),
           let forceY = texture(.rgba16Float, width: width, height: height),
           let velocityX = texture(.rgba16Float, width: width, height: height),
           let velocityY = texture(.rgba16Float, width: width, height: height) else { return nil }
     return FlowTextures(levels: levels, concentration: concentration,
-                        gathered: [gatheredAcross, gatheredAlong], forceX: forceX, forceY: forceY,
+                        gathered: [gatheredAcross, gatheredAlong],
+                        carry: [carryAcross, carryAlong], forceX: forceX, forceY: forceY,
                         velocityX: velocityX, velocityY: velocityY)
   }
 
@@ -219,14 +227,16 @@ extension LiquidLightRenderer {
                             cell: size / SIMD2<Float>(Float(width), Float(height)),
                             pullX: Self.layerWeight * pull.x,
                             pullY: Self.layerWeight * pull.y,
-                            dishRadius: Self.apertureRadius * longSide,
+                            dishRadius: Self.floorRadius * longSide,
                             startScale: startScale,
                             frames: frameDt * 60,
                             softening: Self.flowSoftening,
                             cohesion: cohesion,
                             cohesionRadius: cohesionRadius,
                             swirl: twist.swirl / 60,
-                            restore: Self.volumeRestoreRate)
+                            restore: Self.volumeRestoreRate,
+                            carryRadius: Self.carryReach * longSide,
+                            glassReach: Self.glassReach * longSide)
   }
 
   private func flowPass(_ encoder: GPUComputeEncoder, _ pipeline: MTLComputePipelineState,
@@ -357,9 +367,14 @@ extension LiquidLightRenderer {
     keepingVolume(encoder: encoder, phase: phase, scratch: scratch, before: waves.before, after: waves.now) {
       solveFlow(encoder: encoder, phase: phase, textures: textures, waves: waves)
       let grid = textures.velocityX
+      let params = writeUniform(flowParams(width: grid.width, height: grid.height, startScale: 1))
+      flowPass(encoder, flowPipelines.carryAcross, textures: [waves.drift, textures.carry[0]],
+               params: params, grid: grid)
+      flowPass(encoder, flowPipelines.carryAlong, textures: [textures.carry[0], textures.carry[1], waves.drift],
+               params: params, grid: grid)
       flowPass(encoder, flowPipelines.advect,
-               textures: [phase, textures.velocityX, textures.velocityY, scratch, waves.drift],
-               params: writeUniform(flowParams(width: grid.width, height: grid.height, startScale: 1)), grid: scratch)
+               textures: [phase, textures.velocityX, textures.velocityY, scratch, textures.carry[1]],
+               params: params, grid: scratch)
     }
   }
 }

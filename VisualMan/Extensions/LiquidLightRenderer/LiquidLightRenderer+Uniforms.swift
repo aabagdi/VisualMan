@@ -86,6 +86,8 @@ struct LiquidFlowParams {
   var cohesionRadius: Float
   var swirl: Float
   var restore: Float
+  var carryRadius: Float
+  var glassReach: Float
 }
 
 struct LiquidWaveParams {

@@ -258,7 +258,7 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
   constexpr sampler bilinear(filter::linear, address::mirrored_repeat);
   float2 size = params.simSize;
   float longSide = max(size.x, size.y);
-  float2 px = insideDish(float2(gid) + 0.5, size, params.dishRadius * longSide);
+  float2 px = float2(gid) + 0.5;
   float2 uv = px / size;
   float2 p = (uv - 0.5) * size / longSide;
   SealedWall wall = sealedWall(p, size * 0.5 / longSide, params.dishRadius);
@@ -310,7 +310,7 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
     int layer = int(params.drops[i].w + 0.5);
     float2 dropPx = params.drops[i].xy * longSide + size * 0.5;
     float d = length(px - dropPx);
-    float blob = tanh((dropRadius(st.z, st.x) - d) / (SQRT2 * params.eps));
+    float blob = tanh(clamp((dropRadius(st.z, st.x) - d) / (SQRT2 * params.eps), -8.0, 8.0));
     if (st.y > 0.0) {
       result[layer] = max(result[layer], blob);
     } else {
@@ -318,6 +318,8 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
     }
   }
 
+  float fromGlass = params.dishRadius * longSide - length(px - 0.5 * size);
+  result = min(result, tanh(clamp(fromGlass / (SQRT2 * params.eps), -8.0, 8.0)));
   phaseOut.write(result, gid);
 }
 

@@ -12,6 +12,7 @@ import os
 extension LiquidLightRenderer {
   static let renderScale: Float = 0.75
   static let apertureRadius: Float = 0.40
+  static let floorRadius: Float = 0.381
   static let simScale: Float = 0.3
 
   static let interfaceEps: Float = 0.775
@@ -93,7 +94,9 @@ extension LiquidLightRenderer {
           let flowTallyTiles = makePipeline("liquidFlowTallyTiles"),
           let flowTallyTotal = makePipeline("liquidFlowTallyTotal"),
           let flowRebalance = makePipeline("liquidFlowRebalance"),
-          let flowRestore = makePipeline("liquidFlowRestore") else {
+          let flowRestore = makePipeline("liquidFlowRestore"),
+          let carryAcross = makePipeline("liquidFlowCarryAcross"),
+          let carryAlong = makePipeline("liquidFlowCarryAlong") else {
       return nil
     }
     return FlowPipelines(soften: flowSoften, gatherAcross: flowGatherAcross,
@@ -101,7 +104,8 @@ extension LiquidLightRenderer {
                          smooth: flowSmooth, restrict: flowRestrict,
                          prolong: flowProlong, velocity: flowVelocity, advect: flowAdvect,
                          tallyTiles: flowTallyTiles, tallyTotal: flowTallyTotal,
-                         rebalance: flowRebalance, restore: flowRestore)
+                         rebalance: flowRebalance, restore: flowRestore,
+                         carryAcross: carryAcross, carryAlong: carryAlong)
   }
 
   static func createArgumentTables(device: MTLDevice) -> [GPUArgumentTable]? {

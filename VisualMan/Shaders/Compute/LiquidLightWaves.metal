@@ -164,6 +164,42 @@ kernel void liquidWaveStep(texture2d<float, access::read> wavesIn [[texture(0)]]
   wavesOut.write(float4(max(height, 0.0), rightFace.speed, lowerFace.speed, 0.0), gid);
 }
 
+struct SmoothedSurface {
+  float height;
+  float2 slope;
+  float curvature;
+};
+
+constant int SURFACE_TAPS = 4;
+constant float SURFACE_SPREAD = 1.6;
+
+inline SmoothedSurface smoothedSurface(texture2d<float, access::read> waves, int2 c, int2 size,
+                                       constant WaveParams &params) {
+  float here = waveRead(waves, c).x;
+  float spread2 = SURFACE_SPREAD * SURFACE_SPREAD;
+  float total = 0.0;
+  float rise = 0.0;
+  float2 slope = float2(0.0);
+  float bend = 0.0;
+  for (int j = -SURFACE_TAPS; j <= SURFACE_TAPS; j++) {
+    for (int i = -SURFACE_TAPS; i <= SURFACE_TAPS; i++) {
+      int2 offset = int2(i, j);
+      float r2 = float(i * i + j * j);
+      float weight = fast::exp(-0.5 * r2 / spread2);
+      total += weight;
+      int2 next = c + offset;
+      if (any(next < 0) || any(next >= size)) continue;
+      float open = waveOpenness((float2(next) + 0.5) * params.cell, params);
+      float change = open * (waveRead(waves, next).x - here);
+      rise += weight * change;
+      slope += weight * change * float2(offset);
+      bend += weight * change * (r2 / spread2 - 2.0);
+    }
+  }
+  float scale = 1.0 / sqrt(params.cell.x * params.cell.y);
+  return { here + rise / total, slope / (total * spread2 * params.cell), bend * scale * scale / (total * spread2) };
+}
+
 kernel void liquidWaveSurface(texture2d<float, access::read> waves [[texture(0)]],
                               texture2d<float, access::write> surface [[texture(1)]],
                               texture2d<float, access::write> drift [[texture(2)]],
@@ -175,17 +211,10 @@ kernel void liquidWaveSurface(texture2d<float, access::read> waves [[texture(0)]
   float3 here = waveRead(waves, c);
   float3 left = waveRead(waves, c - int2(1, 0));
   float3 above = waveRead(waves, c - int2(0, 1));
-  float right = waveRead(waves, c + int2(1, 0)).x;
-  float below = waveRead(waves, c + int2(0, 1)).x;
-
-  float2 scale = 1.0 / params.cell;
-  float toRight = (right - here.x) * scale.x * waveOpening(c, 0, size, params);
-  float toLeft = (here.x - left.x) * scale.x * waveOpening(c - int2(1, 0), 0, size, params);
-  float toBelow = (below - here.x) * scale.y * waveOpening(c, 1, size, params);
-  float toAbove = (here.x - above.x) * scale.y * waveOpening(c - int2(0, 1), 1, size, params);
-  float curvature = (toRight - toLeft) * scale.x + (toBelow - toAbove) * scale.y;
-  float wet = smoothstep(0.05, 0.4, here.x);
-  float2 slope = clamp(0.5 * float2(toRight + toLeft, toBelow + toAbove) * wet, -15.0, 15.0);
-  surface.write(float4(here.x, slope, clamp(curvature * wet, -1200.0, 1200.0)), gid);
+  SmoothedSurface smoothed = smoothedSurface(waves, c, size, params);
+  float wet = smoothstep(0.05, 0.4, smoothed.height);
+  float2 slope = smoothed.slope * wet;
+  slope *= 15.0 / max(15.0, length(slope));
+  surface.write(float4(smoothed.height, slope, clamp(smoothed.curvature * wet, -1200.0, 1200.0)), gid);
   drift.write(float4(0.5 * (here.y + left.y), 0.5 * (here.z + above.z), here.x, 0.0), gid);
 }

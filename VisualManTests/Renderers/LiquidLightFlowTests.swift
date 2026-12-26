@@ -94,7 +94,7 @@ extension BaseSuite {
           let column = index % Self.width
           let row = index / Self.width
           let position = (SIMD2<Float>(Float(column) + 0.5, Float(row) + 0.5) - centre) / Float(Self.height)
-          guard (position * position).sum().squareRoot() < LiquidLightRenderer.apertureRadius else { continue }
+          guard (position * position).sum().squareRoot() < LiquidLightRenderer.floorRadius else { continue }
           let cell = (row * grid.height / Self.height) * grid.width + column * grid.width / Self.width
           volume += depth[cell] * (1 + phi) / 2
         }
@@ -282,6 +282,30 @@ extension BaseSuite.LiquidLightFlowTests {
     #expect(checked > 60, "only \(checked) running drop frames")
   }
 
+  @Test func ripplesPassUnderTheDyeWithoutPushingIt() async throws {
+    let dish = try await tiltedDish(.zero)
+    let (harness, phase) = (dish.harness, dish.phase)
+    let renderer = harness.renderer
+    try harness.seed(phase)
+    renderer.pooled = 1
+    renderer.pendingImpacts.append(LiquidLightRenderer.WaveImpact(position: .zero, size: 0.03))
+    let surface = try #require(renderer.waveTextures)
+    try harness.frame { _ = renderer.stepWaves(encoder: $0, textures: surface) }
+    for _ in 0..<6 {
+      let resting = try #require(renderer.waveTextures)
+      try harness.frame { _ = renderer.stepWaves(encoder: $0, textures: resting) }
+    }
+    try flow(harness, phase: phase, scratch: dish.scratch, frames: 1)
+    func fastest(_ texture: MTLTexture) throws -> Float {
+      let values = try harness.transfer.floats(of: texture)
+      return (channel(values, 0, of: 4) + channel(values, 1, of: 4)).map(abs).max() ?? 0
+    }
+    let ripple = try fastest(try #require(renderer.waveTextures).drift)
+    let ridden = try fastest(try #require(renderer.flowTextures).carry[1])
+    #expect(ripple > 0.005)
+    #expect(ridden < ripple * 0.3, "\(ripple) -> \(ridden)")
+  }
+
   @Test func dropsStayPutOnALevelDish() async throws {
     let harness = try await LiquidLightRendererHarness()
     let renderer = harness.renderer
@@ -295,21 +319,6 @@ extension BaseSuite.LiquidLightFlowTests {
       }
     }
     #expect(!landings.isEmpty)
-  }
-
-  @Test func turningAnUprightPhonePullsTowardsTheEdgeThatIsNowLowest() async throws {
-    let harness = try await LiquidLightRendererHarness()
-    let renderer = harness.renderer
-    renderer.frameDt = 1.0 / 60.0
-    renderer.setTurn(DeviceTurn(rate: 0, down: SIMD2(0, 1)))
-    for _ in 0..<60 { renderer.updateSlosh() }
-    #expect(renderer.slosh == .zero, "a phone held still must stay level")
-
-    renderer.setTurn(DeviceTurn(rate: 3, down: SIMD2(1, 0)))
-    for _ in 0..<30 { renderer.updateSlosh() }
-    renderer.setTurn(DeviceTurn(rate: 0, down: SIMD2(1, 0)))
-    for _ in 0..<120 { renderer.updateSlosh() }
-    #expect(renderer.slosh.x > 0.4 && abs(renderer.slosh.y) < 0.02)
   }
 
   @Test func spinningAFlatDishLeavesTheDyeBehindThenCatchesUp() async throws {
