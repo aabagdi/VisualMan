@@ -5,16 +5,16 @@
 //  Created on 11/25/26.
 //
 
-import SwiftUI
+import Foundation
 
-struct PaintLayerCredits: View {
-  var body: some View {
-    CreditRow(
+extension Credit {
+  static let paintLayers: [Credit] = [
+    Credit(
       title: "Computer-Generated Watercolor",
       role: "Glazes and darker wash edges",
       attribution: "Curtis, Anderson, Seims, Fleischer & Salesin, 1997",
       license: nil,
-      url: URL(string: "https://doi.org/10.1145/258734.258896"),
+      url: URL(string: "https://grail.cs.washington.edu/projects/watercolor/"),
       note: """
         Cassidy J. Curtis, Sean E. Anderson, Joshua E. Seims, Kurt W. \
         Fleischer, and David H. Salesin. 1997. Computer-generated \
@@ -22,9 +22,8 @@ struct PaintLayerCredits: View {
         Computer graphics and interactive techniques (SIGGRAPH '97). \
         ACM Press, 421–430.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "MoXi",
       role: "Washes wicking into the canvas",
       attribution: "Chu & Tai, 2005",
@@ -35,9 +34,8 @@ struct PaintLayerCredits: View {
         dispersion in absorbent paper. ACM Trans. Graph. 24, 3 (July \
         2005), 504–511.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Painting with Drops, Jets, and Sheets",
       role: "Poured paint lines, coils, and drops",
       attribution: "Herczyński, Cernuschi & Mahadevan, 2011",
@@ -48,22 +46,20 @@ struct PaintLayerCredits: View {
         Painting with drops, jets, and sheets. Physics Today 64(6): \
         31–36.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Pollock Avoided Hydrodynamic Instabilities",
       role: "Poured paint lines, coils, and drops",
       attribution: "Palacios, Rosario, Wilhelmus, Zetina & Zenit, 2019",
-      license: nil,
+      license: "CC BY 4.0",
       url: URL(string: "https://doi.org/10.1371/journal.pone.0223706"),
       note: """
         Palacios B, Rosario A, Wilhelmus MM, Zetina S, Zenit R (2019) \
         Pollock avoided hydrodynamic instabilities to paint with his \
         dripping technique. PLoS ONE 14(10): e0223706.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Arbitrarily Layered Micro-Facet Surfaces",
       role: "Clear coat over paint",
       attribution: "Weidlich & Wilkie, 2007",
@@ -77,14 +73,13 @@ struct PaintLayerCredits: View {
         Association for Computing Machinery, New York, NY, USA, \
         171–178.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Microfacet Models for Refraction",
       role: "Highlight shape",
       attribution: "Walter, Marschner, Li & Torrance, 2007",
       license: nil,
-      url: URL(string: "https://doi.org/10.2312/EGWR/EGSR07/195-206"),
+      url: URL(string: "https://www.cs.cornell.edu/~srm/publications/EGSR07-btdf.html"),
       note: """
         Bruce Walter, Stephen R. Marschner, Hongsong Li, and Kenneth \
         E. Torrance. 2007. Microfacet Models for Refraction through \
@@ -92,6 +87,6 @@ struct PaintLayerCredits: View {
         Kautz and Sumanta Pattanaik (Eds.). The Eurographics \
         Association, 195–206.
         """
-    )
-  }
+    ),
+  ]
 }

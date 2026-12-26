@@ -9,6 +9,378 @@ Library Exception). These licenses follow.
 
 ===============================================================================
 
+COVECTOR FLUIDS
+The fluid solver in the Technicolor Gas visualizer implements the method
+described in:
+
+  Mohammad Sina Nabizadeh, Stephanie Wang, Ravi Ramamoorthi, and Albert
+  Chern. 2022. Covector fluids. ACM Transactions on Graphics (TOG), 41,
+  4, 113:1-113:15. https://cseweb.ucsd.edu/~viscomp/projects/SIG22CovectorFluids/
+  Paper licensed under CC BY 4.0.
+
+The method was implemented independently in Metal for this project; no
+source code from the authors' reference implementation is included.
+
+===============================================================================
+
+GAME OF LIFE
+The LCD Game of Life visualizer runs the Game of Life, a cellular automaton
+devised by John Horton Conway and first published in:
+
+  Martin Gardner. Mathematical Games: The fantastic combinations of John
+  Conway's new solitaire game "life". Scientific American, vol. 223, no.
+  4, pp. 120–123, October 1970.
+  https://doi.org/10.1038/scientificamerican1070-120
+
+Its glider gun pattern was discovered by Bill Gosper in 1970 and is
+described in:
+
+  Martin Gardner. Mathematical Games: On cellular automata,
+  self-reproduction, the Garden of Eden and the game "life". Scientific
+  American, vol. 224, no. 2, pp. 112–117, February 1971.
+  https://doi.org/10.1038/scientificamerican0271-112
+
+===============================================================================
+
+GAS PLUMES AND VORTICES
+The plumes, puffs, billows, turbulence, vortices, and ageing of the gas
+in the Technicolor Gas visualizer are informed by the following papers.
+
+  Animating Suspended Particle Explosions
+    Bryan E. Feldman, James F. O'Brien, and Okan Arikan. 2003. Animating
+    suspended particle explosions. ACM Transactions on Graphics, vol. 22,
+    no. 3, pp. 708–715.
+    https://objf.ai/papers/Feldman-ASP-2003-08/
+    Used for: expanding puffs of steam
+
+  Condensing Steam Jets and Plumes
+    N. Fourcade, F. Poydenot, P. Langlois, F. Barbe, N. Sinnathamby, P.
+    Claudin, and B. Andreotti. Size and Shape of Condensing Steam Jets and
+    Plumes. Physical Review Letters, vol. 137, no. 15, 154001, 2026.
+    arXiv:2609.14787.
+    https://arxiv.org/abs/2609.14787
+    Used for: expanding puffs of steam
+
+  Convective Cloud Formation and Evolution
+    Fabrice Neyret. Qualitative Simulation of Convective Cloud Formation
+    and Evolution. Computer Animation and Simulation '97, pp. 113–124,
+    1997.
+    https://evasion.inrialpes.fr/Membres/Fabrice.Neyret/publis/EWAS97-eng.html
+    Used for: rolling, billowing lobes on fresh gas
+
+  Depicting Fire and Other Gaseous Phenomena
+    Jos Stam and Eugene Fiume. Depicting fire and other gaseous phenomena
+    using diffusion processes. Proceedings of SIGGRAPH '95, pp. 129–136,
+    1995.
+    https://doi.org/10.1145/218380.218430
+    Used for: old gas that calms down and softens
+
+  Eddy Viscosity for 2D Turbulence
+    Yifei Guan and Pedram Hassanzadeh. Semi-analytical eddy-viscosity and
+    backscattering closures for 2-D geophysical turbulence. Journal of
+    Fluid Mechanics, vol. 1043, R5, 2026.
+    https://doi.org/10.1017/jfm.2026.12056
+    Used for: old gas that calms down and softens
+    Paper licensed under CC BY 4.0.
+
+  Fast Animation of Turbulence
+    Rahul Narain, Jason Sewall, Mark Carlson, and Ming C. Lin. 2008. Fast
+    animation of turbulence using energy transport and procedural
+    synthesis. ACM Transactions on Graphics, vol. 27, no. 5, pp. 1–8.
+    https://gamma.cs.unc.edu/turbulence/
+    Used for: turbulence carried along by the gas
+
+  Laboratory Cumulus Clouds
+    Roddam Narasimha, Sourabh Suhas Diwan, Subrahmanyam Duvvuri, K. R.
+    Sreenivas, and G. S. Bhat. Laboratory simulations show diabatic
+    heating drives cumulus-cloud evolution and entrainment. Proceedings of
+    the National Academy of Sciences, vol. 108, no. 39, pp. 16164–16169,
+    2011.
+    https://doi.org/10.1073/pnas.1112281108
+    Used for: rolling, billowing lobes on fresh gas
+
+  Plume and Pyroclastic Volcanic Ejections
+    Maud Lastic, Damien Rohmer, Guillaume Cordonnier, Claude Jaupart,
+    Fabrice Neyret, and Marie-Paule Cani. Interactive simulation of plume
+    and pyroclastic volcanic ejections. Proceedings of the ACM on Computer
+    Graphics and Interactive Techniques, vol. 5, no. 1, pp. 1–15, 2022.
+    https://www-sop.inria.fr/reves/Basilic/2022/LRCJNC22/
+    Used for: rolling, billowing lobes on fresh gas
+
+  Quasi-2D Starting Jets and Puffs
+    You-An Lee, Detlef Lohse, and Sander G. Huisman. Scalar transport and
+    nucleation in quasi-two-dimensional starting jets and puffs.
+    International Journal of Multiphase Flow, vol. 168, 104556, 2023.
+    https://doi.org/10.1016/j.ijmultiphaseflow.2023.104556
+    Used for: plumes that slow down as they travel
+    Paper licensed under CC BY 4.0.
+
+  Scalar Mixing in the Mixing Layer
+    S. N. Hug, W. A. McMullan, J. Mifsud, and S. J. Garrett. Resolved
+    scalar mixing in large eddy simulations of the laboratory mixing
+    layer. Physics of Fluids, vol. 37, no. 4, 045148, 2025.
+    https://doi.org/10.1063/5.0267824
+    Used for: vortices that wind the gas into open spirals
+    Paper licensed under CC BY 4.0.
+
+  Strained Spiral Vortex Model
+    T. S. Lundgren. Strained spiral vortex model for turbulent fine
+    structure. The Physics of Fluids, vol. 25, no. 12, pp. 2193–2203,
+    1982.
+    https://doi.org/10.1063/1.863957
+    Used for: vortices that wind the gas into open spirals
+
+  Violent Expiratory Events
+    Lydia Bourouiba, Eline Dehandschoewercker, and John W. M. Bush.
+    Violent expiratory events: on coughing and sneezing. Journal of Fluid
+    Mechanics, vol. 745, pp. 537–563, 2014.
+    https://thales.mit.edu/bush/index.php/2021/04/05/the-dynamics-of-coughing-and-sneezing/
+    Used for: plumes that slow down as they travel
+
+  Vortex Particle Method
+    Andrew Selle, Nick Rasmussen, and Ronald Fedkiw. 2005. A vortex
+    particle method for smoke, water and explosions. ACM Transactions on
+    Graphics, vol. 24, no. 3, pp. 910–914.
+    https://graphics.stanford.edu/papers/vortex_particle-sig05/
+    Used for: vortices that wind the gas into open spirals
+
+  Vortices in the Inverse Energy Cascade
+    B. H. Burgess and R. K. Scott. Scaling theory for vortices in the
+    two-dimensional inverse energy cascade. Journal of Fluid Mechanics,
+    vol. 811, pp. 742–756, 2017.
+    https://doi.org/10.1017/jfm.2016.756
+    Used for: vortices that wind the gas into open spirals
+
+These papers informed simplified, real-time approximations written
+independently for this project; no source code or data from their
+authors is included.
+
+===============================================================================
+
+LCD PRESSURE RIPPLE
+The pressure ripple in the LCD Game of Life visualizer (the dent under a
+finger, the ripple of displaced liquid crystal travelling out from it,
+and the colours of the pressed and tilted display) was modeled on the
+screen of an original DMG-01 Game Boy, and is informed by the following
+sources. Game Boy is a trademark of Nintendo; this project is not
+affiliated with or endorsed by Nintendo.
+
+  Addressing Techniques of Liquid Crystal Displays
+    Temkar N. Ruckmongathan. Addressing Techniques of Liquid Crystal
+    Displays. Wiley, 2014.
+    https://doi.org/10.1002/9781118706398
+    Used for: faint streaks along rows and columns that depend on the
+      picture shown (passive-matrix crosstalk)
+
+  Analytic CIE Color Matching Functions
+    Chris Wyman, Peter-Pike Sloan, and Peter Shirley. Simple Analytic
+    Approximations to the CIE XYZ Color Matching Functions. Journal of
+    Computer Graphics Techniques (JCGT), vol. 2, no. 2, pp. 1–11, 2013.
+    https://jcgt.org/published/0002/02/01/
+    Used for: spectrum to colour for the pressed display
+    Paper licensed under CC BY-ND 3.0.
+
+  Cell Gap Under Touch Force
+    K. Hemanth Vepakomma, Manoj Pandey, Tomohiro Ishikawa, and R. Koona.
+    Paper No P41: Predicting Change in Cell Gap in LCD Panels Subjected
+    to Touch Force. SID Symposium Digest of Technical Papers, vol. 44,
+    no. S1, pp. 144–147, 2013.
+    https://doi.org/10.1002/sdtp.23
+    Used for: dent in the cell gap under a finger
+
+  Extended Jones Matrix at Oblique Incidence
+    A. Lien. Extended Jones matrix representation for the twisted nematic
+    liquid-crystal display at oblique incidence. Applied Physics Letters,
+    vol. 57, no. 26, pp. 2767–2769, 1990.
+    https://doi.org/10.1063/1.103781
+    Used for: light through the twisted layer when the display is pressed
+      or tilted
+
+  Extended Jones Matrix Method
+    Pochi Yeh. Extended Jones matrix method. Journal of the Optical
+    Society of America, vol. 72, no. 4, pp. 507–513, 1982.
+    https://doi.org/10.1364/JOSA.72.000507
+    Claire Gu and Pochi Yeh. Extended Jones matrix method. II. Journal of
+    the Optical Society of America A, vol. 10, no. 5, pp. 966–973, 1993.
+    https://doi.org/10.1364/JOSAA.10.000966
+    Used for: light through the twisted layer when the display is pressed
+      or tilted
+
+  Liquid Crystals for Electro-Optic Applications
+    S. M. Kelly and M. O'Neill. Liquid Crystals for Electro-Optic
+    Applications. In H. S. Nalwa, editor, Handbook of Advanced Electronic
+    and Photonic Materials and Devices, vol. 7, chapter 1. Academic
+    Press, 2001.
+    https://booksite.elsevier.com/9780125137454/pdf/nal0701.pdf
+    Used for: supertwisted nematic display states, twist, and retardation
+
+  Optics in Stratified and Anisotropic Media
+    Dwight W. Berreman. Optics in stratified and anisotropic media:
+    4×4-matrix formulation. Journal of the Optical Society of America,
+    vol. 62, no. 4, pp. 502–510, 1972.
+    https://doi.org/10.1364/JOSA.62.000502
+    Used for: light through the twisted layer when the display is pressed
+      or tilted
+
+  Ripple Phenomenon of Displays
+    Yu-Jung Lee, Tzong-Shi Liu, and Yu-Ching Lee. Ripple phenomenon of
+    displays with nematic liquid crystal. Journal of the Society for
+    Information Display, vol. 21, no. 4, pp. 173–179, 2013.
+    https://doi.org/10.1002/jsid.168
+    Used for: ripple travelling out from a press
+
+  Scanning Limitations of Liquid-Crystal Displays
+    Paul M. Alt and Peter Pleshko. Scanning limitations of liquid-crystal
+    displays. IEEE Transactions on Electron Devices, vol. 21, no. 2, pp.
+    146–155, 1974.
+    https://doi.org/10.1109/T-ED.1974.17884
+    Used for: faint streaks along rows and columns that depend on the
+      picture shown (passive-matrix crosstalk)
+
+  Supertwisted Birefringence Effect
+    T. J. Scheffer and J. Nehring. A new, highly multiplexable liquid
+    crystal display. Applied Physics Letters, vol. 45, no. 10, pp.
+    1021–1023, 1984.
+    https://doi.org/10.1063/1.95048
+    Used for: supertwisted nematic display states, twist, and retardation
+
+  Supertwisted Nematic (STN) Liquid Crystal Displays
+    T. Scheffer and J. Nehring. Supertwisted nematic (STN) liquid crystal
+    displays. Annual Review of Materials Science, vol. 27, pp. 555–583,
+    1997.
+    https://doi.org/10.1146/annurev.matsci.27.1.555
+    Used for: reference panel design behind the colours of the pressed and
+      tilted display, including the fading of lit cells where the gap
+      bulges
+
+These sources informed a simplified, real-time approximation written
+independently in Metal for this project; no source code or data from
+their authors is included.
+
+===============================================================================
+
+LIQUID LIGHT
+The '60s Liquid Light visualizer is inspired by the liquid light shows of
+the 1960s, including the Joshua Light Show. This project is not affiliated
+with or endorsed by the Joshua Light Show.
+
+The visualizer is a real-time simulation based on the Cahn–Hilliard
+equation, and the way the liquids run and pool when the device is tilted
+is informed by the other papers listed here.
+
+  A Staggered Scheme for Shallow Water Flows
+    G. S. Stelling and S. P. A. Duinmeijer. A staggered
+    conservative scheme for every Froude number in rapidly varied
+    shallow water flows. International Journal for Numerical
+    Methods in Fluids, vol. 43, no. 12, pp. 1329–1354, 2003.
+    https://doi.org/10.1002/fld.537
+    Used for: momentum carried along by the moving liquid
+
+  An Inexpensive BRDF Model
+    Christophe Schlick. An Inexpensive BRDF Model for
+    Physically-based Rendering. Computer Graphics Forum, vol. 13,
+    no. 3, pp. 233–246, 1994.
+    https://doi.org/10.1111/1467-8659.1330233
+    Used for: light lost at the edges of the glass dish
+
+  Cahn–Hilliard Equation
+    John W. Cahn and John E. Hilliard. Free Energy of a Nonuniform System.
+    I. Interfacial Free Energy. The Journal of Chemical Physics, vol. 28,
+    no. 2, pp. 258–267, 1958.
+    https://doi.org/10.1063/1.1744102
+    Used for: separation of the coloured liquids (Cahn–Hilliard equation)
+
+  Interfacial Gravity Waves in a Two-Fluid System
+    M. La Rocca, G. Sciortino, and M. A. Boniforti. Interfacial
+    gravity waves in a two-fluid system. Fluid Dynamics Research,
+    vol. 30, pp. 31–66, 2002.
+    https://doi.org/10.1016/S0169-5983(01)00039-9
+    Used for: damped sloshing after a tilt
+
+  Lubrication in a Corner
+    Roman Stocker and A. E. Hosoi. Lubrication in a corner.
+    Journal of Fluid Mechanics, vol. 544, pp. 353–377, 2005.
+    https://doi.org/10.1017/S0022112005006725
+    Used for: liquid gathering against the low wall
+
+  Mean Curvature Flow with Conservation of the Volume
+    Morgan Brassel and Elie Bretin. A modified phase field
+    approximation for mean curvature flow with conservation of
+    the volume. Mathematical Methods in the Applied Sciences,
+    vol. 34, no. 10, pp. 1157–1180, 2011.
+    https://doi.org/10.1002/mma.1426
+    Used for: keeping each dye's volume as the dish tilts
+
+  Mixwell: Sharp 2D Fluid Brushes
+    Doug L. James and Ethan James. 2026. Mixwell: Sharp 2D Fluid
+    Brushes for Progressive Physics-Based Mixing. ACM Trans.
+    Graph. 45, 4, Article 79 (July 2026), 18 pages.
+    https://dougjam.github.io/mixwell-2026/
+    Used for: stirring the liquid with a finger
+    Paper licensed under CC BY 4.0.
+
+  Multigrid for the Cahn–Hilliard–Hele–Shaw System
+    S. M. Wise. Unconditionally Stable Finite Difference,
+    Nonlinear Multigrid Simulation of the
+    Cahn-Hilliard-Hele-Shaw System of Equations. Journal of
+    Scientific Computing, vol. 44, pp. 38–68, 2010.
+    https://doi.org/10.1007/s10915-010-9363-4
+    Used for: pressure that keeps the liquid inside the walls
+
+  Nonlocal Reaction–Diffusion Equations and Nucleation
+    Jacob Rubinstein and Peter Sternberg. Nonlocal
+    reaction–diffusion equations and nucleation. IMA Journal of
+    Applied Mathematics, vol. 48, no. 3, pp. 249–264, 1992.
+    https://doi.org/10.1093/imamat/48.3.249
+    Used for: blobs that round off without losing dye
+
+  Pinchoff and Reconnection in a Hele-Shaw Cell
+    Hyeong-Gi Lee, J. S. Lowengrub, and J. Goodman. Modeling
+    pinchoff and reconnection in a Hele-Shaw cell. I. The models
+    and their calibration. Physics of Fluids, vol. 14, no. 2,
+    pp. 492–513, 2002. II. Analysis and simulation in the
+    nonlinear regime. Physics of Fluids, vol. 14, no. 2,
+    pp. 514–545, 2002.
+    https://doi.org/10.1063/1.1425843
+    Used for: liquids of different weight pushing past each other
+
+  Rapid, Stable Fluid Dynamics for Computer Graphics
+    Michael Kass and Gavin Miller. 1990. Rapid, stable fluid
+    dynamics for computer graphics. In Proceedings of the 17th
+    annual conference on Computer graphics and interactive
+    techniques (SIGGRAPH '90), pp. 49–57.
+    https://doi.org/10.1145/97879.97884
+    Used for: ripples and waves that bounce off the walls
+
+  Real-Time Simulation of Large Bodies of Water
+    Nuttapong Chentanez and Matthias Müller. Real-time Simulation
+    of Large Bodies of Water with Small Scale Details. In
+    Eurographics/ACM SIGGRAPH Symposium on Computer Animation,
+    pp. 197–206, 2010.
+    https://doi.org/10.2312/SCA/SCA10/197-206
+    Used for: depth and speed limits that keep the waves stable
+
+  Shallow-Water Sloshing in a Moving Vessel
+    H. Alemi Ardakani and T. J. Bridges. Shallow-water sloshing in
+    vessels undergoing prescribed rigid-body motion in three
+    dimensions. Journal of Fluid Mechanics, vol. 667,
+    pp. 474–519, 2011.
+    https://doi.org/10.1017/S0022112010004477
+    Used for: inertia of the liquid as the dish tilts and spins
+
+  Two-Layer Fluid Flows on Inclined Surfaces
+    Kasturi S. Shah, Samuel S. Pegler, and Brent M. Minchew.
+    Two-layer fluid flows on inclined surfaces. Journal of Fluid
+    Mechanics, vol. 917, A54, 2021.
+    https://doi.org/10.1017/jfm.2021.273
+    Used for: layered liquids running down an open, tilted dish
+    Paper licensed under CC BY 4.0.
+
+The simulation was written independently in Metal for this project. No
+source code or data from the authors of these papers is included.
+
+===============================================================================
+
 MIXBOX
 Pigment mixing in the Abstract Expressionism visualizer is powered by
 Mixbox by Šárka Sochorová and Ondřej Jamriška (Secret Weapons).
@@ -23,6 +395,262 @@ of any kind.
 Files in this project licensed under CC BY-NC 4.0:
   - Mixbox.metal (Metal shader implementation)
   - mixbox_lut.png (lookup table data)
+
+===============================================================================
+
+PAINT SURFACE MODEL
+The paint surface in the Abstract Expressionism visualizer (levelling,
+canvas tooth, sag, bristle texture, gloss, cracks, highlight
+antialiasing, runs and drips, glazes, washes, poured lines, and the
+clear coat) is informed by the following papers.
+
+  Arbitrarily Layered Micro-Facet Surfaces
+    Andrea Weidlich and Alexander Wilkie. 2007. Arbitrarily layered
+    micro-facet surfaces. In Proceedings of the 5th international
+    conference on Computer graphics and interactive techniques in
+    Australia and Southeast Asia (GRAPHITE '07). Association for
+    Computing Machinery, New York, NY, USA, 171–178.
+    https://doi.org/10.1145/1321261.1321292
+    Used for: clear coat over paint
+
+  Computer-Generated Watercolor
+    Cassidy J. Curtis, Sean E. Anderson, Joshua E. Seims, Kurt W.
+    Fleischer, and David H. Salesin. 1997. Computer-generated watercolor.
+    In Proceedings of the 24th annual conference on Computer graphics and
+    interactive techniques (SIGGRAPH '97). ACM Press, 421–430.
+    https://grail.cs.washington.edu/projects/watercolor/
+    Used for: glazes, darker wash edges, and washes wicking into the
+      canvas
+
+  Filtering Distributions of Normals
+    Anton S. Kaplanyan, Stephen Hill, Anjul Patney, and Aaron Lefohn.
+    2016. Filtering Distributions of Normals for Shading Antialiasing. In
+    Eurographics/ ACM SIGGRAPH Symposium on High Performance Graphics,
+    Ulf Assarsson and Warren Hunt (Eds.). The Eurographics Association,
+    151–162.
+    https://research.nvidia.com/publication/2016-06_filtering-distributions-normals-shading-antialiasing
+    Used for: highlight antialiasing
+
+  Fingering Instabilities of Driven Spreading Films
+    S. M. Troian, E. Herbolzheimer, S. A. Safran, and J. F. Joanny.
+    Fingering Instabilities of Driven Spreading Films. Europhys. Lett.,
+    10 (1), pp. 25–30 (1989).
+    https://doi.org/10.1209/0295-5075/10/1/005
+    Used for: fingers at drip fronts
+
+  Generating Surface Crack Patterns
+    Hayley N. Iben and James F. O'Brien. 2006. Generating Surface Crack
+    Patterns. In ACM SIGGRAPH / Eurographics Symposium on Computer
+    Animation, Marie-Paule Cani and James O'Brien (Eds.). The
+    Eurographics Association, 177–185.
+    https://objf.ai/papers/Iben-GSC-2006-09/
+    Used for: stress-driven cracks
+
+  Gloss, Color, and Topography Scanning
+    Willemijn Elkhuizen, Tessa Essers, Yu Song, Jo Geraedts, Clemens
+    Weijkamp, Joris Dik, and Sylvia Pont. 2019. Gloss, Color, and
+    Topography Scanning for Reproducing a Painting’s Appearance Using 3D
+    Printing. J. Comput. Cult. Herit. 12, 4, Article 27 (December 2019),
+    22 pages.
+    https://doi.org/10.1145/3317949
+    Used for: gloss as a separate surface map
+    Paper licensed under CC BY 4.0.
+
+  IMPaSTo
+    William Baxter, Jeremy Wendt, and Ming C. Lin. 2004. IMPaSTo: a
+    realistic, interactive model for paint. In Proceedings of the 3rd
+    international symposium on Non-photorealistic animation and rendering
+    (NPAR '04). Association for Computing Machinery, New York, NY, USA,
+    45–148.
+    https://gamma.cs.unc.edu/IMPASTO/
+    Used for: canvas weave tooth
+
+  Instabilities in Gravity Driven Flow
+    L. Kondic. Instabilities in Gravity Driven Flow of Thin Fluid Films.
+    SIAM Rev., Vol. 45, No. 1, pp. 95–115 (2003).
+    https://doi.org/10.1137/S003614450240135
+    Used for: fingers at drip fronts
+
+  LEAN Mapping
+    Marc Olano and Dan Baker. 2010. LEAN mapping. In Proceedings of the
+    2010 ACM SIGGRAPH symposium on Interactive 3D Graphics and Games
+    (I3D '10). Association for Computing Machinery, New York, NY, USA,
+    181–188.
+    https://userpages.cs.umbc.edu/olano/papers/lean/
+    Used for: highlight antialiasing
+
+  Long-Scale Evolution of Thin Liquid Films
+    Alexander Oron, Stephen H. Davis, and S. George Bankoff. Long-scale
+    evolution of thin liquid films. Rev. Mod. Phys. 69, 931–980 (1997).
+    https://doi.org/10.1103/RevModPhys.69.931
+    Used for: runs, drips, and surface tension in wet paint (viscous thin
+      film)
+
+  Microfacet Models for Refraction
+    Bruce Walter, Stephen R. Marschner, Hongsong Li, and Kenneth E.
+    Torrance. 2007. Microfacet Models for Refraction through Rough
+    Surfaces. In Eurographics Symposium on Rendering, Jan Kautz and
+    Sumanta Pattanaik (Eds.). The Eurographics Association, 195–206.
+    https://www.cs.cornell.edu/~srm/publications/EGSR07-btdf.html
+    Used for: highlight shape
+
+  MoXi
+    Nelson S.-H. Chu and Chiew-Lan Tai. 2005. MoXi: real-time ink
+    dispersion in absorbent paper. ACM Trans. Graph. 24, 3 (July 2005),
+    504–511.
+    https://doi.org/10.1145/1073204.1073221
+    Used for: glazes, darker wash edges, and washes wicking into the
+      canvas
+
+  Paint Cracking and Peeling
+    Eric Paquette, Pierre Poulin, and George Drettakis. 2002. The
+    Simulation of Paint Cracking and Peeling. In Proceedings of Graphics
+    Interface 2002, Calgary, Alberta, Canada, 27–29 May 2002, 59–68.
+    https://profs.etsmtl.ca/epaquette/Research/Papers/Paquette.2002/
+    Used for: stress-driven cracks
+
+  Painting with Drops, Jets, and Sheets
+    Andrzej Herczyński, Claude Cernuschi, and L. Mahadevan. 2011.
+    Painting with drops, jets, and sheets. Physics Today 64(6): 31–36.
+    https://doi.org/10.1063/1.3603916
+    Used for: poured paint lines, coils, and drops
+
+  Pollock Avoided Hydrodynamic Instabilities
+    Palacios B, Rosario A, Wilhelmus MM, Zetina S, Zenit R (2019) Pollock
+    avoided hydrodynamic instabilities to paint with his dripping
+    technique. PLoS ONE 14(10): e0223706.
+    https://doi.org/10.1371/journal.pone.0223706
+    Used for: poured paint lines, coils, and drops
+    Paper licensed under CC BY 4.0.
+
+  Real-Time Oil Painting on Mobile Hardware
+    Stuyck, T., Da, F., Hadap, S. and Dutré, P. (2017), Real-Time Oil
+    Painting on Mobile Hardware. Computer Graphics Forum, 36: 69–79.
+    https://graphics.cs.kuleuven.be/publications/SD2016RTOPOMH/index.html
+    Used for: paint sag under gravity
+
+  Real-time Viscous Thin Films
+    Orestis Vantzos, Saar Raz, and Mirela Ben-Chen. 2018. Real-time
+    Viscous Thin Films. ACM Trans. Graph. 37, 6, Article 281 (November
+    2018), 10 pages.
+    https://thin-films-gpu.gitlab.io/thin-films-app/
+    Used for: runs, drips, and surface tension in wet paint (viscous thin
+      film)
+    Paper licensed under CC BY 4.0.
+
+  Schemes for Lubrication-Type Equations
+    L. Zhornitskaya and A. L. Bertozzi. Positivity-Preserving Numerical
+    Schemes for Lubrication-Type Equations. SIAM J. Numer. Anal., Vol.
+    37, No. 2, pp. 523–555 (2000).
+    https://doi.org/10.1137/S0036142998335698
+    Used for: thin-film flow between neighbouring cells
+
+  Schemes for the Thin Film Equation
+    Grün, G., Rumpf, M. Nonnegativity preserving convergent schemes for
+    the thin film equation. Numer. Math. 87, 113–152 (2000).
+    https://doi.org/10.1007/s002110000197
+    Used for: thin-film flow between neighbouring cells
+
+  Surface Levelling in Viscous Liquids
+    Orchard, S.E. On surface levelling in viscous liquids and gels.
+    Appl. sci. Res. 11, 451–464 (1963).
+    https://doi.org/10.1007/BF03184629
+    Used for: wet paint levelling and its yield threshold
+
+  Thin Films Flowing Down Inverted Substrates
+    T.-S. Lin, L. Kondic, and A. Filippov. Thin films flowing down
+    inverted substrates: Three-dimensional flow. Phys. Fluids 24, 022105
+    (2012).
+    https://doi.org/10.1063/1.3682001
+    Used for: fingers at drip fronts
+
+  Thin-Layer Theory for Bingham Plastics
+    N.J. Balmforth and R.V. Craster. A consistent thin-layer theory for
+    Bingham plastics. Journal of Non-Newtonian Fluid Mechanics, Volume
+    84, Issue 1, 1999, Pages 65–81.
+    https://doi.org/10.1016/S0377-0257(98)00133-5
+    Used for: wet paint levelling and its yield threshold
+
+  Viscoplastic Flow over an Inclined Surface
+    N.J. Balmforth, R.V. Craster, A.C. Rust, and R. Sassi. Viscoplastic
+    flow over an inclined surface. Journal of Non-Newtonian Fluid
+    Mechanics, Volume 139, Issues 1–2, 2006, Pages 103–127.
+    https://doi.org/10.1016/j.jnnfm.2006.07.010
+    Used for: paint runs under gravity and the thickness a wet layer holds
+
+  Viscous Current Down a Slope
+    Huppert, H. Flow and instability of a viscous current down a slope.
+    Nature 300, 427–429 (1982).
+    https://doi.org/10.1038/300427a0
+    Used for: paint runs under gravity and the thickness a wet layer holds
+
+  Wetbrush
+    Zhili Chen, Byungmoon Kim, Daichi Ito, and Huamin Wang. 2015.
+    Wetbrush: GPU-based 3D painting simulation at the bristle level. ACM
+    Trans. Graph. 34, 6, Article 200 (November 2015), 11 pages.
+    https://wanghmin.github.io/publication/chen-2015-wgb/
+    Used for: bristle stroke texture
+
+These are simplified, real-time approximations written independently in
+Metal for this project, not implementations of the full methods; no
+source code or data from the authors is included. The reference
+implementation published with Real-time Viscous Thin Films (ISC
+license) was consulted while writing the thin-film pass; none of its
+code is included.
+
+===============================================================================
+
+PROJECTOR FOCUS BREATHING AND RECORD SHARPNESS
+The focus breathing in the Technicolor Gas visualizer (the picture going
+soft as the film bows in the projector gate under the lamp's heat) and
+the softer cyan record of its Technicolor print are informed by the
+following sources.
+
+  Film Buckle
+    Andrew F. Kurtz, Joshua M. Cobb, and Kenneth J. Repich. Motion picture
+    film projector illumination system for minimizing film buckle. U.S.
+    Patent 6,501,530 B2, December 31, 2002. Eastman Kodak Company.
+    https://patents.google.com/patent/US6501530B2/en
+    Used for: film flutter and buckle in the projector gate
+
+  Film Flutter in a Projector
+    Roger A. Morton, Christopher L. DuMont, Kenneth J. Repich, and Alan T.
+    Brewen. System for compensating for film flutter in a motion picture
+    projector. U.S. Patent 6,588,904 B2, July 8, 2003. Eastman Kodak
+    Company.
+    https://patents.google.com/patent/US6588904B2/en
+    Used for: film flutter and buckle in the projector gate
+
+  High-Intensity Arcs and 35-mm Projection
+    E. K. Carver, R. H. Talbot, and H. A. Loomis. Effect of High-Intensity
+    Arcs upon 35-mm Film Projection. Journal of the Society of Motion
+    Picture Engineers, vol. 41, no. 1, pp. 69–87, July 1943.
+    https://ieeexplore.ieee.org/document/7251056
+    Used for: film flutter and buckle in the projector gate
+
+  The Technicolor Process
+    J. A. Ball. The Technicolor Process of Three Color Cinematography.
+    Academy of Motion Picture Arts and Sciences, Technicians Branch,
+    Technical Bulletin, May 31, 1935.
+    https://www.eastman.org/sites/default/files/technicolor/pdfs/Three-ColorCamera_TheThreeColorProcess.pdf
+    Used for: definition of the three colour records
+
+These sources informed a simplified, real-time approximation written
+for this project; no source code or data from their authors is
+included.
+
+===============================================================================
+
+STOCHASTIC FILM GRAIN
+The film grain in the Technicolor Gas visualizer is adapted from the model
+described in:
+
+  A Newson, Julie Delon, B Galerne. A Stochastic Film Grain Model for
+  Resolution-Independent Rendering. Computer Graphics Forum, 2017.
+  ⟨hal-01520260⟩ https://sites.google.com/site/alasdairnewson/research/film_grain_rendering
+
+The model was implemented independently in Metal for this project; no
+source code from the authors' reference implementation is included.
 
 ===============================================================================
 
@@ -62,568 +690,30 @@ Data used in the Technicolor No. IV emulation in this project:
 
 ===============================================================================
 
-COVECTOR FLUIDS
-The fluid solver in the Technicolor Gas visualizer implements the method
-described in:
-
-  Mohammad Sina Nabizadeh, Stephanie Wang, Ravi Ramamoorthi, and Albert
-  Chern. 2022. Covector fluids. ACM Transactions on Graphics (TOG), 41,
-  4, 113:1-113:15. https://doi.org/10.1145/3528223.3530120
-
-The method was implemented independently in Metal for this project; no
-source code from the authors' reference implementation is included.
-
-===============================================================================
-
-GAS PLUMES AND VORTICES
-The plumes, puffs, billows, turbulence, vortices, and ageing of the gas
-in the Technicolor Gas visualizer are informed by the following papers.
-
-Expanding puffs of steam:
-
-  Bryan E. Feldman, James F. O'Brien, and Okan Arikan. 2003. Animating
-  suspended particle explosions. ACM Transactions on Graphics, vol. 22,
-  no. 3, pp. 708–715.
-  https://doi.org/10.1145/882262.882336
-
-  N. Fourcade, F. Poydenot, P. Langlois, F. Barbe, N. Sinnathamby, P.
-  Claudin, and B. Andreotti. Size and Shape of Condensing Steam Jets and
-  Plumes. arXiv:2609.14787, 2026.
-  https://arxiv.org/abs/2609.14787
-
-Plumes that slow down as they travel:
-
-  You-An Lee, Detlef Lohse, and Sander G. Huisman. Scalar transport and
-  nucleation in quasi-two-dimensional starting jets and puffs.
-  International Journal of Multiphase Flow, vol. 168, 104556, 2023.
-  https://doi.org/10.1016/j.ijmultiphaseflow.2023.104556
-
-  Lydia Bourouiba, Eline Dehandschoewercker, and John W. M. Bush.
-  Violent expiratory events: on coughing and sneezing. Journal of Fluid
-  Mechanics, vol. 745, pp. 537–563, 2014.
-  https://doi.org/10.1017/jfm.2014.88
-
-Rolling, billowing lobes on fresh gas:
-
-  Fabrice Neyret. Qualitative Simulation of Convective Cloud Formation
-  and Evolution. Computer Animation and Simulation '97, pp. 113–124,
-  1997.
-  https://doi.org/10.1007/978-3-7091-6874-5_8
-
-  Maud Lastic, Damien Rohmer, Guillaume Cordonnier, Claude Jaupart,
-  Fabrice Neyret, and Marie-Paule Cani. Interactive simulation of plume
-  and pyroclastic volcanic ejections. Proceedings of the ACM on Computer
-  Graphics and Interactive Techniques, vol. 5, no. 1, pp. 1–15, 2022.
-  https://doi.org/10.1145/3522609
-
-  Roddam Narasimha, Sourabh Suhas Diwan, Subrahmanyam Duvvuri, K. R.
-  Sreenivas, and G. S. Bhat. Laboratory simulations show diabatic
-  heating drives cumulus-cloud evolution and entrainment. Proceedings of
-  the National Academy of Sciences, vol. 108, no. 39, pp. 16164–16169,
-  2011.
-  https://doi.org/10.1073/pnas.1112281108
-
-Turbulence carried along by the gas:
-
-  Rahul Narain, Jason Sewall, Mark Carlson, and Ming C. Lin. 2008. Fast
-  animation of turbulence using energy transport and procedural
-  synthesis. ACM Transactions on Graphics, vol. 27, no. 5, pp. 1–8.
-  https://doi.org/10.1145/1409060.1409119
-
-Vortices that wind the gas into open spirals:
-
-  Andrew Selle, Nick Rasmussen, and Ronald Fedkiw. 2005. A vortex
-  particle method for smoke, water and explosions. ACM Transactions on
-  Graphics, vol. 24, no. 3, pp. 910–914.
-  https://doi.org/10.1145/1073204.1073282
-
-  T. S. Lundgren. Strained spiral vortex model for turbulent fine
-  structure. The Physics of Fluids, vol. 25, no. 12, pp. 2193–2203,
-  1982.
-  https://doi.org/10.1063/1.863957
-
-  B. H. Burgess and R. K. Scott. Scaling theory for vortices in the
-  two-dimensional inverse energy cascade. Journal of Fluid Mechanics,
-  vol. 811, pp. 742–756, 2017.
-  https://doi.org/10.1017/jfm.2016.756
-
-  S. N. Hug, W. A. McMullan, J. Mifsud, and S. J. Garrett. Resolved
-  scalar mixing in large eddy simulations of the laboratory mixing
-  layer. Physics of Fluids, vol. 37, no. 4, 045148, 2025.
-  https://doi.org/10.1063/5.0267824
-
-Old gas that calms down and softens:
-
-  Yifei Guan and Pedram Hassanzadeh. Semi-analytical eddy-viscosity and
-  backscattering closures for 2-D geophysical turbulence. Journal of
-  Fluid Mechanics, vol. 1043, R5, 2026.
-  https://doi.org/10.1017/jfm.2026.12056
-
-  Jos Stam and Eugene Fiume. Depicting fire and other gaseous phenomena
-  using diffusion processes. Proceedings of SIGGRAPH '95, pp. 129–136,
-  1995.
-  https://doi.org/10.1145/218380.218430
-
-These papers informed simplified, real-time approximations written
-independently for this project; no source code or data from their
-authors is included.
-
-===============================================================================
-
-STOCHASTIC FILM GRAIN
-The film grain in the Technicolor Gas visualizer is adapted from the model
-described in:
-
-  A Newson, Julie Delon, B Galerne. A Stochastic Film Grain Model for
-  Resolution-Independent Rendering. Computer Graphics Forum, 2017.
-  ⟨hal-01520260⟩ https://hal.science/hal-01520260
-
-The model was implemented independently in Metal for this project; no
-source code from the authors' reference implementation is included.
-
-===============================================================================
-
-PROJECTOR FOCUS BREATHING AND RECORD SHARPNESS
-The focus breathing in the Technicolor Gas visualizer (the picture going
-soft as the film bows in the projector gate under the lamp's heat) and
-the softer cyan record of its Technicolor print are informed by the
-following sources.
-
-Film flutter and buckle in the projector gate:
-
-  Roger A. Morton, Christopher L. DuMont, Kenneth J. Repich, and Alan T.
-  Brewen. System for compensating for film flutter in a motion picture
-  projector. U.S. Patent 6,588,904 B2, July 8, 2003. Eastman Kodak
-  Company. https://patents.google.com/patent/US6588904B2/en
-
-  Andrew F. Kurtz, Joshua M. Cobb, and Kenneth J. Repich. Motion picture
-  film projector illumination system for minimizing film buckle. U.S.
-  Patent 6,501,530 B2, December 31, 2002. Eastman Kodak Company.
-  https://patents.google.com/patent/US6501530B2/en
-
-  E. K. Carver, R. H. Talbot, and H. A. Loomis. Effect of High-Intensity
-  Arcs upon 35-mm Film Projection. Journal of the Society of Motion
-  Picture Engineers, vol. 41, no. 1, pp. 69–87, July 1943.
-  https://ieeexplore.ieee.org/document/7251056
-
-Definition of the three colour records:
-
-  J. A. Ball. The Technicolor Process of Three Color Cinematography.
-  Academy of Motion Picture Arts and Sciences, Technicians Branch,
-  Technical Bulletin, May 31, 1935.
-  https://www.eastman.org/sites/default/files/technicolor/pdfs/Three-ColorCamera_TheThreeColorProcess.pdf
-
-These sources informed a simplified, real-time approximation written
-for this project; no source code or data from their authors is
-included.
-
-===============================================================================
-
-PAINT SURFACE MODEL
-The paint surface in the Abstract Expressionism visualizer (levelling,
-canvas tooth, sag, bristle texture, gloss, cracks, highlight
-antialiasing, runs and drips, glazes, washes, poured lines, and the
-clear coat) is informed by the following papers.
-
-Wet paint levelling and its yield threshold:
-
-  Orchard, S.E. On surface levelling in viscous liquids and gels.
-  Appl. sci. Res. 11, 451–464 (1963).
-  https://doi.org/10.1007/BF03184629
-
-  N.J. Balmforth and R.V. Craster. A consistent thin-layer theory for
-  Bingham plastics. Journal of Non-Newtonian Fluid Mechanics, Volume
-  84, Issue 1, 1999, Pages 65–81.
-  https://doi.org/10.1016/S0377-0257(98)00133-5
-
-Canvas weave tooth:
-
-  William Baxter, Jeremy Wendt, and Ming C. Lin. 2004. IMPaSTo: a
-  realistic, interactive model for paint. In Proceedings of the 3rd
-  international symposium on Non-photorealistic animation and rendering
-  (NPAR '04). Association for Computing Machinery, New York, NY, USA,
-  45–148. https://doi.org/10.1145/987657.987665
-
-Paint sag under gravity:
-
-  Stuyck, T., Da, F., Hadap, S. and Dutré, P. (2017), Real-Time Oil
-  Painting on Mobile Hardware. Computer Graphics Forum, 36: 69–79.
-  https://doi.org/10.1111/cgf.12995
-
-Bristle stroke texture:
-
-  Zhili Chen, Byungmoon Kim, Daichi Ito, and Huamin Wang. 2015.
-  Wetbrush: GPU-based 3D painting simulation at the bristle level. ACM
-  Trans. Graph. 34, 6, Article 200 (November 2015), 11 pages.
-  https://doi.org/10.1145/2816795.2818066
-
-Gloss as a separate surface map:
-
-  Willemijn Elkhuizen, Tessa Essers, Yu Song, Jo Geraedts, Clemens
-  Weijkamp, Joris Dik, and Sylvia Pont. 2019. Gloss, Color, and
-  Topography Scanning for Reproducing a Painting’s Appearance Using 3D
-  Printing. J. Comput. Cult. Herit. 12, 4, Article 27 (December 2019),
-  22 pages. https://doi.org/10.1145/3317949
-
-Stress-driven cracks:
-
-  Eric Paquette, Pierre Poulin, and George Drettakis. 2002. The
-  Simulation of Paint Cracking and Peeling. In Proceedings of Graphics
-  Interface 2002, Calgary, Alberta, Canada, 27–29 May 2002, 59–68.
-  https://doi.org/10.20380/GI2002.08
-
-  Hayley N. Iben and James F. O'Brien. 2006. Generating Surface Crack
-  Patterns. In ACM SIGGRAPH / Eurographics Symposium on Computer
-  Animation, Marie-Paule Cani and James O'Brien (Eds.). The
-  Eurographics Association, 177–185.
-  https://doi.org/10.2312/SCA/SCA06/177-185
-
-Highlight antialiasing:
-
-  Marc Olano and Dan Baker. 2010. LEAN mapping. In Proceedings of the
-  2010 ACM SIGGRAPH symposium on Interactive 3D Graphics and Games
-  (I3D '10). Association for Computing Machinery, New York, NY, USA,
-  181–188. https://doi.org/10.1145/1730804.1730834
-
-  Anton S. Kaplanyan, Stephen Hill, Anjul Patney, and Aaron Lefohn.
-  2016. Filtering Distributions of Normals for Shading Antialiasing. In
-  Eurographics/ ACM SIGGRAPH Symposium on High Performance Graphics,
-  Ulf Assarsson and Warren Hunt (Eds.). The Eurographics Association,
-  151–162. https://doi.org/10.2312/hpg.20161201
-
-Runs, drips, and surface tension in wet paint (viscous thin film):
-
-  Orestis Vantzos, Saar Raz, and Mirela Ben-Chen. 2018. Real-time
-  Viscous Thin Films. ACM Trans. Graph. 37, 6, Article 281 (November
-  2018), 10 pages. https://doi.org/10.1145/3272127.3275086
-
-  Alexander Oron, Stephen H. Davis, and S. George Bankoff. Long-scale
-  evolution of thin liquid films. Rev. Mod. Phys. 69, 931–980 (1997).
-  https://doi.org/10.1103/RevModPhys.69.931
-
-Thin-film flow between neighbouring cells:
-
-  Grün, G., Rumpf, M. Nonnegativity preserving convergent schemes for
-  the thin film equation. Numer. Math. 87, 113–152 (2000).
-  https://doi.org/10.1007/s002110000197
-
-  L. Zhornitskaya and A. L. Bertozzi. Positivity-Preserving Numerical
-  Schemes for Lubrication-Type Equations. SIAM J. Numer. Anal., Vol.
-  37, No. 2, pp. 523–555 (2000).
-  https://doi.org/10.1137/S0036142998335698
-
-Paint runs under gravity and the thickness a wet layer holds:
-
-  Huppert, H. Flow and instability of a viscous current down a slope.
-  Nature 300, 427–429 (1982). https://doi.org/10.1038/300427a0
-
-  N.J. Balmforth, R.V. Craster, A.C. Rust, and R. Sassi. Viscoplastic
-  flow over an inclined surface. Journal of Non-Newtonian Fluid
-  Mechanics, Volume 139, Issues 1–2, 2006, Pages 103–127.
-  https://doi.org/10.1016/j.jnnfm.2006.07.010
-
-Fingers at drip fronts:
-
-  S. M. Troian, E. Herbolzheimer, S. A. Safran, and J. F. Joanny.
-  Fingering Instabilities of Driven Spreading Films. Europhys. Lett.,
-  10 (1), pp. 25–30 (1989).
-  https://doi.org/10.1209/0295-5075/10/1/005
-
-  L. Kondic. Instabilities in Gravity Driven Flow of Thin Fluid Films.
-  SIAM Rev., Vol. 45, No. 1, pp. 95–115 (2003).
-  https://doi.org/10.1137/S003614450240135
-
-  T.-S. Lin, L. Kondic, and A. Filippov. Thin films flowing down
-  inverted substrates: Three-dimensional flow. Phys. Fluids 24, 022105
-  (2012). https://doi.org/10.1063/1.3682001
-
-Glazes, darker wash edges, and washes wicking into the canvas:
-
-  Cassidy J. Curtis, Sean E. Anderson, Joshua E. Seims, Kurt W.
-  Fleischer, and David H. Salesin. 1997. Computer-generated watercolor.
-  In Proceedings of the 24th annual conference on Computer graphics and
-  interactive techniques (SIGGRAPH '97). ACM Press, 421–430.
-  https://doi.org/10.1145/258734.258896
-
-  Nelson S.-H. Chu and Chiew-Lan Tai. 2005. MoXi: real-time ink
-  dispersion in absorbent paper. ACM Trans. Graph. 24, 3 (July 2005),
-  504–511. https://doi.org/10.1145/1073204.1073221
-
-Poured paint lines, coils, and drops:
-
-  Andrzej Herczyński, Claude Cernuschi, and L. Mahadevan. 2011.
-  Painting with drops, jets, and sheets. Physics Today 64(6): 31–36.
-  https://doi.org/10.1063/1.3603916
-
-  Palacios B, Rosario A, Wilhelmus MM, Zetina S, Zenit R (2019) Pollock
-  avoided hydrodynamic instabilities to paint with his dripping
-  technique. PLoS ONE 14(10): e0223706.
-  https://doi.org/10.1371/journal.pone.0223706
-
-Clear coat over paint:
-
-  Andrea Weidlich and Alexander Wilkie. 2007. Arbitrarily layered
-  micro-facet surfaces. In Proceedings of the 5th international
-  conference on Computer graphics and interactive techniques in
-  Australia and Southeast Asia (GRAPHITE '07). Association for
-  Computing Machinery, New York, NY, USA, 171–178.
-  https://doi.org/10.1145/1321261.1321292
-
-Highlight shape:
-
-  Bruce Walter, Stephen R. Marschner, Hongsong Li, and Kenneth E.
-  Torrance. 2007. Microfacet Models for Refraction through Rough
-  Surfaces. In Eurographics Symposium on Rendering, Jan Kautz and
-  Sumanta Pattanaik (Eds.). The Eurographics Association, 195–206.
-  https://doi.org/10.2312/EGWR/EGSR07/195-206
-
-These are simplified, real-time approximations written independently in
-Metal for this project, not implementations of the full methods; no
-source code or data from the authors is included. The reference
-implementation published with Real-time Viscous Thin Films (ISC
-license) was consulted while writing the thin-film pass; none of its
-code is included.
-
-===============================================================================
-
-LIQUID LIGHT
-The '60s Liquid Light visualizer is inspired by the liquid light shows of
-the 1960s, including the Joshua Light Show. This project is not affiliated
-with or endorsed by the Joshua Light Show.
-
-The separation of the coloured liquids in the '60s Liquid Light visualizer
-is a real-time simulation based on the Cahn–Hilliard equation:
-
-  John W. Cahn and John E. Hilliard. Free Energy of a Nonuniform System.
-  I. Interfacial Free Energy. The Journal of Chemical Physics, vol. 28,
-  no. 2, pp. 258–267, 1958.
-  https://doi.org/10.1063/1.1744102
-
-Blobs that round off without losing dye:
-
-  Jacob Rubinstein and Peter Sternberg. Nonlocal
-  reaction–diffusion equations and nucleation. IMA Journal of
-  Applied Mathematics, vol. 48, no. 3, pp. 249–264, 1992.
-  https://doi.org/10.1093/imamat/48.3.249
-
-The way the liquids run and pool when the device is tilted is informed by
-the following papers.
-
-Layered liquids running down an open, tilted dish:
-
-  Kasturi S. Shah, Samuel S. Pegler, and Brent M. Minchew.
-  Two-layer fluid flows on inclined surfaces. Journal of Fluid
-  Mechanics, vol. 917, A54, 2021.
-  https://doi.org/10.1017/jfm.2021.273
-
-Liquids of different weight pushing past each other:
-
-  Hyeong-Gi Lee, J. S. Lowengrub, and J. Goodman. Modeling
-  pinchoff and reconnection in a Hele-Shaw cell. I. The models
-  and their calibration. Physics of Fluids, vol. 14, no. 2,
-  pp. 492–513, 2002. II. Analysis and simulation in the
-  nonlinear regime. Physics of Fluids, vol. 14, no. 2,
-  pp. 514–545, 2002.
-  https://doi.org/10.1063/1.1425843
-
-Pressure that keeps the liquid inside the walls:
-
-  S. M. Wise. Unconditionally Stable Finite Difference,
-  Nonlinear Multigrid Simulation of the
-  Cahn-Hilliard-Hele-Shaw System of Equations. Journal of
-  Scientific Computing, vol. 44, pp. 38–68, 2010.
-  https://doi.org/10.1007/s10915-010-9363-4
-
-Keeping each dye's volume as the dish tilts:
-
-  Morgan Brassel and Elie Bretin. A modified phase field
-  approximation for mean curvature flow with conservation of
-  the volume. Mathematical Methods in the Applied Sciences,
-  vol. 34, no. 10, pp. 1157–1180, 2011.
-  https://doi.org/10.1002/mma.1426
-
-Ripples and waves that bounce off the walls:
-
-  Michael Kass and Gavin Miller. 1990. Rapid, stable fluid
-  dynamics for computer graphics. In Proceedings of the 17th
-  annual conference on Computer graphics and interactive
-  techniques (SIGGRAPH '90), pp. 49–57.
-  https://doi.org/10.1145/97879.97884
-
-Inertia of the liquid as the dish tilts and spins:
-
-  H. Alemi Ardakani and T. J. Bridges. Shallow-water sloshing in
-  vessels undergoing prescribed rigid-body motion in three
-  dimensions. Journal of Fluid Mechanics, vol. 667,
-  pp. 474–519, 2011.
-  https://doi.org/10.1017/S0022112010004477
-
-Momentum carried along by the moving liquid:
-
-  G. S. Stelling and S. P. A. Duinmeijer. A staggered
-  conservative scheme for every Froude number in rapidly varied
-  shallow water flows. International Journal for Numerical
-  Methods in Fluids, vol. 43, no. 12, pp. 1329–1354, 2003.
-  https://doi.org/10.1002/fld.537
-
-Depth and speed limits that keep the waves stable:
-
-  Nuttapong Chentanez and Matthias Müller. Real-time Simulation
-  of Large Bodies of Water with Small Scale Details. In
-  Eurographics/ACM SIGGRAPH Symposium on Computer Animation,
-  pp. 197–206, 2010.
-  https://doi.org/10.2312/SCA/SCA10/197-206
-
-Liquid gathering against the low wall:
-
-  Roman Stocker and A. E. Hosoi. Lubrication in a corner.
-  Journal of Fluid Mechanics, vol. 544, pp. 353–377, 2005.
-  https://doi.org/10.1017/S0022112005006725
-
-Damped sloshing after a tilt:
-
-  M. La Rocca, G. Sciortino, and M. A. Boniforti. Interfacial
-  gravity waves in a two-fluid system. Fluid Dynamics Research,
-  vol. 30, pp. 31–66, 2002.
-  https://doi.org/10.1016/S0169-5983(01)00039-9
-
-The simulation was written independently in Metal for this project. No
-source code or data from the authors of these papers is included.
-
-===============================================================================
-
-GAME OF LIFE
-The LCD Game of Life visualizer runs the Game of Life, a cellular automaton
-devised by John Horton Conway and first published in:
-
-  Martin Gardner. Mathematical Games: The fantastic combinations of John
-  Conway's new solitaire game "life". Scientific American, vol. 223, no.
-  4, pp. 120–123, October 1970.
-  https://doi.org/10.1038/scientificamerican1070-120
-
-Its glider gun pattern was discovered by Bill Gosper in 1970 and is
-described in:
-
-  Martin Gardner. Mathematical Games: On cellular automata,
-  self-reproduction, the Garden of Eden and the game "life". Scientific
-  American, vol. 224, no. 2, pp. 112–117, February 1971.
-  https://doi.org/10.1038/scientificamerican0271-112
-
-===============================================================================
-
-LCD PRESSURE RIPPLE
-The pressure ripple in the LCD Game of Life visualizer (the dent under a
-finger, the ripple of displaced liquid crystal travelling out from it,
-and the colours of the pressed and tilted display) was modeled on the
-screen of an original DMG-01 Game Boy, and is informed by the following
-sources. Game Boy is a trademark of Nintendo; this project is not
-affiliated with or endorsed by Nintendo.
-
-Ripple travelling out from a press:
-
-  Yu-Jung Lee, Tzong-Shi Liu, and Yu-Ching Lee. Ripple phenomenon of
-  displays with nematic liquid crystal. Journal of the Society for
-  Information Display, vol. 21, no. 4, pp. 173–179, 2013.
-  https://doi.org/10.1002/jsid.168
-
-Dent in the cell gap under a finger:
-
-  K. Hemanth Vepakomma, Manoj Pandey, Tomohiro Ishikawa, and R. Koona.
-  Paper No P41: Predicting Change in Cell Gap in LCD Panels Subjected
-  to Touch Force. SID Symposium Digest of Technical Papers, vol. 44,
-  no. S1, pp. 144–147, 2013.
-  https://doi.org/10.1002/sdtp.23
-
-Supertwisted nematic display states, twist, and retardation:
-
-  T. J. Scheffer and J. Nehring. A new, highly multiplexable liquid
-  crystal display. Applied Physics Letters, vol. 45, no. 10, pp.
-  1021–1023, 1984.
-  https://doi.org/10.1063/1.95048
-
-  S. M. Kelly and M. O'Neill. Liquid Crystals for Electro-Optic
-  Applications. In H. S. Nalwa, editor, Handbook of Advanced Electronic
-  and Photonic Materials and Devices, vol. 7, chapter 1. Academic
-  Press, 2001.
-  https://booksite.elsevier.com/9780125137454/pdf/nal0701.pdf
-
-Reference panel design behind the colours of the pressed and tilted
-display, including the fading of lit cells where the gap bulges:
-
-  T. Scheffer and J. Nehring. Supertwisted nematic (STN) liquid crystal
-  displays. Annual Review of Materials Science, vol. 27, pp. 555–583,
-  1997.
-  https://doi.org/10.1146/annurev.matsci.27.1.555
-
-Light through the twisted layer when the display is pressed or tilted:
-
-  Pochi Yeh. Extended Jones matrix method. Journal of the Optical
-  Society of America, vol. 72, no. 4, pp. 507–513, 1982.
-  https://doi.org/10.1364/JOSA.72.000507
-
-  Claire Gu and Pochi Yeh. Extended Jones matrix method. II. Journal of
-  the Optical Society of America A, vol. 10, no. 5, pp. 966–973, 1993.
-  https://doi.org/10.1364/JOSAA.10.000966
-
-  A. Lien. Extended Jones matrix representation for the twisted nematic
-  liquid-crystal display at oblique incidence. Applied Physics Letters,
-  vol. 57, no. 26, pp. 2767–2769, 1990.
-  https://doi.org/10.1063/1.103781
-
-  Dwight W. Berreman. Optics in stratified and anisotropic media:
-  4×4-matrix formulation. Journal of the Optical Society of America,
-  vol. 62, no. 4, pp. 502–510, 1972.
-  https://doi.org/10.1364/JOSA.62.000502
-
-Spectrum to colour for the pressed display:
-
-  Chris Wyman, Peter-Pike Sloan, and Peter Shirley. Simple Analytic
-  Approximations to the CIE XYZ Color Matching Functions. Journal of
-  Computer Graphics Techniques (JCGT), vol. 2, no. 2, pp. 1–11, 2013.
-  https://jcgt.org/published/0002/02/01/
-
-Faint streaks along rows and columns that depend on the picture shown
-(passive-matrix crosstalk):
-
-  Paul M. Alt and Peter Pleshko. Scanning limitations of liquid-crystal
-  displays. IEEE Transactions on Electron Devices, vol. 21, no. 2, pp.
-  146–155, 1974.
-  https://doi.org/10.1109/T-ED.1974.17884
-
-  Temkar N. Ruckmongathan. Addressing Techniques of Liquid Crystal
-  Displays. Wiley, 2014.
-  https://doi.org/10.1002/9781118706398
-
-These sources informed a simplified, real-time approximation written
-independently in Metal for this project; no source code or data from
-their authors is included.
-
-===============================================================================
-
 THIRD-PARTY SWIFT PACKAGES
 The app is built with the following Swift packages, which are fetched by
 Swift Package Manager and are not included in this repository.
 
 Point-Free libraries, licensed under the MIT License (full text below):
-  - Dependencies          Copyright (c) 2022 Point-Free, Inc.
-    https://github.com/pointfreeco/swift-dependencies
-  - Sharing               Copyright (c) 2024 Point-Free, Inc.
-    https://github.com/pointfreeco/swift-sharing
+  - Clocks                Copyright (c) 2022 Point-Free
+    https://github.com/pointfreeco/swift-clocks
   - Combine Schedulers    Copyright (c) 2020 Point-Free, Inc.
     https://github.com/pointfreeco/combine-schedulers
+  - Concurrency Extras    Copyright (c) 2023 Point-Free
+    https://github.com/pointfreeco/swift-concurrency-extras
   - Custom Dump           Copyright (c) 2021 Point-Free, Inc.
     https://github.com/pointfreeco/swift-custom-dump
+  - Dependencies          Copyright (c) 2022 Point-Free, Inc.
+    https://github.com/pointfreeco/swift-dependencies
   - Identified Collections  Copyright (c) 2021 Point-Free, Inc.
     https://github.com/pointfreeco/swift-identified-collections
   - Issue Reporting (formerly XCTest Dynamic Overlay)
                           Copyright (c) 2021 Point-Free, Inc.
     https://github.com/pointfreeco/swift-issue-reporting
-  - Clocks                Copyright (c) 2022 Point-Free
-    https://github.com/pointfreeco/swift-clocks
-  - Concurrency Extras    Copyright (c) 2023 Point-Free
-    https://github.com/pointfreeco/swift-concurrency-extras
   - Perception            Copyright (c) 2023 Point-Free
     https://github.com/pointfreeco/swift-perception
+  - Sharing               Copyright (c) 2024 Point-Free, Inc.
+    https://github.com/pointfreeco/swift-sharing
 
 Swift Collections
 Copyright (c) 2021-2026 Apple Inc. and the Swift project authors
@@ -639,86 +729,6 @@ the app.
 ALL OTHER FILES IN THIS PROJECT
 Copyright (c) 2025 Aadit Bagdi
 Licensed under the MIT License (full text below).
-
-===============================================================================
-
-MIT License
-
-Copyright (c) 2025 Aadit Bagdi
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-===============================================================================
-
-SPECTRAL_FILM_LUT — MIT License
-
-Copyright (c) 2026 Jan Lohse
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-===============================================================================
-
-POINT-FREE LIBRARIES — MIT License
-
-Dependencies: Copyright (c) 2022 Point-Free, Inc.
-Sharing: Copyright (c) 2024 Point-Free, Inc.
-Combine Schedulers: Copyright (c) 2020 Point-Free, Inc.
-Custom Dump: Copyright (c) 2021 Point-Free, Inc.
-Identified Collections: Copyright (c) 2021 Point-Free, Inc.
-Issue Reporting: Copyright (c) 2021 Point-Free, Inc.
-Clocks: Copyright (c) 2022 Point-Free
-Concurrency Extras: Copyright (c) 2023 Point-Free
-Perception: Copyright (c) 2023 Point-Free
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 ===============================================================================
 
@@ -1378,5 +1388,85 @@ Section 8 -- Interpretation.
      as a limitation upon, or waiver of, any privileges and immunities
      that apply to the Licensor or You, including from the legal
      processes of any jurisdiction or authority.
+
+===============================================================================
+
+MIT License
+
+Copyright (c) 2025 Aadit Bagdi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+
+POINT-FREE LIBRARIES — MIT License
+
+Clocks: Copyright (c) 2022 Point-Free
+Combine Schedulers: Copyright (c) 2020 Point-Free, Inc.
+Concurrency Extras: Copyright (c) 2023 Point-Free
+Custom Dump: Copyright (c) 2021 Point-Free, Inc.
+Dependencies: Copyright (c) 2022 Point-Free, Inc.
+Identified Collections: Copyright (c) 2021 Point-Free, Inc.
+Issue Reporting: Copyright (c) 2021 Point-Free, Inc.
+Perception: Copyright (c) 2023 Point-Free
+Sharing: Copyright (c) 2024 Point-Free, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+===============================================================================
+
+SPECTRAL_FILM_LUT — MIT License
+
+Copyright (c) 2026 Jan Lohse
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ===============================================================================

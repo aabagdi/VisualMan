@@ -5,11 +5,11 @@
 //  Created on 12/10/26.
 //
 
-import SwiftUI
+import Foundation
 
-struct LCDRippleCredits: View {
-  var body: some View {
-    CreditRow(
+extension Credit {
+  static let lcdRipple: [Credit] = [
+    Credit(
       title: "Ripple Phenomenon of Displays",
       role: "Ripple travelling out from a press",
       attribution: "Lee, Liu & Lee, 2013",
@@ -20,9 +20,8 @@ struct LCDRippleCredits: View {
         of displays with nematic liquid crystal. Journal of the Society \
         for Information Display, vol. 21, no. 4, pp. 173–179, 2013.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Cell Gap Under Touch Force",
       role: "Dent in the cell gap under a finger",
       attribution: "Vepakomma, Pandey, Ishikawa & Koona, 2013",
@@ -34,9 +33,8 @@ struct LCDRippleCredits: View {
         Subjected to Touch Force. SID Symposium Digest of Technical \
         Papers, vol. 44, no. S1, pp. 144–147, 2013.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Supertwisted Birefringence Effect",
       role: "Yellow-green and dark states of the display",
       attribution: "Scheffer & Nehring, 1984",
@@ -47,9 +45,8 @@ struct LCDRippleCredits: View {
         liquid crystal display. Applied Physics Letters, vol. 45, no. \
         10, pp. 1021–1023, 1984.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Liquid Crystals for Electro-Optic Applications",
       role: "Twist and retardation of the display",
       attribution: "Kelly & O'Neill, 2001",
@@ -61,9 +58,8 @@ struct LCDRippleCredits: View {
         Electronic and Photonic Materials and Devices, vol. 7, chapter \
         1. Academic Press, 2001.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Supertwisted Nematic (STN) Liquid Crystal Displays",
       role: "Reference panel design behind the press and tilt colours",
       attribution: "Scheffer & Nehring, 1997",
@@ -74,9 +70,8 @@ struct LCDRippleCredits: View {
         crystal displays. Annual Review of Materials Science, vol. 27, \
         pp. 555–583, 1997.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Extended Jones Matrix Method",
       role: "Light through the twisted layer when the display is pressed or tilted",
       attribution: "Yeh, 1982; Gu & Yeh, 1993",
@@ -91,9 +86,8 @@ struct LCDRippleCredits: View {
         Journal of the Optical Society of America A, vol. 10, no. 5, \
         pp. 966–973, 1993.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Extended Jones Matrix at Oblique Incidence",
       role: "Light through the twisted layer when the display is pressed or tilted",
       attribution: "Lien, 1990",
@@ -104,9 +98,8 @@ struct LCDRippleCredits: View {
         nematic liquid-crystal display at oblique incidence. Applied \
         Physics Letters, vol. 57, no. 26, pp. 2767–2769, 1990.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Optics in Stratified and Anisotropic Media",
       role: "Independent check of the press and tilt colours",
       attribution: "Berreman, 1972",
@@ -117,13 +110,12 @@ struct LCDRippleCredits: View {
         4×4-matrix formulation. Journal of the Optical Society of \
         America, vol. 62, no. 4, pp. 502–510, 1972.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Analytic CIE Color Matching Functions",
       role: "Spectrum to colour for the pressed display",
       attribution: "Wyman, Sloan & Shirley, 2013",
-      license: nil,
+      license: "CC BY-ND 3.0",
       url: URL(string: "https://jcgt.org/published/0002/02/01/"),
       note: """
         Chris Wyman, Peter-Pike Sloan, and Peter Shirley. Simple \
@@ -131,9 +123,8 @@ struct LCDRippleCredits: View {
         Functions. Journal of Computer Graphics Techniques (JCGT), \
         vol. 2, no. 2, pp. 1–11, 2013.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Scanning Limitations of Liquid-Crystal Displays",
       role: "Line-at-a-time drive behind the streaks along rows and columns",
       attribution: "Alt & Pleshko, 1974",
@@ -144,9 +135,8 @@ struct LCDRippleCredits: View {
         liquid-crystal displays. IEEE Transactions on Electron Devices, \
         vol. 21, no. 2, pp. 146–155, 1974.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Addressing Techniques of Liquid Crystal Displays",
       role: "Crosstalk that depends on the picture shown",
       attribution: "Ruckmongathan, 2014",
@@ -156,6 +146,6 @@ struct LCDRippleCredits: View {
         Temkar N. Ruckmongathan. Addressing Techniques of Liquid \
         Crystal Displays. Wiley, 2014.
         """
-    )
-  }
+    ),
+  ]
 }

@@ -59,13 +59,13 @@ enum LicenseText {
     Sharing are built on.
 
     Point-Free libraries (MIT License):
+      • Clocks — Copyright © 2022 Point-Free
       • Combine Schedulers — Copyright © 2020 Point-Free, Inc.
+      • Concurrency Extras — Copyright © 2023 Point-Free
       • Custom Dump — Copyright © 2021 Point-Free, Inc.
       • Identified Collections — Copyright © 2021 Point-Free, Inc.
       • Issue Reporting (formerly XCTest Dynamic Overlay) — \
     Copyright © 2021 Point-Free, Inc.
-      • Clocks — Copyright © 2022 Point-Free
-      • Concurrency Extras — Copyright © 2023 Point-Free
       • Perception — Copyright © 2023 Point-Free
 
     \(mitBody)

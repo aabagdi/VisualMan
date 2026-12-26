@@ -5,24 +5,23 @@
 //  Created on 11/25/26.
 //
 
-import SwiftUI
+import Foundation
 
-struct PaintFlowCredits: View {
-  var body: some View {
-    CreditRow(
+extension Credit {
+  static let paintFlow: [Credit] = [
+    Credit(
       title: "Real-time Viscous Thin Films",
       role: "Runs, drips, and surface tension in wet paint",
       attribution: "Vantzos, Raz & Ben-Chen, 2018",
-      license: nil,
-      url: URL(string: "https://doi.org/10.1145/3272127.3275086"),
+      license: "CC BY 4.0",
+      url: URL(string: "https://thin-films-gpu.gitlab.io/thin-films-app/"),
       note: """
         Orestis Vantzos, Saar Raz, and Mirela Ben-Chen. 2018. \
         Real-time Viscous Thin Films. ACM Trans. Graph. 37, 6, \
         Article 281 (November 2018), 10 pages.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Long-Scale Evolution of Thin Liquid Films",
       role: "Thin-film flow equation",
       attribution: "Oron, Davis & Bankoff, 1997",
@@ -33,9 +32,8 @@ struct PaintFlowCredits: View {
         Long-scale evolution of thin liquid films. Rev. Mod. Phys. \
         69, 931–980 (1997).
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Schemes for the Thin Film Equation",
       role: "Flow between neighbouring cells",
       attribution: "Grün & Rumpf, 2000",
@@ -46,9 +44,8 @@ struct PaintFlowCredits: View {
         schemes for the thin film equation. Numer. Math. 87, \
         113–152 (2000).
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Schemes for Lubrication-Type Equations",
       role: "Flow between neighbouring cells",
       attribution: "Zhornitskaya & Bertozzi, 2000",
@@ -59,9 +56,8 @@ struct PaintFlowCredits: View {
         Numerical Schemes for Lubrication-Type Equations. SIAM J. \
         Numer. Anal., Vol. 37, No. 2, pp. 523–555 (2000).
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Viscous Current Down a Slope",
       role: "Paint runs under gravity",
       attribution: "Huppert, 1982",
@@ -71,9 +67,8 @@ struct PaintFlowCredits: View {
         Huppert, H. Flow and instability of a viscous current down a \
         slope. Nature 300, 427–429 (1982).
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Viscoplastic Flow over an Inclined Surface",
       role: "Thickness a wet layer holds before it runs",
       attribution: "Balmforth, Craster, Rust & Sassi, 2006",
@@ -85,9 +80,8 @@ struct PaintFlowCredits: View {
         Non-Newtonian Fluid Mechanics, Volume 139, Issues 1–2, 2006, \
         Pages 103–127.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Fingering Instabilities of Driven Spreading Films",
       role: "Fingers at drip fronts",
       attribution: "Troian, Herbolzheimer, Safran & Joanny, 1989",
@@ -98,9 +92,8 @@ struct PaintFlowCredits: View {
         Joanny. Fingering Instabilities of Driven Spreading Films. \
         Europhys. Lett., 10 (1), pp. 25–30 (1989).
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Instabilities in Gravity Driven Flow",
       role: "Fingers at drip fronts",
       attribution: "Kondic, 2003",
@@ -110,9 +103,8 @@ struct PaintFlowCredits: View {
         L. Kondic. Instabilities in Gravity Driven Flow of Thin Fluid \
         Films. SIAM Rev., Vol. 45, No. 1, pp. 95–115 (2003).
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Thin Films Flowing Down Inverted Substrates",
       role: "Fingers at drip fronts",
       attribution: "Lin, Kondic & Filippov, 2012",
@@ -123,6 +115,6 @@ struct PaintFlowCredits: View {
         down inverted substrates: Three-dimensional flow. Phys. \
         Fluids 24, 022105 (2012).
         """
-    )
-  }
+    ),
+  ]
 }

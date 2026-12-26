@@ -5,11 +5,11 @@
 //  Created on 12/3/26.
 //
 
-import SwiftUI
+import Foundation
 
-struct FilmProjectionCredits: View {
-  var body: some View {
-    CreditRow(
+extension Credit {
+  static let filmProjection: [Credit] = [
+    Credit(
       title: "Film Flutter in a Projector",
       role: "Focus breathing in the projector gate",
       attribution: "Morton, DuMont, Repich & Brewen, 2003",
@@ -21,9 +21,8 @@ struct FilmProjectionCredits: View {
         motion picture projector. U.S. Patent 6,588,904 B2, July 8, \
         2003. Eastman Kodak Company.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Film Buckle",
       role: "Focus breathing in the projector gate",
       attribution: "Kurtz, Cobb & Repich, 2002",
@@ -35,9 +34,8 @@ struct FilmProjectionCredits: View {
         buckle. U.S. Patent 6,501,530 B2, December 31, 2002. Eastman \
         Kodak Company.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "High-Intensity Arcs and 35-mm Projection",
       role: "Film position in the gate under heat",
       attribution: "Carver, Talbot & Loomis, 1943",
@@ -49,9 +47,8 @@ struct FilmProjectionCredits: View {
         Society of Motion Picture Engineers, vol. 41, no. 1, pp. 69–87, \
         July 1943.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "The Technicolor Process",
       role: "Softer cyan record",
       attribution: "J. A. Ball, 1935",
@@ -65,6 +62,6 @@ struct FilmProjectionCredits: View {
         Cinematography. Academy of Motion Picture Arts and Sciences, \
         Technicians Branch, Technical Bulletin, May 31, 1935.
         """
-    )
-  }
+    ),
+  ]
 }

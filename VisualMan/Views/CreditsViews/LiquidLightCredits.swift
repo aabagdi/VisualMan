@@ -5,11 +5,11 @@
 //  Created by Aadit Bagdi on 12/23/26.
 //
 
-import SwiftUI
+import Foundation
 
-struct LiquidLightCredits: View {
-  var body: some View {
-    CreditRow(
+extension Credit {
+  static let liquidLightPapers: [Credit] = [
+    Credit(
       title: "Cahn–Hilliard Equation",
       role: "Separation of the coloured liquids",
       attribution: "Cahn & Hilliard, 1958",
@@ -20,9 +20,8 @@ struct LiquidLightCredits: View {
         System. I. Interfacial Free Energy. The Journal of Chemical \
         Physics, vol. 28, no. 2, pp. 258–267, 1958.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Nonlocal Reaction–Diffusion Equations and Nucleation",
       role: "Blobs that round off without losing dye",
       attribution: "Rubinstein & Sternberg, 1992",
@@ -33,22 +32,20 @@ struct LiquidLightCredits: View {
         reaction–diffusion equations and nucleation. IMA Journal of \
         Applied Mathematics, vol. 48, no. 3, pp. 249–264, 1992.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Two-Layer Fluid Flows on Inclined Surfaces",
       role: "Layered liquids running down an open, tilted dish",
       attribution: "Shah, Pegler & Minchew, 2021",
-      license: nil,
+      license: "CC BY 4.0",
       url: URL(string: "https://doi.org/10.1017/jfm.2021.273"),
       note: """
         Kasturi S. Shah, Samuel S. Pegler, and Brent M. Minchew. \
         Two-layer fluid flows on inclined surfaces. Journal of Fluid \
         Mechanics, vol. 917, A54, 2021.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Pinchoff and Reconnection in a Hele-Shaw Cell",
       role: "Liquids of different weight pushing past each other",
       attribution: "Lee, Lowengrub & Goodman, 2002",
@@ -62,9 +59,8 @@ struct LiquidLightCredits: View {
         nonlinear regime. Physics of Fluids, vol. 14, no. 2, \
         pp. 514–545, 2002.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Multigrid for the Cahn–Hilliard–Hele–Shaw System",
       role: "Pressure that keeps the liquid inside the walls",
       attribution: "Wise, 2010",
@@ -76,9 +72,8 @@ struct LiquidLightCredits: View {
         Cahn-Hilliard-Hele-Shaw System of Equations. Journal of \
         Scientific Computing, vol. 44, pp. 38–68, 2010.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Mean Curvature Flow with Conservation of the Volume",
       role: "Keeping each dye's volume as the dish tilts",
       attribution: "Brassel & Bretin, 2011",
@@ -90,9 +85,8 @@ struct LiquidLightCredits: View {
         the volume. Mathematical Methods in the Applied Sciences, \
         vol. 34, no. 10, pp. 1157–1180, 2011.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Rapid, Stable Fluid Dynamics for Computer Graphics",
       role: "Ripples and waves that bounce off the walls",
       attribution: "Kass & Miller, 1990",
@@ -104,9 +98,8 @@ struct LiquidLightCredits: View {
         annual conference on Computer graphics and interactive \
         techniques (SIGGRAPH '90), pp. 49–57.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Shallow-Water Sloshing in a Moving Vessel",
       role: "Inertia of the liquid as the dish tilts and spins",
       attribution: "Alemi Ardakani & Bridges, 2011",
@@ -118,9 +111,8 @@ struct LiquidLightCredits: View {
         dimensions. Journal of Fluid Mechanics, vol. 667, \
         pp. 474–519, 2011.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "A Staggered Scheme for Shallow Water Flows",
       role: "Momentum carried along by the moving liquid",
       attribution: "Stelling & Duinmeijer, 2003",
@@ -132,9 +124,8 @@ struct LiquidLightCredits: View {
         shallow water flows. International Journal for Numerical \
         Methods in Fluids, vol. 43, no. 12, pp. 1329–1354, 2003.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Real-Time Simulation of Large Bodies of Water",
       role: "Depth and speed limits that keep the waves stable",
       attribution: "Chentanez & Müller, 2010",
@@ -146,9 +137,8 @@ struct LiquidLightCredits: View {
         Eurographics/ACM SIGGRAPH Symposium on Computer Animation, \
         pp. 197–206, 2010.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Lubrication in a Corner",
       role: "Liquid gathering against the low wall",
       attribution: "Stocker & Hosoi, 2005",
@@ -158,9 +148,8 @@ struct LiquidLightCredits: View {
         Roman Stocker and A. E. Hosoi. Lubrication in a corner. \
         Journal of Fluid Mechanics, vol. 544, pp. 353–377, 2005.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Interfacial Gravity Waves in a Two-Fluid System",
       role: "Damped sloshing after a tilt",
       attribution: "La Rocca, Sciortino & Boniforti, 2002",
@@ -171,6 +160,30 @@ struct LiquidLightCredits: View {
         gravity waves in a two-fluid system. Fluid Dynamics Research, \
         vol. 30, pp. 31–66, 2002.
         """
-    )
-  }
+    ),
+    Credit(
+      title: "Mixwell: Sharp 2D Fluid Brushes",
+      role: "Stirring the liquid with a finger",
+      attribution: "James & James, 2026",
+      license: "CC BY 4.0",
+      url: URL(string: "https://dougjam.github.io/mixwell-2026/"),
+      note: """
+        Doug L. James and Ethan James. 2026. Mixwell: Sharp 2D Fluid \
+        Brushes for Progressive Physics-Based Mixing. ACM Trans. \
+        Graph. 45, 4, Article 79 (July 2026), 18 pages.
+        """
+    ),
+    Credit(
+      title: "An Inexpensive BRDF Model",
+      role: "Light lost at the edges of the glass dish",
+      attribution: "Schlick, 1994",
+      license: nil,
+      url: URL(string: "https://doi.org/10.1111/1467-8659.1330233"),
+      note: """
+        Christophe Schlick. An Inexpensive BRDF Model for \
+        Physically-based Rendering. Computer Graphics Forum, vol. 13, \
+        no. 3, pp. 233–246, 1994.
+        """
+    ),
+  ]
 }

@@ -5,11 +5,11 @@
 //  Created by Aadit Bagdi on 12/23/26.
 //
 
-import SwiftUI
+import Foundation
 
-struct GameOfLifeCredits: View {
-  var body: some View {
-    CreditRow(
+extension Credit {
+  static let gameOfLifeRules: [Credit] = [
+    Credit(
       title: "Game of Life",
       role: "Rules of the cellular automaton",
       attribution: "John Horton Conway, 1970",
@@ -21,9 +21,8 @@ struct GameOfLifeCredits: View {
         “life”. Scientific American, vol. 223, no. 4, pp. 120–123, \
         October 1970.
         """
-    )
-
-    CreditRow(
+    ),
+    Credit(
       title: "Glider Gun",
       role: "Pattern that fires a stream of gliders",
       attribution: "Bill Gosper, 1970",
@@ -35,6 +34,6 @@ struct GameOfLifeCredits: View {
         “life”. Scientific American, vol. 224, no. 2, pp. 112–117, \
         February 1971.
         """
-    )
-  }
+    ),
+  ]
 }

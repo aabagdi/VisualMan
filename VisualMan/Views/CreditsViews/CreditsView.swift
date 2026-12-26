@@ -11,23 +11,7 @@ struct CreditsView: View {
   var body: some View {
     List {
       Section {
-        CreditRow(
-          title: "Mixbox",
-          role: "Pigment mixing",
-          attribution: "© 2022 Secret Weapons",
-          license: "CC BY-NC 4.0",
-          url: URL(string: "https://github.com/scrtwpns/mixbox"),
-          note: """
-            By Šárka Sochorová and Ondřej Jamriška. The Mixbox shader and \
-            its lookup table are integrated into the rendering pipeline. \
-            Provided as-is, \
-            without warranty of any kind.
-            """
-        )
-
-        PaintSurfaceCredits()
-        PaintFlowCredits()
-        PaintLayerCredits()
+        CreditRows(credits: Credit.abstractExpressionism)
       } header: {
         Text("Abstract Expressionism")
       } footer: {
@@ -39,60 +23,7 @@ struct CreditsView: View {
       }
 
       Section {
-        CreditRow(
-          title: "Covector Fluids",
-          role: "Fluid solver method",
-          attribution: "Nabizadeh, Wang, Ramamoorthi & Chern, 2022",
-          license: nil,
-          url: URL(string: "https://doi.org/10.1145/3528223.3530120"),
-          note: """
-            Mohammad Sina Nabizadeh, Stephanie Wang, Ravi Ramamoorthi, and \
-            Albert Chern. 2022. Covector fluids. ACM Transactions on \
-            Graphics (TOG), 41, 4, 113:1–113:15.
-            """
-        )
-
-        GasPlumeCredits()
-
-        CreditRow(
-          title: "Stochastic Film Grain",
-          role: "Film grain model",
-          attribution: "Newson, Delon & Galerne, 2017",
-          license: nil,
-          url: URL(string: "https://hal.science/hal-01520260"),
-          note: """
-            A Newson, Julie Delon, B Galerne. A Stochastic Film Grain \
-            Model for Resolution-Independent Rendering. Computer \
-            Graphics Forum, 2017. ⟨hal-01520260⟩
-            """
-        )
-
-        FilmProjectionCredits()
-
-        CreditRow(
-          title: "spectral_film_lut",
-          role: "Technicolor No. IV dye spectra, digitized by Jan Lohse",
-          attribution: "© 2026 Jan Lohse",
-          license: "MIT",
-          url: URL(string: "https://github.com/JanLohse/spectral_film_lut"),
-          note: nil
-        )
-
-        CreditRow(
-          title: "Timeline of Historical Film Colors",
-          role: "Technicolor No. IV dye measurements",
-          attribution: "Barbara Flückiger",
-          license: "CC BY-NC-ND 4.0",
-          url: URL(string: "https://filmcolors.org/"),
-          note: """
-            Flueckiger, Barbara (2012 ff.): Timeline of Historical Film \
-            Colors. (https://filmcolors.org/).
-
-            Used with the written permission of Prof. Dr. Barbara \
-            Flückiger for this non-commercial project. Resampled and \
-            normalized for the rendering pipeline.
-            """
-        )
+        CreditRows(credits: Credit.technicolorGas)
       } header: {
         Text("Technicolor Gas")
       } footer: {
@@ -104,7 +35,7 @@ struct CreditsView: View {
       }
 
       Section {
-        LiquidLightCredits()
+        CreditRows(credits: Credit.liquidLight)
       } header: {
         Text("'60s Liquid Light")
       } footer: {
@@ -120,8 +51,7 @@ struct CreditsView: View {
       }
 
       Section {
-        GameOfLifeCredits()
-        LCDRippleCredits()
+        CreditRows(credits: Credit.gameOfLife)
       } header: {
         Text("LCD Game of Life")
       } footer: {
@@ -135,41 +65,25 @@ struct CreditsView: View {
       }
 
       Section("Libraries") {
-        CreditRow(
-          title: "Dependencies",
-          role: "Dependency management library",
-          attribution: "Special thanks to Point-Free",
-          license: nil,
-          url: URL(string: "https://github.com/pointfreeco/swift-dependencies"),
-          note: nil
-        )
-
-        CreditRow(
-          title: "Sharing",
-          role: "Persistent settings library",
-          attribution: "Special thanks to Point-Free",
-          license: nil,
-          url: URL(string: "https://github.com/pointfreeco/swift-sharing"),
-          note: nil
-        )
+        CreditRows(credits: Credit.libraries)
       }
 
       Section {
-        LicenseLink(title: "VisualMan", license: "MIT License", text: LicenseText.visualMan)
-        LicenseLink(title: "spectral_film_lut", license: "MIT License", text: LicenseText.spectralFilmLUT)
         LicenseLink(title: "Dependencies", license: "MIT License", text: LicenseText.dependencies)
+        LicenseLink(title: "Mixbox", license: "CC BY-NC 4.0", text: LicenseText.mixbox)
         LicenseLink(title: "Sharing", license: "MIT License", text: LicenseText.sharing)
+        LicenseLink(title: "spectral_film_lut", license: "MIT License", text: LicenseText.spectralFilmLUT)
         LicenseLink(
           title: "Supporting Libraries",
           license: "MIT, Apache 2.0",
           text: LicenseText.supportingLibraries
         )
-        LicenseLink(title: "Mixbox", license: "CC BY-NC 4.0", text: LicenseText.mixbox)
         LicenseLink(
           title: "Timeline of Historical Film Colors",
           license: "CC BY-NC-ND 4.0",
           text: LicenseText.filmColors
         )
+        LicenseLink(title: "VisualMan", license: "MIT License", text: LicenseText.visualMan)
       } header: {
         Text("Licenses")
       } footer: {
@@ -192,38 +106,43 @@ struct CreditsView: View {
   }
 }
 
+struct CreditRows: View {
+  let credits: [Credit]
+
+  var body: some View {
+    ForEach(credits) { credit in
+      CreditRow(credit: credit)
+    }
+  }
+}
+
 struct CreditRow: View {
-  let title: String
-  let role: LocalizedStringResource
-  let attribution: LocalizedStringResource
-  let license: String?
-  let url: URL?
-  let note: LocalizedStringResource?
+  let credit: Credit
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(alignment: .firstTextBaseline) {
-        Text(title)
+        Text(credit.title)
           .font(.headline)
 
         Spacer()
 
-        if let url {
+        if let url = credit.url {
           Link(destination: url) {
             Image(systemName: "arrow.up.right.square")
               .imageScale(.medium)
           }
           .buttonStyle(.borderless)
-          .accessibilityLabel("Open \(title) website")
+          .accessibilityLabel("Open \(credit.title) website")
         }
       }
 
-      Text(role)
+      Text(credit.role)
         .font(.subheadline)
 
       HStack(spacing: 6) {
-        Text(attribution)
-        if let license {
+        Text(credit.attribution)
+        if let license = credit.license {
           Text(license)
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 6)
@@ -234,7 +153,7 @@ struct CreditRow: View {
       .font(.caption)
       .foregroundStyle(.secondary)
 
-      if let note {
+      if let note = credit.note {
         Text(note)
           .font(.caption)
           .foregroundStyle(.secondary)
