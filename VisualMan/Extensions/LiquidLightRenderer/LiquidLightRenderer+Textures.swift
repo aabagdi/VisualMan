@@ -140,6 +140,7 @@ extension LiquidLightRenderer {
     residencySet.commit()
     simWidth = 0
     simHeight = 0
+    becameSelected()
   }
 
   private func encodeWarmupPasses(encoder: GPUComputeEncoder,
@@ -150,6 +151,7 @@ extension LiquidLightRenderer {
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     guard let resting = ensureWaveTextures() else { return }
     let waves = stepWaves(encoder: encoder, textures: resting)
+    stepConvection(encoder: encoder)
     advectPhase(encoder: encoder, phaseIn: phaseA, phaseOut: phaseB, audio: .zero)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     reduceMassMultiplier(encoder: encoder, phase: phaseB)

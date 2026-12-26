@@ -31,6 +31,7 @@ protocol MetalVisualizerRenderer: AnyObject {
   func encodeFrame(bass: Float, mid: Float, high: Float, drawableWidth: Int, drawableHeight: Int) -> MTLTexture?
   func commitCompute()
   func prepareForResume()
+  func becameSelected()
   func setDisplayHeadroom(_ headroom: Float)
   func setSimulationDetail(_ detail: Float)
   func setTouches(_ touches: [VisualizerTouch])
@@ -47,6 +48,7 @@ extension MetalVisualizerRenderer {
   }
 
   func prepareForResume() {}
+  func becameSelected() {}
   func setDisplayHeadroom(_ headroom: Float) {}
   func setSimulationDetail(_ detail: Float) {}
   func setTouches(_ touches: [VisualizerTouch]) {}

@@ -27,6 +27,8 @@ struct FlowParams {
 };
 
 constant float FLOW_JACOBI = 0.8;
+constant float4 LAYER_HEAT_SCALE = float4(-0.8, -0.4, 0.5, 1.0);
+constant float CONVECTION_SPEED = 0.25;
 constant float4 LAYER_SWIRL_LAG = float4(1.0, 0.8, 0.65, 0.9);
 
 struct FlowOpenings {
@@ -344,6 +346,7 @@ kernel void liquidFlowAdvect(texture2d<float, access::sample> phaseIn [[texture(
                              texture2d<float, access::sample> velocityY [[texture(2)]],
                              texture2d<float, access::write> phaseOut [[texture(3)]],
                              texture2d<float, access::sample> drift [[texture(4)]],
+                             texture2d<float, access::sample> spread [[texture(5)]],
                              constant FlowParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   if (gid.x >= phaseOut.get_width() || gid.y >= phaseOut.get_height()) return;
 
@@ -356,11 +359,18 @@ kernel void liquidFlowAdvect(texture2d<float, access::sample> phaseIn [[texture(
   float2 carriedHere = riding.xy * scale;
   float2 upstream = position - 0.5 * params.frames * carriedHere;
   float2 carried = drift.sample(smoothly, upstream / params.simSize).xy * scale;
+  float longSide = max(params.simSize.x, params.simSize.y);
+  float2 arm = position - 0.5 * params.simSize;
+  float2 toSides = 0.5 * params.simSize - abs(arm);
+  float fromWall = min(params.dishRadius - length(arm), min(toSides.x, toSides.y));
+  float2 rolling = sampleSmoothSurface(spread, smoothly, arm / longSide + 0.5).xy;
+  rolling *= CONVECTION_SPEED * longSide / 787.0 * smoothstep(0.0, params.glassReach, fromWall);
   float4 result;
   for (int k = 0; k < 4; k++) {
     float2 halfway = upstream - 0.5 * params.frames * float2(start.x[k], start.y[k]);
     FlowSample middle = sampleFlow(velocityX, velocityY, halfway, params.cell);
-    float2 from = position - params.frames * (carried + float2(middle.x[k], middle.y[k]));
+    float2 from =
+        position - params.frames * (carried + rolling * LAYER_HEAT_SCALE[k] + float2(middle.x[k], middle.y[k]));
     result[k] = sampleCatmullRom(phaseIn, bilinear, from / params.simSize, params.simSize)[k];
   }
   float drained = (1.0 - smoothstep(0.03, 0.14, riding.z)) * saturate(params.frames / 45.0);

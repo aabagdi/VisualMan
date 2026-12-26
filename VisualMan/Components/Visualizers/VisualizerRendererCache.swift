@@ -62,7 +62,9 @@ final class VisualizerRendererCache {
   }
 
   func beginUse<R: MetalVisualizerRenderer>(_ type: R.Type) {
-    useCounts[ObjectIdentifier(type), default: 0] += 1
+    let key = ObjectIdentifier(type)
+    if useCounts[key] == nil { renderers[key]?.becameSelected() }
+    useCounts[key, default: 0] += 1
   }
 
   func endUse<R: MetalVisualizerRenderer>(_ type: R.Type) {

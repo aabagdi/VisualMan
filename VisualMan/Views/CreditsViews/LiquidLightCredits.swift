@@ -174,6 +174,30 @@ extension Credit {
         """
     ),
     Credit(
+      title: "Pattern Formation in Rayleigh–Bénard Convection",
+      role: "Convection cells that form as the dish warms",
+      attribution: "Xi, Gunton & Viñals, 1993",
+      license: nil,
+      url: URL(string: "https://doi.org/10.48550/arXiv.patt-sol/9305001"),
+      note: """
+        Hao-wen Xi, J. D. Gunton, and Jorge Viñals. Pattern formation \
+        during Rayleigh–Bénard convection in non-Boussinesq fluids. \
+        arXiv:patt-sol/9305001, 1993.
+        """
+    ),
+    Credit(
+      title: "Bénard–Marangoni Convection",
+      role: "Warm liquid rising in the middle of each cell",
+      attribution: "Bragard & Velarde, 1998",
+      license: nil,
+      url: URL(string: "https://doi.org/10.1017/S0022112098001669"),
+      note: """
+        J. Bragard and M. G. Velarde. Bénard–Marangoni convection: \
+        planforms and related theoretical predictions. Journal of \
+        Fluid Mechanics, vol. 368, pp. 165–194, 1998.
+        """
+    ),
+    Credit(
       title: "An Inexpensive BRDF Model",
       role: "Light lost at the edges of the glass dish",
       attribution: "Schlick, 1994",

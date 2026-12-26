@@ -28,6 +28,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   let flowPipelines: FlowPipelines
   let wavePipelines: WavePipelines
   let stirPipeline: MTLComputePipelineState
+  let convectionPipelines: ConvectionPipelines
 
   var time: Float = 0
   var frameDt: Float = 1.0 / 60.0
@@ -56,6 +57,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var pooled: Float = 0
   var fingers: [StirringFinger] = []
   var stirred: Float = 0
+  var convection: Convection
 
   var smoothedBass: Float = 0
   var lastDropWallTime: Float = -10
@@ -83,14 +85,9 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
 
   var currentUniformBuffer: MTLBuffer
 
-  nonisolated static let reduceTileSize = 16
-  nonisolated static let reduceGroupThreads = reduceTileSize * reduceTileSize
-  static let maxReduceTiles = 4096
   let reduceTilesBuffer: MTLBuffer
   let lambdaBuffer: MTLBuffer
   let flowTallyBuffer: MTLBuffer
-  static let probeCount = 5
-  static let probeSlots = Int(maxFramesInFlight) + 1
   let probeBuffer: MTLBuffer
 
   var frameTextures: FrameTextures?
@@ -108,7 +105,6 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var resumeSuppressionRemaining: Float = 0
 
   var resumeFadeIn: Float = 1.0
-  static let resumeFadeDuration: Float = 0.8
 
   var pendingTextureReleases: [(frame: UInt64, texture: MTLTexture)] = []
 
@@ -147,7 +143,9 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
       return nil
     }
 
-    guard let scratch = Self.makeScratchBuffers(device: device) else { return nil }
+    guard let scratch = Self.makeScratchBuffers(device: device),
+          let convection = Self.makeConvection(device: device) else { return nil }
+    self.convection = convection
     self.reduceTilesBuffer = scratch.tiles
     self.lambdaBuffer = scratch.lambda
     self.probeBuffer = scratch.probe
@@ -174,6 +172,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     self.flowPipelines = pipelines.flow
     self.wavePipelines = pipelines.waves
     self.stirPipeline = pipelines.stir
+    self.convectionPipelines = pipelines.convection
     self.residencySet = residencySet
 
     configureResidencySet()
@@ -238,6 +237,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
       rememberVolume(encoder: encoder, phase: src, waves: waves)
     }
 
+    stepConvection(encoder: encoder)
     stirPhase(encoder: encoder, phase: src, scratch: dst, waves: waves)
     flowPhase(encoder: encoder, phase: src, scratch: dst, waves: waves)
     advectPhase(encoder: encoder, phaseIn: src, phaseOut: dst, audio: audio)

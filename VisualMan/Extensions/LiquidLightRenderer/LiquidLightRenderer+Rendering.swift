@@ -213,6 +213,7 @@ extension LiquidLightRenderer {
     argumentTable.setTexture(output, index: 0)
     argumentTable.setTexture(phase, index: 1)
     argumentTable.setTexture(waves.now, index: 2)
+    argumentTable.setTexture(convection.spread, index: 3)
 
     let params = LiquidLightParams(
       time: time, bass: audio.x, mid: audio.y, high: audio.z,

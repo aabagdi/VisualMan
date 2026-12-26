@@ -372,7 +372,8 @@ extension LiquidLightRenderer {
       flowPass(encoder, flowPipelines.carryAlong, textures: [textures.carry[0], textures.carry[1], waves.drift],
                params: params, grid: grid)
       flowPass(encoder, flowPipelines.advect,
-               textures: [phase, textures.velocityX, textures.velocityY, scratch, textures.carry[1]],
+               textures: [phase, textures.velocityX, textures.velocityY, scratch, textures.carry[1],
+                          convection.spread],
                params: params, grid: scratch)
     }
   }

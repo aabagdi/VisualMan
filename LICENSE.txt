@@ -283,6 +283,13 @@ is informed by the other papers listed here.
     https://doi.org/10.1111/1467-8659.1330233
     Used for: light lost at the edges of the glass dish
 
+  Bénard–Marangoni Convection
+    J. Bragard and M. G. Velarde. Bénard–Marangoni convection:
+    planforms and related theoretical predictions. Journal of
+    Fluid Mechanics, vol. 368, pp. 165–194, 1998.
+    https://doi.org/10.1017/S0022112098001669
+    Used for: warm liquid rising in the middle of each cell
+
   Cahn–Hilliard Equation
     John W. Cahn and John E. Hilliard. Free Energy of a Nonuniform System.
     I. Interfacial Free Energy. The Journal of Chemical Physics, vol. 28,
@@ -333,6 +340,13 @@ is informed by the other papers listed here.
     Applied Mathematics, vol. 48, no. 3, pp. 249–264, 1992.
     https://doi.org/10.1093/imamat/48.3.249
     Used for: blobs that round off without losing dye
+
+  Pattern Formation in Rayleigh–Bénard Convection
+    Hao-wen Xi, J. D. Gunton, and Jorge Viñals. Pattern formation
+    during Rayleigh–Bénard convection in non-Boussinesq fluids.
+    arXiv:patt-sol/9305001, 1993.
+    https://doi.org/10.48550/arXiv.patt-sol/9305001
+    Used for: convection cells that form as the dish warms
 
   Pinchoff and Reconnection in a Hele-Shaw Cell
     Hyeong-Gi Lee, J. S. Lowengrub, and J. Goodman. Modeling

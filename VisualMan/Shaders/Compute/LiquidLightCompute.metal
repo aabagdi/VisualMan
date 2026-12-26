@@ -180,6 +180,8 @@ constant float4 LAYER_TILT_SCALE = float4(1.0, 0.74, 0.55, 0.4);
 constant float4 LAYER_TILT_ANGLE = float4(0.0, 0.2, -0.3, 0.45);
 constant float4 LAYER_SWIRL_SCALE = float4(1.0, 0.82, 0.68, 0.55);
 constant float4 LAYER_PRESS_SCALE = float4(1.0, 0.85, 0.72, 0.6);
+constant float HEAT_SHIMMER = 0.0016;
+constant float HEAT_SHADOW = 0.05;
 
 inline float2 rotate2(float2 v, float angle) {
   float c = fast::cos(angle), s = fast::sin(angle);
@@ -516,25 +518,6 @@ inline DyeLayer resolveLayer(float phi, float phiShadowNear, float phiShadowFar,
   return L;
 }
 
-inline float4 sampleSmoothSurface(texture2d<float, access::sample> surface, sampler s, float2 uv) {
-  float2 size = float2(surface.get_width(), surface.get_height());
-  float2 grid = uv * size - 0.5;
-  float2 corner = floor(grid);
-  float2 f = grid - corner;
-  float2 g = 1.0 - f;
-  float2 w0 = g * g * g / 6.0;
-  float2 w1 = (4.0 - 3.0 * f * f * (2.0 - f)) / 6.0;
-  float2 w3 = f * f * f / 6.0;
-  float2 w2 = 1.0 - w0 - w1 - w3;
-  float2 lowWeight = w0 + w1;
-  float2 highWeight = w2 + w3;
-  float2 low = (corner - 0.5 + w1 / lowWeight) / size;
-  float2 high = (corner + 1.5 + w3 / highWeight) / size;
-  float4 upper = surface.sample(s, low) * lowWeight.x + surface.sample(s, float2(high.x, low.y)) * highWeight.x;
-  float4 lower = surface.sample(s, float2(low.x, high.y)) * lowWeight.x + surface.sample(s, high) * highWeight.x;
-  return upper * lowWeight.y + lower * highWeight.y;
-}
-
 inline float schlick(float cosine) {
   float away = 1.0 - saturate(cosine);
   float away2 = away * away;
@@ -661,6 +644,7 @@ inline float3 agedFilm(float3 c, float white) {
 kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0)]],
                               texture2d<float, access::sample> phase [[texture(1)]],
                               texture2d<float, access::sample> waves [[texture(2)]],
+                              texture2d<float, access::sample> spread [[texture(3)]],
                               constant LiquidLightParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = output.get_width();
   uint h = output.get_height();
@@ -690,10 +674,11 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float facet = sin(6.2831853 * ring) - 0.25 * sin(12.5663706 * ring);
   float2 lensBend = -radial * facet * LENS_PITCH * (0.03 + 0.10 * reach * reach) * (1.0 - glass.inside);
   float2 rippleDisp = -surface.yz * WAVE_REFRACTION;
-  float caustic = -surface.w * WAVE_FOCUS;
+  float3 heat = sampleSmoothSurface(spread, bilinear, glass.view + 0.5).xyz * saturate(surface.x);
+  float caustic = -surface.w * WAVE_FOCUS - heat.z * HEAT_SHADOW;
 
   float2 shimmer = float2(vnoise(p * 6.0 + time * 1.5), vnoise(p * 6.0 + float2(3.1, 7.4) - time * 1.3)) * 0.0012
-                   + lensBend + rippleDisp;
+                   + lensBend + rippleDisp + heat.xy * HEAT_SHIMMER;
   float2 suv = viewUV + shimmer * longSide / size;
 
   float2 simSize = params.simSize;

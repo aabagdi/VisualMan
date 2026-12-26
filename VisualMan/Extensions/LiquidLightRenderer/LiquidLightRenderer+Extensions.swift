@@ -19,6 +19,12 @@ extension LiquidLightRenderer {
   static let mobility: Float = 1.0
   static let acMobility: Float = 0.8
   static let relaxStep: Float = 0.02
+  static let probeCount = 5
+  static let probeSlots = Int(maxFramesInFlight) + 1
+  static let maxReduceTiles = 4096
+  nonisolated static let reduceTileSize = 16
+  nonisolated static let reduceGroupThreads = reduceTileSize * reduceTileSize
+  static let resumeFadeDuration: Float = 0.8
 
   struct Pipelines {
     let seed: MTLComputePipelineState
@@ -34,6 +40,7 @@ extension LiquidLightRenderer {
     let flow: FlowPipelines
     let waves: WavePipelines
     let stir: MTLComputePipelineState
+    let convection: ConvectionPipelines
   }
 
   nonisolated static func createPipelines(device: MTLDevice, compiler: GPUPipelineCompiler) -> Pipelines? {
@@ -58,6 +65,8 @@ extension LiquidLightRenderer {
           let blurPipeline = makePipeline("liquidGlassBlur"),
           let flow = createFlowPipelines(makePipeline),
           let stirPipeline = makePipeline("liquidStir"),
+          let convectionStep = makePipeline("liquidConvectionStep"),
+          let convectionSpread = makePipeline("liquidConvectionSpread"),
           let waveMomentum = makePipeline("liquidWaveMomentum"),
           let waveStep = makePipeline("liquidWaveStep"),
           let waveSurface = makePipeline("liquidWaveSurface") else {
@@ -75,7 +84,8 @@ extension LiquidLightRenderer {
                      relax: relaxPipeline, probe: probePipeline, render: renderPipeline,
                      feedback: feedbackPipeline, blur: blurPipeline,
                      flow: flow, waves: WavePipelines(momentum: waveMomentum, step: waveStep, surface: waveSurface),
-                     stir: stirPipeline)
+                     stir: stirPipeline,
+                     convection: ConvectionPipelines(step: convectionStep, spread: convectionSpread))
   }
 
   nonisolated private static func createFlowPipelines(
@@ -110,7 +120,7 @@ extension LiquidLightRenderer {
 
   static func createArgumentTables(device: MTLDevice) -> [GPUArgumentTable]? {
     GPUArgumentTable.makeTables(device: device, count: Int(maxFramesInFlight),
-                                maxTextureBindCount: 5, maxBufferBindCount: 3)
+                                maxTextureBindCount: 6, maxBufferBindCount: 3)
   }
 
   func configureResidencySet() {
@@ -119,6 +129,7 @@ extension LiquidLightRenderer {
     residencySet.addAllocation(lambdaBuffer)
     residencySet.addAllocation(probeBuffer)
     residencySet.addAllocation(flowTallyBuffer)
+    for texture in convection.all { residencySet.addAllocation(texture) }
     residencySet.commit()
     commandQueue.addResidencySet(residencySet)
   }

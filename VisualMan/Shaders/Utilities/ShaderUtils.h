@@ -152,6 +152,25 @@ inline float shaderSimplex2D(float2 pos) {
 
 constant float DISH_FILM_DEPTH = 0.12;
 
+inline float4 sampleSmoothSurface(texture2d<float, access::sample> surface, sampler s, float2 uv) {
+  float2 size = float2(surface.get_width(), surface.get_height());
+  float2 grid = uv * size - 0.5;
+  float2 corner = floor(grid);
+  float2 f = grid - corner;
+  float2 g = 1.0 - f;
+  float2 w0 = g * g * g / 6.0;
+  float2 w1 = (4.0 - 3.0 * f * f * (2.0 - f)) / 6.0;
+  float2 w3 = f * f * f / 6.0;
+  float2 w2 = 1.0 - w0 - w1 - w3;
+  float2 lowWeight = w0 + w1;
+  float2 highWeight = w2 + w3;
+  float2 low = (corner - 0.5 + w1 / lowWeight) / size;
+  float2 high = (corner + 1.5 + w3 / highWeight) / size;
+  float4 upper = surface.sample(s, low) * lowWeight.x + surface.sample(s, float2(high.x, low.y)) * highWeight.x;
+  float4 lower = surface.sample(s, float2(low.x, high.y)) * lowWeight.x + surface.sample(s, high) * highWeight.x;
+  return upper * lowWeight.y + lower * highWeight.y;
+}
+
 inline float4 sampleCatmullRom(texture2d<float, access::sample> tex, sampler s, float2 uv, float2 texSize) {
   float2 samplePos = uv * texSize;
   float2 texPos1 = floor(samplePos - 0.5) + 0.5;
