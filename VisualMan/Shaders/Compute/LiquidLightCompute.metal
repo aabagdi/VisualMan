@@ -18,7 +18,7 @@ struct LiquidLightParams {
   float eps;
   float apertureRadius;
   float whiteLevel;
-  float pad;
+  float retention;
   float2 slosh;
   float4 plate[6];
 };
@@ -75,13 +75,6 @@ struct BlurParams {
   float apertureRadius;
 };
 
-struct FeedbackParams {
-  float dt;
-  float time;
-  float bass;
-  uint historyValid;
-};
-
 constant float SQRT2 = 1.41421356;
 constant float GLASS_WIDTH = 0.026;
 constant float BEAD_LIFT = 3.2;
@@ -91,8 +84,6 @@ constant float2 KEY_LIGHT = float2(-0.607, -0.795);
 constant float MENISCUS_LENGTH = 0.010;
 constant float MENISCUS_HEIGHT = 0.18;
 constant float LENS_PITCH = 0.0045;
-constant float WAVE_REFRACTION = 3e-4;
-constant float WAVE_FOCUS = 5e-4;
 constant float WALL_POOL = 0.4;
 constant float WALL_POOL_WIDTH = 0.035;
 
@@ -180,8 +171,6 @@ constant float4 LAYER_TILT_SCALE = float4(1.0, 0.74, 0.55, 0.4);
 constant float4 LAYER_TILT_ANGLE = float4(0.0, 0.2, -0.3, 0.45);
 constant float4 LAYER_SWIRL_SCALE = float4(1.0, 0.82, 0.68, 0.55);
 constant float4 LAYER_PRESS_SCALE = float4(1.0, 0.85, 0.72, 0.6);
-constant float HEAT_SHIMMER = 0.0016;
-constant float HEAT_SHADOW = 0.05;
 
 inline float2 rotate2(float2 v, float angle) {
   float c = fast::cos(angle), s = fast::sin(angle);
@@ -233,7 +222,6 @@ inline float wallDistance(float2 p, float2 halfExtent, float radius) {
 struct SealedWall {
   float share;
   float2 slope;
-  float close;
 };
 
 inline SealedWall sealedWall(float2 p, float2 halfExtent, float radius) {
@@ -247,12 +235,38 @@ inline SealedWall sealedWall(float2 p, float2 halfExtent, float radius) {
       -2.0
       * (along * dish * float2(p.x / (halfExtent.x * halfExtent.x), 0.0)
          + across * dish * float2(0.0, p.y / (halfExtent.y * halfExtent.y)) + across * along * p / (radius * radius));
-  wall.close = smoothstep(0.0, 0.05, wallDistance(p, halfExtent, radius));
   return wall;
+}
+
+kernel void liquidSimAmbient(texture2d<float, access::write> across [[texture(0)]],
+                             texture2d<float, access::write> along [[texture(1)]],
+                             constant AdvectParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
+  if (gid.x >= across.get_width() || gid.y >= across.get_height()) return;
+  float2 extent = params.simSize / max(params.simSize.x, params.simSize.y);
+  float2 p = ((float2(gid) + 0.5) / float2(across.get_width(), across.get_height()) - 0.5) * extent;
+  SealedWall wall = sealedWall(p, extent * 0.5, params.dishRadius);
+  float4 flowX = float4(0.0);
+  float4 flowY = float4(0.0);
+  for (int k = 0; k < 4; k++) {
+    float2 tilt = rotate2(params.tilt, LAYER_TILT_ANGLE[k]) * LAYER_TILT_SCALE[k];
+    float2 swirlCoord = p * 2.4 + params.time * 0.08 + float2(3.1, 1.7) * float(k);
+    float2 fineCoord = p * 2.6 - params.time * 0.05 + float2(1.3, 6.2) * float(k);
+    float strength = params.swirl * LAYER_SWIRL_SCALE[k];
+    float2 swirl = (liquidCurl(swirlCoord) + 0.15 * liquidCurl(fineCoord)) * strength;
+    float stream = tilt.x * p.y - tilt.y * p.x
+                   + (shaderSimplex2D(swirlCoord) / 2.4 + 0.15 * shaderSimplex2D(fineCoord) / 2.6) * strength;
+    float2 ambient = wall.share * (tilt + swirl) + stream * float2(wall.slope.y, -wall.slope.x);
+    flowX[k] = ambient.x;
+    flowY[k] = ambient.y;
+  }
+  across.write(flowX, gid);
+  along.write(flowY, gid);
 }
 
 kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0)]],
                             texture2d<float, access::write> phaseOut [[texture(1)]],
+                            texture2d<float, access::sample> across [[texture(2)]],
+                            texture2d<float, access::sample> along [[texture(3)]],
                             constant AdvectParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = phaseOut.get_width();
   uint h = phaseOut.get_height();
@@ -264,7 +278,10 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
   float2 px = float2(gid) + 0.5;
   float2 uv = px / size;
   float2 p = (uv - 0.5) * size / longSide;
-  SealedWall wall = sealedWall(p, size * 0.5 / longSide, params.dishRadius);
+  float close = smoothstep(0.0, 0.05, wallDistance(p, size * 0.5 / longSide, params.dishRadius));
+  constexpr sampler smoothly(filter::linear, address::clamp_to_edge);
+  float4 flowX = across.sample(smoothly, uv);
+  float4 flowY = along.sample(smoothly, uv);
 
   float2 pushVel = float2(0.0);
   for (int i = 0; i < 4; i++) {
@@ -280,14 +297,6 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
 
   float4 result = float4(0.0);
   for (int k = 0; k < 4; k++) {
-    float2 tilt = rotate2(params.tilt, LAYER_TILT_ANGLE[k]) * LAYER_TILT_SCALE[k];
-    float2 swirlCoord = p * 2.4 + params.time * 0.08 + float2(3.1, 1.7) * float(k);
-    float2 fineCoord = p * 2.6 - params.time * 0.05 + float2(1.3, 6.2) * float(k);
-    float strength = params.swirl * LAYER_SWIRL_SCALE[k];
-    float2 swirl = (liquidCurl(swirlCoord) + 0.15 * liquidCurl(fineCoord)) * strength;
-    float stream = tilt.x * p.y - tilt.y * p.x
-                   + (shaderSimplex2D(swirlCoord) / 2.4 + 0.15 * shaderSimplex2D(fineCoord) / 2.6) * strength;
-    float2 ambient = wall.share * (tilt + swirl) + stream * float2(wall.slope.y, -wall.slope.x);
     float2 press = p * params.press * LAYER_PRESS_SCALE[k];
 
     float2 swell = float2(0.0);
@@ -301,7 +310,7 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
       swell += dir * dropSwellFlow(d, st.z, st.x, longSide) * st.w;
     }
 
-    float2 vel = ambient * params.frames + wall.close * (press + pushVel + swell * params.frames);
+    float2 vel = float2(flowX[k], flowY[k]) * params.frames + close * (press + pushVel + swell * params.frames);
     float2 srcUV = (px - vel) / size;
     float phi = sampleCatmullRom(phaseIn, bilinear, srcUV, size)[k];
     result[k] = clamp(phi, -1.0, 1.0);
@@ -466,14 +475,33 @@ kernel void liquidSimRelax(texture2d<float, access::read> phaseIn [[texture(0)]]
   int2 maxC = int2(w - 1, h - 1);
   float eps2 = params.eps2;
 
-  float4 muC = chemicalPotential(phaseIn, c, maxC, eps2);
-  float4 lapMu = chemicalPotential(phaseIn, clamp(c + int2(1, 0), int2(0), maxC), maxC, eps2)
-                 + chemicalPotential(phaseIn, clamp(c - int2(1, 0), int2(0), maxC), maxC, eps2)
-                 + chemicalPotential(phaseIn, clamp(c + int2(0, 1), int2(0), maxC), maxC, eps2)
-                 + chemicalPotential(phaseIn, clamp(c - int2(0, 1), int2(0), maxC), maxC, eps2) - 4.0 * muC;
+  float4 here = phaseIn.read(gid);
+  float4 muC;
+  float4 lapMu;
+  if (all(c >= 2) && all(c <= maxC - 2)) {
+    uint2 g = gid;
+    float4 right = phaseIn.read(g + uint2(1, 0));
+    float4 left = phaseIn.read(g - uint2(1, 0));
+    float4 below = phaseIn.read(g + uint2(0, 1));
+    float4 above = phaseIn.read(g - uint2(0, 1));
+    float4 diagonals = phaseIn.read(g + uint2(1, 1)) + phaseIn.read(g - uint2(1, 1))
+                       + phaseIn.read(uint2(g.x + 1, g.y - 1)) + phaseIn.read(uint2(g.x - 1, g.y + 1));
+    float4 far = phaseIn.read(g + uint2(2, 0)) + phaseIn.read(g - uint2(2, 0)) + phaseIn.read(g + uint2(0, 2))
+                 + phaseIn.read(g - uint2(0, 2));
+    float4 sides = right + left + below + above;
+    float4 well = right * right * right + left * left * left + below * below * below + above * above * above - sides;
+    muC = here * here * here - here - eps2 * (sides - 4.0 * here);
+    lapMu = well - eps2 * (4.0 * here + 2.0 * diagonals + far - 4.0 * sides) - 4.0 * muC;
+  } else {
+    muC = chemicalPotential(phaseIn, c, maxC, eps2);
+    lapMu = chemicalPotential(phaseIn, clamp(c + int2(1, 0), int2(0), maxC), maxC, eps2)
+            + chemicalPotential(phaseIn, clamp(c - int2(1, 0), int2(0), maxC), maxC, eps2)
+            + chemicalPotential(phaseIn, clamp(c + int2(0, 1), int2(0), maxC), maxC, eps2)
+            + chemicalPotential(phaseIn, clamp(c - int2(0, 1), int2(0), maxC), maxC, eps2) - 4.0 * muC;
+  }
 
   float4 dphi = params.mobility * lapMu + params.acMobility * (lambda[0] - muC);
-  float4 phi = clamp(phaseIn.read(gid) + params.dt * dphi, -PHASE_LIMIT, PHASE_LIMIT);
+  float4 phi = clamp(here + params.dt * dphi, -PHASE_LIMIT, PHASE_LIMIT);
   uint cellSeed = relaxHash(gid.x + relaxHash(gid.y + relaxHash(params.roundingSeed)));
   float4 uniforms;
   for (int k = 0; k < 4; k++) {
@@ -615,15 +643,11 @@ inline float pooledDepth(float2 p, float2 halfExtent, float radius, float2 slosh
   return clamp(level + WALL_POOL * pool, DISH_FILM_DEPTH, 2.8);
 }
 
-inline float vnoise(float2 p) {
+inline float vnoise(texture2d<float, access::sample> lattice, float2 p) {
+  constexpr sampler tiled(filter::linear, address::repeat);
   float2 i = floor(p);
-  float2 f = fract(p);
-  float2 u = f * f * (3.0 - 2.0 * f);
-  float a = shaderHash21(i);
-  float b = shaderHash21(i + float2(1.0, 0.0));
-  float c = shaderHash21(i + float2(0.0, 1.0));
-  float d = shaderHash21(i + float2(1.0, 1.0));
-  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 2.0 - 1.0;
+  float2 f = p - i;
+  return lattice.sample(tiled, (i + 0.5 + f * f * (3.0 - 2.0 * f)) / 256.0).x * 2.0 - 1.0;
 }
 
 inline float3 highlightRolloff(float3 c, float white) {
@@ -641,10 +665,33 @@ inline float3 agedFilm(float3 c, float white) {
   return highlightRolloff(c, white);
 }
 
+inline float4 samplePhase(texture2d<float, access::sample> phase, sampler s, float2 uv, float2 size) {
+  float2 grid = uv * size;
+  float2 corner = floor(grid - 0.5) + 0.5;
+  float2 f = grid - corner;
+  float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+  float2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+  float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+  float2 w3 = f * f * (-0.5 + 0.5 * f);
+  float2 inner = w1 + w2;
+  float2 low = (corner - 1.0) / size;
+  float2 high = (corner + 2.0) / size;
+  float2 middle = (corner + w2 / inner) / size;
+  float centre = inner.x * inner.y;
+  float4 cross = float4(w0.x * inner.y, w3.x * inner.y, inner.x * w0.y, inner.x * w3.y);
+  float4 sum = phase.sample(s, middle) * centre;
+  sum += phase.sample(s, float2(low.x, middle.y)) * cross.x;
+  sum += phase.sample(s, float2(high.x, middle.y)) * cross.y;
+  sum += phase.sample(s, float2(middle.x, low.y)) * cross.z;
+  sum += phase.sample(s, float2(middle.x, high.y)) * cross.w;
+  return sum / (centre + cross.x + cross.y + cross.z + cross.w);
+}
+
 kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0)]],
                               texture2d<float, access::sample> phase [[texture(1)]],
                               texture2d<float, access::sample> waves [[texture(2)]],
-                              texture2d<float, access::sample> spread [[texture(3)]],
+                              texture2d<float, access::sample> lattice [[texture(3)]],
+                              texture2d<float, access::read> trail [[texture(4)]],
                               constant LiquidLightParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   uint w = output.get_width();
   uint h = output.get_height();
@@ -660,9 +707,13 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
 
   float R = params.apertureRadius;
   float circ = fast::length(p);
+  if (circ > R + 1.06 * GLASS_WIDTH + 1.5 * pixel) {
+    output.write(float4(0.0, 0.0, 0.0, 1.0), gid);
+    return;
+  }
   float2 radial = circ > 1e-4 ? p / circ : float2(0.0);
   float reach = saturate(circ / R);
-  DishGlass glass = throughDish(radial, circ, R, pixel, vnoise(radial * 4.0 + 7.3));
+  DishGlass glass = throughDish(radial, circ, R, pixel, vnoise(lattice, radial * 4.0 + 7.3));
   float2 viewUV = glass.view * longSide / size + 0.5;
 
   float4 surface = sampleSmoothSurface(waves, bilinear, viewUV);
@@ -674,16 +725,16 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float facet = sin(6.2831853 * ring) - 0.25 * sin(12.5663706 * ring);
   float2 lensBend = -radial * facet * LENS_PITCH * (0.03 + 0.10 * reach * reach) * (1.0 - glass.inside);
   float2 rippleDisp = -surface.yz * WAVE_REFRACTION;
-  float3 heat = sampleSmoothSurface(spread, bilinear, glass.view + 0.5).xyz * saturate(surface.x);
-  float caustic = -surface.w * WAVE_FOCUS - heat.z * HEAT_SHADOW;
+  float caustic = -surface.w * WAVE_FOCUS;
 
-  float2 shimmer = float2(vnoise(p * 6.0 + time * 1.5), vnoise(p * 6.0 + float2(3.1, 7.4) - time * 1.3)) * 0.0012
-                   + lensBend + rippleDisp + heat.xy * HEAT_SHIMMER;
+  float2 shimmer =
+      float2(vnoise(lattice, p * 6.0 + time * 1.5), vnoise(lattice, p * 6.0 + float2(3.1, 7.4) - time * 1.3)) * 0.0012
+      + lensBend + rippleDisp;
   float2 suv = viewUV + shimmer * longSide / size;
 
   float2 simSize = params.simSize;
   float2 texel = 1.0 / simSize;
-  float4 phi = sampleCatmullRom(phase, bilinear, suv, simSize);
+  float4 phi = samplePhase(phase, bilinear, suv, simSize);
   float4 gx =
       (phase.sample(bilinear, suv + float2(texel.x, 0.0)) - phase.sample(bilinear, suv - float2(texel.x, 0.0))) * 0.5;
   float4 gy =
@@ -692,7 +743,7 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   const float3 lightDir = float3(-0.42, -0.55, 0.722);
   float2 shadowDir = -normalize(lightDir.xy);
   float rimWidth = 0.003 + params.bass * 0.0006;
-  float mottle = vnoise(p * 9.0 + time * 0.05) * 0.5 + vnoise(p * 23.0 - time * 0.03) * 0.25;
+  float mottle = vnoise(lattice, p * 9.0 + time * 0.05) * 0.5 + vnoise(lattice, p * 23.0 - time * 0.03) * 0.25;
 
   DyeLayer layers[4];
   for (int k = 0; k < 4; k++) {
@@ -746,7 +797,7 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
   float3 lamp = params.plate[5].rgb;
   lamp = mix(lamp, lamp * float3(0.78, 0.76, 0.72), rimward);
   float hotspot = fast::exp(-circ * circ / (R * R) * 2.2);
-  float flicker = 1.0 + 0.012 * fast::sin(time * 37.0) + 0.012 * vnoise(float2(time * 9.0, 0.5));
+  float flicker = 1.0 + 0.012 * fast::sin(time * 37.0) + 0.012 * vnoise(lattice, float2(time * 9.0, 0.5));
   lamp *= (1.0 + hotspot * 0.14 + params.bass * 0.10) * flicker;
 
   float spreadColour = 0.07 * reach;
@@ -769,7 +820,7 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
                  + 0.35 * beadGlint(radial, glass.across, float3(0.9, -0.9, 0.9), 420.0);
   result += float3(0.94, 0.97, 1.0) * glints * glass.inside;
 
-  float weave = vnoise(float2(gid) * 0.33) * 0.015 + vnoise(float2(gid) * 0.09) * 0.012;
+  float weave = vnoise(lattice, float2(gid) * 0.33) * 0.015 + vnoise(lattice, float2(gid) * 0.09) * 0.012;
   result *= 1.0 + weave;
   result += params.plate[5].rgb * 0.03;
 
@@ -780,33 +831,9 @@ kernel void liquidLightRender(texture2d<float, access::write> output [[texture(0
 
   result *= beam;
 
-  output.write(float4(clamp(result, 0.0, params.whiteLevel), 1.0), gid);
-}
-
-kernel void liquidLightFeedback(texture2d<float, access::read> render [[texture(0)]],
-                                texture2d<float, access::sample> historyIn [[texture(1)]],
-                                texture2d<float, access::write> historyOut [[texture(2)]],
-                                constant FeedbackParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
-  uint w = historyOut.get_width();
-  uint h = historyOut.get_height();
-  if (gid.x >= w || gid.y >= h) return;
-
-  float4 current = render.read(gid);
-  if (params.historyValid == 0u) {
-    historyOut.write(current, gid);
-    return;
-  }
-
-  constexpr sampler bilinear(filter::linear, address::clamp_to_edge);
-  float2 uv = (float2(gid) + 0.5) / float2(w, h);
-  float2 size = float2(w, h);
-  float3 previous = max(sampleCatmullRom(historyIn, bilinear, uv, size).rgb, 0.0);
-
-  float retention60 = 0.45 - params.bass * 0.15;
-  float retention = pow(saturate(retention60), params.dt * 60.0);
-
-  float3 blended = mix(current.rgb, previous, retention);
-  historyOut.write(float4(blended, 1.0), gid);
+  result = clamp(result, 0.0, params.whiteLevel);
+  if (params.retention > 0.0) result = mix(result, max(trail.read(gid).rgb, 0.0), params.retention);
+  output.write(float4(result, 1.0), gid);
 }
 
 constant float4 BLUR_SAMPLES[16] = {
@@ -820,7 +847,7 @@ constant float4 BLUR_SAMPLES[16] = {
   float4(-0.329257f, 0.944240f, 0.912576f, 0.000283f),  float4(-0.406217f, 0.913776f, 0.939150f, 0.000079f),
 };
 
-constant int BLUR_TAPS = 12;
+constant int BLUR_TAPS = 9;
 
 kernel void liquidGlassBlur(texture2d<float, access::read> input [[texture(0)]],
                             texture2d<float, access::write> output [[texture(1)]],
@@ -828,6 +855,13 @@ kernel void liquidGlassBlur(texture2d<float, access::read> input [[texture(0)]],
   const int w = int(input.get_width());
   const int h = int(input.get_height());
   if (int(gid.x) >= w || int(gid.y) >= h) return;
+
+  float2 fromCentre = (float2(gid) + 0.5 - 0.5 * float2(w, h)) / float(max(w, h));
+  float widest = (params.bloomRadius + params.maxBlurRadius) / float(max(w, h));
+  if (length(fromCentre) > params.apertureRadius + 1.06 * GLASS_WIDTH + widest) {
+    output.write(float4(0.0, 0.0, 0.0, 1.0), gid);
+    return;
+  }
 
   const int2 maxXY = int2(w - 1, h - 1);
   const half4 sharp_h = half4(clamp(input.read(gid), 0.0, params.whiteLevel));
@@ -842,7 +876,6 @@ kernel void liquidGlassBlur(texture2d<float, access::read> input [[texture(0)]],
 
   float blurStrength = smoothstep(dynamicInner, dynamicOuter, dist);
   blurStrength *= blurStrength;
-  float2 fromCentre = (uv - 0.5) * float2(w, h) / float(max(w, h));
   blurStrength *= 1.0 - 0.9 * smoothstep(params.apertureRadius - 0.04, params.apertureRadius, length(fromCentre));
 
   float radius = params.bloomRadius + blurStrength * params.maxBlurRadius * (1.0 + params.bass * 0.3);

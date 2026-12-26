@@ -21,6 +21,18 @@ extension BaseSuite {
       return governor.update(cost: Self.steadyCost, displayPeriod: Self.period)
     }
 
+    @Test func aViewThatStartsAtFullRateDropsToAnEvenRateAndProbesBack() {
+      var governor = FramePacer.Governor(rate: 120, startRate: 120)
+      func judge(_ cost: Double) -> Int { governor.update(cost: cost, displayPeriod: 1 / Double(governor.rate)) }
+      #expect(judge(0.0098) == 120, "the first window settles")
+      #expect(judge(0.0098) == 120)
+      #expect(judge(0.0098) == 80)
+      for _ in 0..<FramePacer.Governor.firstProbeWait { #expect(judge(0.0085) == 80) }
+      #expect(judge(0.0085) == 120, "a cooler clock at 80 must not hold the rate down")
+      #expect(judge(0.0065) == 120)
+      #expect(judge(0.0065) == 120)
+    }
+
     @Test func aStrayOffGridTickAtTheWindowEndKeepsTheRate() {
       var governor = FramePacer.Governor(rate: 80)
       #expect(runWindow(&governor) { _ in false } == 80)

@@ -30,12 +30,12 @@ extension LiquidLightRenderer {
     let seed: MTLComputePipelineState
     let resample: MTLComputePipelineState
     let advect: MTLComputePipelineState
+    let ambient: MTLComputePipelineState
     let reduceTiles: MTLComputePipelineState
     let reduceFinal: MTLComputePipelineState
     let relax: MTLComputePipelineState
     let probe: MTLComputePipelineState
     let render: MTLComputePipelineState
-    let feedback: MTLComputePipelineState
     let blur: MTLComputePipelineState
     let flow: FlowPipelines
     let waves: WavePipelines
@@ -56,12 +56,12 @@ extension LiquidLightRenderer {
     guard let seedPipeline = makePipeline("liquidSimSeed"),
           let resamplePipeline = makePipeline("liquidSimResample"),
           let advectPipeline = makePipeline("liquidSimAdvect"),
+          let ambientPipeline = makePipeline("liquidSimAmbient"),
           let reduceTilesPipeline = makePipeline("liquidSimReduceTiles"),
           let reduceFinalPipeline = makePipeline("liquidSimReduceFinal"),
           let relaxPipeline = makePipeline("liquidSimRelax"),
           let probePipeline = makePipeline("liquidSimProbe"),
           let renderPipeline = makePipeline("liquidLightRender"),
-          let feedbackPipeline = makePipeline("liquidLightFeedback"),
           let blurPipeline = makePipeline("liquidGlassBlur"),
           let flow = createFlowPipelines(makePipeline),
           let stirPipeline = makePipeline("liquidStir"),
@@ -80,9 +80,10 @@ extension LiquidLightRenderer {
     }
 
     return Pipelines(seed: seedPipeline, resample: resamplePipeline, advect: advectPipeline,
+                     ambient: ambientPipeline,
                      reduceTiles: reduceTilesPipeline, reduceFinal: reduceFinalPipeline,
                      relax: relaxPipeline, probe: probePipeline, render: renderPipeline,
-                     feedback: feedbackPipeline, blur: blurPipeline,
+                     blur: blurPipeline,
                      flow: flow, waves: WavePipelines(momentum: waveMomentum, step: waveStep, surface: waveSurface),
                      stir: stirPipeline,
                      convection: ConvectionPipelines(step: convectionStep, spread: convectionSpread))
@@ -104,7 +105,6 @@ extension LiquidLightRenderer {
           let flowTallyTiles = makePipeline("liquidFlowTallyTiles"),
           let flowTallyTotal = makePipeline("liquidFlowTallyTotal"),
           let flowRebalance = makePipeline("liquidFlowRebalance"),
-          let flowRestore = makePipeline("liquidFlowRestore"),
           let carryAcross = makePipeline("liquidFlowCarryAcross"),
           let carryAlong = makePipeline("liquidFlowCarryAlong") else {
       return nil
@@ -114,7 +114,7 @@ extension LiquidLightRenderer {
                          smooth: flowSmooth, restrict: flowRestrict,
                          prolong: flowProlong, velocity: flowVelocity, advect: flowAdvect,
                          tallyTiles: flowTallyTiles, tallyTotal: flowTallyTotal,
-                         rebalance: flowRebalance, restore: flowRestore,
+                         rebalance: flowRebalance,
                          carryAcross: carryAcross, carryAlong: carryAlong)
   }
 
@@ -129,7 +129,7 @@ extension LiquidLightRenderer {
     residencySet.addAllocation(lambdaBuffer)
     residencySet.addAllocation(probeBuffer)
     residencySet.addAllocation(flowTallyBuffer)
-    for texture in convection.all { residencySet.addAllocation(texture) }
+    for texture in convection.all + ambientFlow.all + [noiseLattice] { residencySet.addAllocation(texture) }
     residencySet.commit()
     commandQueue.addResidencySet(residencySet)
   }

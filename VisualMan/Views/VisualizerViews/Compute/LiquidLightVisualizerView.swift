@@ -16,6 +16,8 @@ struct LiquidLightVisualizerView: View {
     MetalViewConfig(
       clearColor: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1),
       backgroundColor: .black,
+      pacesFrameRate: true,
+      startFramesPerSecond: 120,
       colorSpace: LiquidLightRenderer.outputColorSpace,
       pixelFormat: LiquidLightRenderer.outputPixelFormat,
       wantsExtendedDynamicRange: LiquidLightRenderer.outputExtendedRange,

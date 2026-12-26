@@ -15,20 +15,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   let device: MTLDevice
   let commandQueue: GPUCommandQueue
 
-  var seedPipeline: MTLComputePipelineState
-  var resamplePipeline: MTLComputePipelineState
-  var advectPipeline: MTLComputePipelineState
-  var reduceTilesPipeline: MTLComputePipelineState
-  var reduceFinalPipeline: MTLComputePipelineState
-  var relaxPipeline: MTLComputePipelineState
-  var probePipeline: MTLComputePipelineState
-  var renderPipeline: MTLComputePipelineState
-  var feedbackPipeline: MTLComputePipelineState
-  var blurPipeline: MTLComputePipelineState
-  let flowPipelines: FlowPipelines
-  let wavePipelines: WavePipelines
-  let stirPipeline: MTLComputePipelineState
-  let convectionPipelines: ConvectionPipelines
+  let pipelines: Pipelines
 
   var time: Float = 0
   var frameDt: Float = 1.0 / 60.0
@@ -58,6 +45,8 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
   var fingers: [StirringFinger] = []
   var stirred: Float = 0
   var convection: Convection
+  let ambientFlow: AmbientFlow
+  let noiseLattice: MTLTexture
 
   var smoothedBass: Float = 0
   var lastDropWallTime: Float = -10
@@ -144,8 +133,12 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     }
 
     guard let scratch = Self.makeScratchBuffers(device: device),
-          let convection = Self.makeConvection(device: device) else { return nil }
+          let convection = Self.makeConvection(device: device),
+          let ambientFlow = Self.makeAmbientFlow(device: device),
+          let noiseLattice = Self.makeNoiseLattice(device: device) else { return nil }
     self.convection = convection
+    self.ambientFlow = ambientFlow
+    self.noiseLattice = noiseLattice
     self.reduceTilesBuffer = scratch.tiles
     self.lambdaBuffer = scratch.lambda
     self.probeBuffer = scratch.probe
@@ -159,20 +152,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     self.uniformBuffers = uniformBuffers
     self.currentUniformBuffer = firstUniformBuffer
     self.argumentTables = argumentTables
-    self.seedPipeline = pipelines.seed
-    self.resamplePipeline = pipelines.resample
-    self.advectPipeline = pipelines.advect
-    self.reduceTilesPipeline = pipelines.reduceTiles
-    self.reduceFinalPipeline = pipelines.reduceFinal
-    self.relaxPipeline = pipelines.relax
-    self.probePipeline = pipelines.probe
-    self.renderPipeline = pipelines.render
-    self.feedbackPipeline = pipelines.feedback
-    self.blurPipeline = pipelines.blur
-    self.flowPipelines = pipelines.flow
-    self.wavePipelines = pipelines.waves
-    self.stirPipeline = pipelines.stir
-    self.convectionPipelines = pipelines.convection
+    self.pipelines = pipelines
     self.residencySet = residencySet
 
     configureResidencySet()
@@ -237,13 +217,10 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
       rememberVolume(encoder: encoder, phase: src, waves: waves)
     }
 
-    stepConvection(encoder: encoder)
     stirPhase(encoder: encoder, phase: src, scratch: dst, waves: waves)
     flowPhase(encoder: encoder, phase: src, scratch: dst, waves: waves)
     advectPhase(encoder: encoder, phaseIn: src, phaseOut: dst, audio: audio)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-    swap(&src, &dst)
-    restoreVolume(encoder: encoder, phaseIn: src, phaseOut: dst, waves: waves)
     swap(&src, &dst)
 
     reduceMassMultiplier(encoder: encoder, phase: src)
@@ -258,8 +235,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     probePipette(encoder: encoder, phase: src)
 
     if src !== textures.phase[0] {
-      frameTextures = FrameTextures(intermediate: textures.intermediate,
-                                    history: textures.history,
+      frameTextures = FrameTextures(history: textures.history,
                                     final: textures.final,
                                     phase: [src, dst])
     }
@@ -284,6 +260,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
     guard let restingWaves = ensureWaveTextures(), let encoder = beginFrame() else { return nil }
     encoder.barrier(afterQueueStages: [.dispatch, .fragment], beforeStages: .dispatch)
 
+    stepConvection(encoder: encoder)
     let waves = stepWaves(encoder: encoder, textures: restingWaves)
 
     let parity = Int(frameNumber & 1)
@@ -293,12 +270,8 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
 
     let phase = encodeSimulation(encoder: encoder, textures: textures, waves: waves, audio: smoothed)
 
-    renderLiquidLight(encoder: encoder, output: textures.intermediate, phase: phase, waves: waves, audio: smoothed)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-
-    renderFeedback(encoder: encoder, render: textures.intermediate,
-                   historyIn: historyIn, historyOut: historyOut,
-                   audio: smoothed, historyValid: historyValid)
+    renderLiquidLight(encoder: encoder, output: historyOut, trail: historyIn, phase: phase,
+                      waves: waves, audio: smoothed)
     historyValid = true
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 

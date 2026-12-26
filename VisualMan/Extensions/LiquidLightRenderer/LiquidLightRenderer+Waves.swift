@@ -151,6 +151,10 @@ extension LiquidLightRenderer {
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
+  private func surfaceTextures(_ textures: WaveTextures) -> [MTLTexture] {
+    [textures.state[0], textures.now, textures.drift, convection.spread]
+  }
+
   func stepWaves(encoder: GPUComputeEncoder, textures resting: WaveTextures) -> WaveTextures {
     var textures = resting
     let cell = dishExtent / SIMD2<Float>(Float(textures.now.width), Float(textures.now.height))
@@ -162,7 +166,7 @@ extension LiquidLightRenderer {
     let first = writeUniform(waveParams(cell: cell, timing: timing, startsFlat: false, impacts: takeImpacts()))
     let rest = writeUniform(waveParams(cell: cell, timing: timing, startsFlat: false, impacts: calm))
 
-    wavePass(encoder, wavePipelines.momentum,
+    wavePass(encoder, pipelines.waves.momentum,
              textures: [waveCarryOver ?? textures.state[0], textures.state[1]], params: opening)
     textures.state.swapAt(0, 1)
     if let carried = waveCarryOver {
@@ -170,16 +174,16 @@ extension LiquidLightRenderer {
       waveCarryOver = nil
     }
     if isNew {
-      wavePass(encoder, wavePipelines.surface, textures: [textures.state[0], textures.now, textures.drift],
+      wavePass(encoder, pipelines.waves.surface, textures: surfaceTextures(textures),
                params: rest)
       textures.isStarted = true
     }
     for step in 0..<timing.steps {
-      wavePass(encoder, wavePipelines.step, textures: textures.state, params: step == 0 ? first : rest)
+      wavePass(encoder, pipelines.waves.step, textures: textures.state, params: step == 0 ? first : rest)
       textures.state.swapAt(0, 1)
     }
     textures.surface.swapAt(0, 1)
-    wavePass(encoder, wavePipelines.surface, textures: [textures.state[0], textures.now, textures.drift],
+    wavePass(encoder, pipelines.waves.surface, textures: surfaceTextures(textures),
              params: rest)
     waveTextures = textures
     return textures

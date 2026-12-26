@@ -14,6 +14,7 @@ struct MetalViewConfig {
   var backgroundColor: UIColor?
   var maxFramesPerSecond: Int = 120
   var pacesFrameRate: Bool = false
+  var startFramesPerSecond: Int = FramePacer.startRate
   var colorSpace: CGColorSpace?
   var pixelFormat: MTLPixelFormat = .bgra8Unorm
   var wantsExtendedDynamicRange: Bool = false

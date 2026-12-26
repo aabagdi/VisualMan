@@ -84,6 +84,7 @@ nonisolated final class FramePacer: Sendable {
     static let provenWindows = 4
 
     private(set) var rate: Int
+    private let startRate: Int
     private(set) var isSettling = true
     private(set) var isProbing = false
     private var raised = false
@@ -100,12 +101,17 @@ nonisolated final class FramePacer: Sendable {
 
     var allowsFrameSkip: Bool { !isSettlingUp }
 
-    init(rate: Int) {
+    init(startRate: Int) {
+      self.init(rate: startRate, startRate: startRate)
+    }
+
+    init(rate: Int, startRate: Int = FramePacer.startRate) {
       self.rate = rate
+      self.startRate = startRate
     }
 
     mutating func restart() {
-      self = Governor(rate: rate)
+      self = Governor(rate: rate, startRate: startRate)
     }
 
     mutating func tick(isOffGrid: Bool) -> Int {
@@ -165,7 +171,7 @@ nonisolated final class FramePacer: Sendable {
 
     private mutating func stepUp(cost: CFTimeInterval) -> Int {
       guard let higher = FramePacer.rates.last(where: { $0 > rate }) else { return rate }
-      let probes = higher <= FramePacer.startRate
+      let probes = higher <= startRate
       guard cost < (probes ? Self.probeLoad : FramePacer.stepUpLoad) / Double(higher) else {
         calm = 0
         return rate

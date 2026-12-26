@@ -151,6 +151,8 @@ inline float shaderSimplex2D(float2 pos) {
 }
 
 constant float DISH_FILM_DEPTH = 0.12;
+constant float WAVE_REFRACTION = 3e-4;
+constant float WAVE_FOCUS = 5e-4;
 
 inline float4 sampleSmoothSurface(texture2d<float, access::sample> surface, sampler s, float2 uv) {
   float2 size = float2(surface.get_width(), surface.get_height());

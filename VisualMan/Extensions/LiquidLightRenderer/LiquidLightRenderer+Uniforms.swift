@@ -40,7 +40,7 @@ struct LiquidLightParams {
   var eps: Float
   var apertureRadius: Float
   var whiteLevel: Float
-  var pad: Float = 0
+  var retention: Float
   var slosh: SIMD2<Float>
   var plate: LiquidLightPlate
 }
@@ -142,13 +142,6 @@ struct BlurParams {
   var bloomStrength: Float
   var whiteLevel: Float
   var apertureRadius: Float
-}
-
-struct FeedbackParams {
-  var frameDt: Float
-  var time: Float
-  var bass: Float
-  var historyValid: UInt32
 }
 
 #endif

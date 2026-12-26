@@ -23,7 +23,6 @@ extension LiquidLightRenderer {
     let tallyTiles: MTLComputePipelineState
     let tallyTotal: MTLComputePipelineState
     let rebalance: MTLComputePipelineState
-    let restore: MTLComputePipelineState
     let carryAcross: MTLComputePipelineState
     let carryAlong: MTLComputePipelineState
   }
@@ -73,7 +72,7 @@ extension LiquidLightRenderer {
   static let flowSoftening: Float = 3.5
   static let carryReach: Float = 0.035
   static let glassReach: Float = 0.05
-  static let flowTallyTile = 32
+  static let flowTallyTile = 16
   static let volumeRestoreRate: Float = 0.02
   static let flowTallyStride = 3 * MemoryLayout<SIMD4<Float>>.stride
   static let tiltDeadZone: Float = 0.03
@@ -262,28 +261,28 @@ extension LiquidLightRenderer {
     let coarsest = levels.count - 1
     func smooth(_ index: Int, from input: Int, params: GPUBufferAddress) {
       let level = levels[index]
-      flowPass(encoder, flowPipelines.smooth,
+      flowPass(encoder, pipelines.flow.smooth,
                textures: [level.pressure[input], level.source, level.pressure[1 - input]],
                params: params, grid: level.source)
     }
 
-    flowPass(encoder, flowPipelines.soften, textures: [phase, textures.concentration],
+    flowPass(encoder, pipelines.flow.soften, textures: [phase, textures.concentration],
              params: params[0], grid: textures.concentration)
-    flowPass(encoder, flowPipelines.gatherAcross, textures: [textures.concentration, textures.gathered[0]],
+    flowPass(encoder, pipelines.flow.gatherAcross, textures: [textures.concentration, textures.gathered[0]],
              params: params[0], grid: textures.concentration)
-    flowPass(encoder, flowPipelines.gatherAlong, textures: [textures.gathered[0], textures.gathered[1]],
+    flowPass(encoder, pipelines.flow.gatherAlong, textures: [textures.gathered[0], textures.gathered[1]],
              params: params[0], grid: textures.concentration)
-    flowPass(encoder, flowPipelines.force,
+    flowPass(encoder, pipelines.flow.force,
              textures: [textures.concentration, textures.gathered[1], textures.forceX, textures.forceY,
                         waves.now],
              params: params[0], grid: textures.forceX)
-    flowPass(encoder, flowPipelines.source, textures: [textures.forceX, textures.forceY, levels[0].source],
+    flowPass(encoder, pipelines.flow.source, textures: [textures.forceX, textures.forceY, levels[0].source],
              params: params[0], grid: levels[0].source)
 
     for index in 0..<coarsest {
       smooth(index, from: 0, params: restart[index])
       smooth(index, from: 1, params: params[index])
-      flowPass(encoder, flowPipelines.restrict,
+      flowPass(encoder, pipelines.flow.restrict,
                textures: [levels[index].pressure[0], levels[index].source, levels[index + 1].source],
                params: params[index], grid: levels[index + 1].source)
     }
@@ -292,7 +291,7 @@ extension LiquidLightRenderer {
     }
     for index in (0..<coarsest).reversed() {
       let level = levels[index]
-      flowPass(encoder, flowPipelines.prolong,
+      flowPass(encoder, pipelines.flow.prolong,
                textures: [levels[index + 1].pressure[0], level.pressure[0], level.pressure[1]],
                params: params[index], grid: level.source)
       smooth(index, from: 1, params: params[index])
@@ -308,7 +307,7 @@ extension LiquidLightRenderer {
     let faces = [(textures.forceX, textures.velocityX), (textures.forceY, textures.velocityY)]
     for (axis, face) in faces.enumerated() {
       argumentTable.setAddress(writeUniform(UInt32(axis)), index: 1)
-      flowPass(encoder, flowPipelines.velocity, textures: [face.0, textures.levels[0].pressure[0], face.1, waves.now],
+      flowPass(encoder, pipelines.flow.velocity, textures: [face.0, textures.levels[0].pressure[0], face.1, waves.now],
                params: params, grid: face.1)
     }
   }
@@ -318,31 +317,33 @@ extension LiquidLightRenderer {
     let tile = Self.flowTallyTile
     let tilesX = (phase.width + tile - 1) / tile
     let tilesY = (phase.height + tile - 1) / tile
-    encoder.setComputePipelineState(flowPipelines.tallyTiles)
+    encoder.setComputePipelineState(pipelines.flow.tallyTiles)
     argumentTable.setTexture(phase, index: 0)
     argumentTable.setTexture(surface, index: 1)
     argumentTable.setAddress(params, index: 0)
     argumentTable.setBuffer(reduceTilesBuffer, index: 1)
-    encoder.dispatchThreads(threadsPerGrid: MTLSize(width: tilesX, height: tilesY, depth: 1),
-                            threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+    encoder.dispatchThreadgroups(threadgroupsPerGrid: MTLSize(width: tilesX, height: tilesY, depth: 1),
+                                 threadsPerThreadgroup: MTLSize(width: tile, height: tile, depth: 1))
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
-    encoder.setComputePipelineState(flowPipelines.tallyTotal)
+    encoder.setComputePipelineState(pipelines.flow.tallyTotal)
     argumentTable.setAddress(writeUniform(UInt32(tilesX * tilesY)), index: 0)
     argumentTable.setAddress(GPUBufferAddress(flowTallyBuffer, offset: slot * Self.flowTallyStride), index: 2)
-    encoder.dispatchThreads(threadsPerGrid: MTLSize(width: 1, height: 1, depth: 1),
-                            threadsPerThreadgroup: MTLSize(width: 1, height: 1, depth: 1))
+    encoder.dispatchThreadgroups(threadgroupsPerGrid: MTLSize(width: 1, height: 1, depth: 1),
+                                 threadsPerThreadgroup: MTLSize(width: tile * tile, height: 1, depth: 1))
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
   }
 
   func keepingVolume(encoder: GPUComputeEncoder, phase: MTLTexture, scratch: MTLTexture,
-                     before: MTLTexture, after: MTLTexture, move: () -> Void) {
-    let params = writeUniform(flowParams(width: after.width, height: after.height, startScale: 1))
+                     before: MTLTexture, after: MTLTexture, restoring: Bool = false, move: () -> Void) {
+    var flow = flowParams(width: after.width, height: after.height, startScale: 1)
+    if !restoring { flow.restore = 0 }
+    let params = writeUniform(flow)
     tallyVolume(encoder: encoder, phase: phase, surface: before, slot: 0, params: params)
     move()
     tallyVolume(encoder: encoder, phase: scratch, surface: after, slot: 1, params: params)
     argumentTable.setBuffer(flowTallyBuffer, index: 1)
-    flowPass(encoder, flowPipelines.rebalance, textures: [scratch, phase], params: params, grid: phase)
+    flowPass(encoder, pipelines.flow.rebalance, textures: [scratch, phase], params: params, grid: phase)
   }
 
   func rememberVolume(encoder: GPUComputeEncoder, phase: MTLTexture, waves: WaveTextures) {
@@ -351,27 +352,21 @@ extension LiquidLightRenderer {
     tallyVolume(encoder: encoder, phase: phase, surface: waves.now, slot: 2, params: params)
   }
 
-  func restoreVolume(encoder: GPUComputeEncoder, phaseIn: MTLTexture, phaseOut: MTLTexture, waves: WaveTextures) {
-    let params = writeUniform(flowParams(width: waves.now.width, height: waves.now.height, startScale: 1))
-    tallyVolume(encoder: encoder, phase: phaseIn, surface: waves.now, slot: 1, params: params)
-    argumentTable.setBuffer(flowTallyBuffer, index: 1)
-    flowPass(encoder, flowPipelines.restore, textures: [phaseIn, phaseOut], params: params, grid: phaseOut)
-  }
-
   func flowPhase(encoder: GPUComputeEncoder, phase: MTLTexture, scratch: MTLTexture, waves: WaveTextures) {
     guard frameDt > 0, let textures = ensureFlowTextures() else {
       flowWarm = false
       return
     }
-    keepingVolume(encoder: encoder, phase: phase, scratch: scratch, before: waves.before, after: waves.now) {
+    keepingVolume(encoder: encoder, phase: phase, scratch: scratch, before: waves.before, after: waves.now,
+                  restoring: true) {
       solveFlow(encoder: encoder, phase: phase, textures: textures, waves: waves)
       let grid = textures.velocityX
       let params = writeUniform(flowParams(width: grid.width, height: grid.height, startScale: 1))
-      flowPass(encoder, flowPipelines.carryAcross, textures: [waves.drift, textures.carry[0]],
+      flowPass(encoder, pipelines.flow.carryAcross, textures: [waves.drift, textures.carry[0]],
                params: params, grid: grid)
-      flowPass(encoder, flowPipelines.carryAlong, textures: [textures.carry[0], textures.carry[1], waves.drift],
+      flowPass(encoder, pipelines.flow.carryAlong, textures: [textures.carry[0], textures.carry[1], waves.drift],
                params: params, grid: grid)
-      flowPass(encoder, flowPipelines.advect,
+      flowPass(encoder, pipelines.flow.advect,
                textures: [phase, textures.velocityX, textures.velocityY, scratch, textures.carry[1],
                           convection.spread],
                params: params, grid: scratch)

@@ -110,7 +110,7 @@ extension LiquidLightRenderer {
   }
 
   func seedPhase(encoder: GPUComputeEncoder, phaseOut: MTLTexture) {
-    encoder.setComputePipelineState(seedPipeline)
+    encoder.setComputePipelineState(pipelines.seed)
     argumentTable.setTexture(phaseOut, index: 0)
     let params = LiquidSeedParams(simSize: simSize, eps: Self.interfaceEps)
     argumentTable.setAddress(writeUniform(params), index: 0)
@@ -120,7 +120,7 @@ extension LiquidLightRenderer {
   func resamplePhase(encoder: GPUComputeEncoder,
                      phaseIn: MTLTexture,
                      phaseOut: MTLTexture) {
-    encoder.setComputePipelineState(resamplePipeline)
+    encoder.setComputePipelineState(pipelines.resample)
     argumentTable.setTexture(phaseIn, index: 0)
     argumentTable.setTexture(phaseOut, index: 1)
     dispatch(encoder, width: phaseOut.width, height: phaseOut.height)
@@ -130,9 +130,6 @@ extension LiquidLightRenderer {
                    phaseIn: MTLTexture,
                    phaseOut: MTLTexture,
                    audio: SIMD3<Float>) {
-    encoder.setComputePipelineState(advectPipeline)
-    argumentTable.setTexture(phaseIn, index: 0)
-    argumentTable.setTexture(phaseOut, index: 1)
 
     let energy = slowEnvelope.sum() / 3.0
     let axis = SIMD2<Float>(cos(tiltAxis), sin(tiltAxis))
@@ -158,6 +155,17 @@ extension LiquidLightRenderer {
       dropState: dropStateUniforms()
     )
     argumentTable.setAddress(writeUniform(params), index: 0)
+    encoder.setComputePipelineState(pipelines.ambient)
+    argumentTable.setTexture(ambientFlow.across, index: 0)
+    argumentTable.setTexture(ambientFlow.along, index: 1)
+    dispatch(encoder, width: ambientFlow.across.width, height: ambientFlow.across.height)
+    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
+
+    encoder.setComputePipelineState(pipelines.advect)
+    argumentTable.setTexture(phaseIn, index: 0)
+    argumentTable.setTexture(phaseOut, index: 1)
+    argumentTable.setTexture(ambientFlow.across, index: 2)
+    argumentTable.setTexture(ambientFlow.along, index: 3)
     dispatch(encoder, width: phaseOut.width, height: phaseOut.height)
   }
 
@@ -171,14 +179,14 @@ extension LiquidLightRenderer {
       return
     }
 
-    encoder.setComputePipelineState(reduceTilesPipeline)
+    encoder.setComputePipelineState(pipelines.reduceTiles)
     argumentTable.setTexture(phase, index: 0)
     argumentTable.setBuffer(reduceTilesBuffer, index: 1)
     encoder.dispatchThreadgroups(threadgroupsPerGrid: MTLSize(width: tilesX, height: tilesY, depth: 1),
                                  threadsPerThreadgroup: MTLSize(width: tile, height: tile, depth: 1))
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
 
-    encoder.setComputePipelineState(reduceFinalPipeline)
+    encoder.setComputePipelineState(pipelines.reduceFinal)
     let params = LiquidReduceParams(tileCount: UInt32(tileCount),
                                     invCellCount: 1 / Float(phase.width * phase.height))
     argumentTable.setAddress(writeUniform(params), index: 0)
@@ -192,7 +200,7 @@ extension LiquidLightRenderer {
                   phaseIn: MTLTexture,
                   phaseOut: MTLTexture,
                   step: Int) {
-    encoder.setComputePipelineState(relaxPipeline)
+    encoder.setComputePipelineState(pipelines.relax)
     argumentTable.setTexture(phaseIn, index: 0)
     argumentTable.setTexture(phaseOut, index: 1)
     let params = LiquidRelaxParams(relaxDt: Self.relaxStep, mobility: Self.mobility,
@@ -206,20 +214,24 @@ extension LiquidLightRenderer {
 
   func renderLiquidLight(encoder: GPUComputeEncoder,
                          output: MTLTexture,
+                         trail: MTLTexture,
                          phase: MTLTexture,
                          waves: WaveTextures,
                          audio: SIMD3<Float>) {
-    encoder.setComputePipelineState(renderPipeline)
+    encoder.setComputePipelineState(pipelines.render)
     argumentTable.setTexture(output, index: 0)
     argumentTable.setTexture(phase, index: 1)
     argumentTable.setTexture(waves.now, index: 2)
-    argumentTable.setTexture(convection.spread, index: 3)
+    argumentTable.setTexture(noiseLattice, index: 3)
+    argumentTable.setTexture(trail, index: 4)
+    let retention = historyValid ? pow(max(0, 0.45 - audio.x * 0.15), frameDt * 60) : 0
 
     let params = LiquidLightParams(
       time: time, bass: audio.x, mid: audio.y, high: audio.z,
       simSize: simSize, eps: Self.interfaceEps,
       apertureRadius: Self.apertureRadius,
       whiteLevel: whiteLevel,
+      retention: retention,
       slosh: slosh,
       plate: currentPlate()
     )
@@ -288,29 +300,11 @@ extension LiquidLightRenderer {
     return SIMD4<Float>(max(0.02, min(1, red)), max(0.02, min(1, green)), max(0.02, min(1, blue)), colour.w)
   }
 
-  func renderFeedback(encoder: GPUComputeEncoder,
-                      render: MTLTexture,
-                      historyIn: MTLTexture,
-                      historyOut: MTLTexture,
-                      audio: SIMD3<Float>,
-                      historyValid: Bool) {
-    encoder.setComputePipelineState(feedbackPipeline)
-
-    argumentTable.setTexture(render, index: 0)
-    argumentTable.setTexture(historyIn, index: 1)
-    argumentTable.setTexture(historyOut, index: 2)
-
-    let params = FeedbackParams(frameDt: frameDt, time: time, bass: audio.x,
-                                historyValid: historyValid ? 1 : 0)
-    argumentTable.setAddress(writeUniform(params), index: 0)
-    dispatch(encoder, width: historyOut.width, height: historyOut.height)
-  }
-
   func renderBlur(encoder: GPUComputeEncoder,
                   input: MTLTexture,
                   output: MTLTexture,
                   audio: SIMD3<Float>) {
-    encoder.setComputePipelineState(blurPipeline)
+    encoder.setComputePipelineState(pipelines.blur)
 
     argumentTable.setTexture(input, index: 0)
     argumentTable.setTexture(output, index: 1)

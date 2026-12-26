@@ -98,7 +98,7 @@ extension LiquidLightRenderer {
                                   strokes: LiquidLightDrops(slot0: stroke(0), slot1: stroke(1),
                                                             slot2: stroke(2), slot3: stroke(3)))
     keepingVolume(encoder: encoder, phase: phase, scratch: scratch, before: waves.now, after: waves.now) {
-      encoder.setComputePipelineState(stirPipeline)
+      encoder.setComputePipelineState(pipelines.stir)
       argumentTable.setTexture(phase, index: 0)
       argumentTable.setTexture(scratch, index: 1)
       argumentTable.setAddress(writeUniform(params), index: 0)

@@ -91,7 +91,7 @@ inline float4 flowFaceConcentration(texture2d<float, access::read> concentration
   return 0.5 * (concentration.read(uint2(c)) + concentration.read(uint2(neighbour)));
 }
 
-constant int FLOW_GATHER_TAPS = 8;
+constant int FLOW_GATHER_TAPS = 6;
 
 inline float taperedWeight(float t) {
   float inside = 1.0 - t * t;
@@ -274,7 +274,7 @@ kernel void liquidFlowVelocity(texture2d<float, access::read> force [[texture(0)
   velocity.write((force.read(gid) - opening * slope) / flowFaceDepth(surface, c, next, size), gid);
 }
 
-constant int CARRY_TAPS = 10;
+constant int CARRY_TAPS = 6;
 
 inline float4 carryNeighbourhood(texture2d<float, access::sample> carry, uint2 gid, float2 axis, bool weighsDepth,
                                  constant FlowParams &params) {
@@ -384,39 +384,76 @@ struct FlowTally {
   float4 capacity;
 };
 
-constant uint FLOW_TALLY_TILE = 32;
+constant uint FLOW_TALLY_THREADS = 256;
 
-kernel void liquidFlowTallyTiles(texture2d<float, access::read> phase [[texture(0)]],
-                                 texture2d<float, access::sample> surface [[texture(1)]],
-                                 constant FlowParams &params [[buffer(0)]], device FlowTally *tiles [[buffer(1)]],
-                                 uint2 gid [[thread_position_in_grid]], uint2 grid [[threads_per_grid]]) {
-  uint2 size = uint2(phase.get_width(), phase.get_height());
-  uint2 start = gid * FLOW_TALLY_TILE;
-  uint2 end = min(start + FLOW_TALLY_TILE, size);
-  constexpr sampler smoothly(filter::linear, address::clamp_to_edge);
-  FlowTally tally = { float4(0.0), float4(0.0), float4(0.0) };
-  for (uint y = start.y; y < end.y; y++) {
-    for (uint x = start.x; x < end.x; x++) {
-      float4 phi = clamp(phase.read(uint2(x, y)), -1.0, 1.0);
-      float2 position = float2(x, y) + 0.5;
-      float depth = surface.sample(smoothly, position / params.simSize).x;
-      depth *= flowOpenness(position, params);
-      tally.volume += depth * (1.0 + phi);
-      tally.interface += depth * (1.0 - phi * phi);
-      tally.capacity += depth;
-    }
+inline float4 tallyLanes(float4 v, uint lane, uint simdIndex, uint simdWidth) {
+  uint lanes = min(simdWidth, FLOW_TALLY_THREADS - simdIndex * simdWidth);
+  for (uint offset = simdWidth >> 1; offset > 0; offset >>= 1) {
+    float4 other = simd_shuffle_down(v, ushort(offset));
+    if (lane + offset < lanes) v += other;
   }
-  tiles[gid.y * grid.x + gid.x] = tally;
+  return v;
 }
 
-kernel void liquidFlowTallyTotal(device const FlowTally *tiles [[buffer(1)]], device FlowTally &total [[buffer(2)]],
-                                 constant uint &tileCount [[buffer(0)]], uint tid [[thread_position_in_grid]]) {
+[[max_total_threads_per_threadgroup(FLOW_TALLY_THREADS)]]
+kernel void
+liquidFlowTallyTiles(texture2d<float, access::read> phase [[texture(0)]],
+                     texture2d<float, access::sample> surface [[texture(1)]], constant FlowParams &params [[buffer(0)]],
+                     device FlowTally *tiles [[buffer(1)]], uint2 gid [[thread_position_in_grid]],
+                     uint2 tgid [[threadgroup_position_in_grid]], uint2 tgCount [[threadgroups_per_grid]],
+                     uint tid [[thread_index_in_threadgroup]], uint lane [[thread_index_in_simdgroup]],
+                     uint simdIndex [[simdgroup_index_in_threadgroup]], uint simdCount [[simdgroups_per_threadgroup]],
+                     uint simdWidth [[threads_per_simdgroup]]) {
+  threadgroup FlowTally partial[FLOW_TALLY_THREADS / 4];
+  FlowTally tally = { float4(0.0), float4(0.0), float4(0.0) };
+  if (gid.x < phase.get_width() && gid.y < phase.get_height()) {
+    constexpr sampler smoothly(filter::linear, address::clamp_to_edge);
+    float4 phi = clamp(phase.read(gid), -1.0, 1.0);
+    float2 position = float2(gid) + 0.5;
+    float depth = surface.sample(smoothly, position / params.simSize).x * flowOpenness(position, params);
+    tally.volume = depth * (1.0 + phi);
+    tally.interface = depth * (1.0 - phi * phi);
+    tally.capacity = float4(depth);
+  }
+  tally.volume = tallyLanes(tally.volume, lane, simdIndex, simdWidth);
+  tally.interface = tallyLanes(tally.interface, lane, simdIndex, simdWidth);
+  tally.capacity = tallyLanes(tally.capacity, lane, simdIndex, simdWidth);
+  if (lane == 0) partial[simdIndex] = tally;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
   if (tid != 0) return;
-  FlowTally sum = { float4(0.0), float4(0.0), float4(0.0) };
-  for (uint i = 0; i < tileCount; i++) {
-    sum.volume += tiles[i].volume;
-    sum.interface += tiles[i].interface;
-    sum.capacity += tiles[i].capacity;
+  FlowTally sum = partial[0];
+  for (uint i = 1; i < simdCount; i++) {
+    sum.volume += partial[i].volume;
+    sum.interface += partial[i].interface;
+    sum.capacity += partial[i].capacity;
+  }
+  tiles[tgid.y * tgCount.x + tgid.x] = sum;
+}
+
+[[max_total_threads_per_threadgroup(FLOW_TALLY_THREADS)]]
+kernel void
+liquidFlowTallyTotal(device const FlowTally *tiles [[buffer(1)]], device FlowTally &total [[buffer(2)]],
+                     constant uint &tileCount [[buffer(0)]], uint tid [[thread_index_in_threadgroup]],
+                     uint lane [[thread_index_in_simdgroup]], uint simdIndex [[simdgroup_index_in_threadgroup]],
+                     uint simdCount [[simdgroups_per_threadgroup]], uint simdWidth [[threads_per_simdgroup]]) {
+  threadgroup FlowTally partial[FLOW_TALLY_THREADS / 4];
+  FlowTally tally = { float4(0.0), float4(0.0), float4(0.0) };
+  for (uint i = tid; i < tileCount; i += FLOW_TALLY_THREADS) {
+    tally.volume += tiles[i].volume;
+    tally.interface += tiles[i].interface;
+    tally.capacity += tiles[i].capacity;
+  }
+  tally.volume = tallyLanes(tally.volume, lane, simdIndex, simdWidth);
+  tally.interface = tallyLanes(tally.interface, lane, simdIndex, simdWidth);
+  tally.capacity = tallyLanes(tally.capacity, lane, simdIndex, simdWidth);
+  if (lane == 0) partial[simdIndex] = tally;
+  threadgroup_barrier(mem_flags::mem_threadgroup);
+  if (tid != 0) return;
+  FlowTally sum = partial[0];
+  for (uint i = 1; i < simdCount; i++) {
+    sum.volume += partial[i].volume;
+    sum.interface += partial[i].interface;
+    sum.capacity += partial[i].capacity;
   }
   total = sum;
 }
@@ -428,21 +465,13 @@ kernel void liquidFlowRebalance(texture2d<float, access::read> phaseIn [[texture
   if (gid.x >= phaseOut.get_width() || gid.y >= phaseOut.get_height()) return;
   float4 missing = tallies[0].volume - tallies[1].volume;
   float4 share = clamp(missing / max(tallies[1].interface, 1.0), -0.25, 0.25);
-  share *= flowOpenness(float2(gid) + 0.5, params);
-  float4 phi = clamp(phaseIn.read(gid), -1.0, 1.0);
-  phaseOut.write(clamp(phi + share * (1.0 - phi * phi), -1.0, 1.0), gid);
-}
-
-kernel void liquidFlowRestore(texture2d<float, access::read> phaseIn [[texture(0)]],
-                              texture2d<float, access::write> phaseOut [[texture(1)]],
-                              constant FlowParams &params [[buffer(0)]], device const FlowTally *tallies [[buffer(1)]],
-                              uint2 gid [[thread_position_in_grid]]) {
-  if (gid.x >= phaseOut.get_width() || gid.y >= phaseOut.get_height()) return;
   FlowTally filled = tallies[2];
-  FlowTally current = tallies[1];
-  float4 target = filled.volume / max(filled.capacity, 1.0) * current.capacity;
-  float4 share = clamp((target - current.volume) / max(current.interface, 1.0), -1.5, 1.5);
-  share *= saturate(params.frames * params.restore);
+  if (filled.capacity.x > 0.0) {
+    float4 target = filled.volume / filled.capacity * tallies[1].capacity;
+    float4 owed = clamp((target - tallies[0].volume) / max(tallies[1].interface, 1.0), -1.5, 1.5);
+    share += owed * saturate(params.frames * params.restore);
+  }
+  share *= flowOpenness(float2(gid) + 0.5, params);
   float4 phi = clamp(phaseIn.read(gid), -1.0, 1.0);
   phaseOut.write(clamp(phi + share * (1.0 - phi * phi), -1.0, 1.0), gid);
 }

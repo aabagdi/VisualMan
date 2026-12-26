@@ -102,7 +102,7 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     var targetFPS: Int = 120
     let pacer = FramePacer()
     private var pacedFPS: Int = 120
-    private var governor = FramePacer.Governor(rate: FramePacer.startRate)
+    private var governor: FramePacer.Governor
     var maxFPS: Int = 120 {
       didSet {
         guard maxFPS != oldValue else { return }
@@ -120,7 +120,8 @@ struct AudioCAMetalLayerView<R: MetalVisualizerRenderer>: UIViewRepresentable {
     init(renderer: R, config: MetalViewConfig) {
       self.renderer = renderer
       self.config = config
-      if config.pacesFrameRate { pacedFPS = FramePacer.startRate }
+      governor = FramePacer.Governor(startRate: config.startFramesPerSecond)
+      if config.pacesFrameRate { pacedFPS = governor.rate }
 
       let device = renderer.device
       self.blitPipeline = Self.makeBlitPipeline(device: device, pixelFormat: config.pixelFormat)

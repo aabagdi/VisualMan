@@ -153,7 +153,7 @@ extension LiquidLightRenderer {
   }
 
   func probePipette(encoder: GPUComputeEncoder, phase: MTLTexture) {
-    encoder.setComputePipelineState(probePipeline)
+    encoder.setComputePipelineState(pipelines.probe)
     argumentTable.setTexture(phase, index: 0)
     let params = LiquidProbeParams(simSize: SIMD2<Float>(Float(simWidth), Float(simHeight)),
                                    center: pipettePos,

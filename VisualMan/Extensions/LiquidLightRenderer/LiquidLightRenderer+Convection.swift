@@ -74,16 +74,16 @@ extension LiquidLightRenderer {
                                           startsCold: startsCold ? 1 : 0))
     }
     if convection.startsCold {
-      convectionPass(encoder, convectionPipelines.step, output: convection.rise[1], params: params(startsCold: true))
+      convectionPass(encoder, pipelines.convection.step, output: convection.rise[1], params: params(startsCold: true))
       convection.rise.swapAt(0, 1)
       convection.startsCold = false
     }
     let warming = params(startsCold: false)
     for _ in 0..<steps {
-      convectionPass(encoder, convectionPipelines.step, output: convection.rise[1], params: warming)
+      convectionPass(encoder, pipelines.convection.step, output: convection.rise[1], params: warming)
       convection.rise.swapAt(0, 1)
     }
-    convectionPass(encoder, convectionPipelines.spread, output: convection.spread, params: warming)
+    convectionPass(encoder, pipelines.convection.spread, output: convection.spread, params: warming)
   }
 
   private func convectionPass(_ encoder: GPUComputeEncoder, _ pipeline: MTLComputePipelineState,

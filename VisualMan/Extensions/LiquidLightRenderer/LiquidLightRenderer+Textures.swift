@@ -11,12 +11,11 @@ import CoreGraphics
 
 extension LiquidLightRenderer {
   struct FrameTextures {
-    let intermediate: MTLTexture
     let history: [MTLTexture]
     let final: [MTLTexture]
     let phase: [MTLTexture]
 
-    var all: [MTLTexture] { [intermediate] + history + final + phase }
+    var all: [MTLTexture] { history + final + phase }
   }
 
   static let outputExtendedRange = true
@@ -61,9 +60,48 @@ extension LiquidLightRenderer {
     let flowTally: MTLBuffer
   }
 
+  struct AmbientFlow {
+    let across: MTLTexture
+    let along: MTLTexture
+
+    var all: [MTLTexture] { [across, along] }
+  }
+
+  static let ambientGrid = (width: 64, height: 128)
+
+  static func makeAmbientFlow(device: MTLDevice) -> AmbientFlow? {
+    let descriptor = historyTextureDescriptor(width: ambientGrid.width, height: ambientGrid.height)
+    guard let across = device.makeTexture(descriptor: descriptor),
+          let along = device.makeTexture(descriptor: descriptor) else { return nil }
+    return AmbientFlow(across: across, along: along)
+  }
+
+  static let noiseLatticeSize = 256
+
+  static func makeNoiseLattice(device: MTLDevice) -> MTLTexture? {
+    let size = noiseLatticeSize
+    let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Unorm, width: size, height: size,
+                                                              mipmapped: false)
+    descriptor.storageMode = .shared
+    guard let lattice = device.makeTexture(descriptor: descriptor) else { return nil }
+    func fraction(_ value: Float) -> Float { value - value.rounded(.down) }
+    let values = (0..<(size * size)).map { index -> UInt16 in
+      let across = Float(index % size), along = Float(index / size)
+      var mixed = SIMD3(fraction(across * 0.1031), fraction(along * 0.1031), fraction(across * 0.1031))
+      mixed += (mixed * (SIMD3(mixed.y, mixed.z, mixed.x) + 33.33)).sum()
+      return UInt16(fraction((mixed.x + mixed.y) * mixed.z) * 65535)
+    }
+    values.withUnsafeBytes { bytes in
+      guard let base = bytes.baseAddress else { return }
+      lattice.replace(region: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0, withBytes: base,
+                      bytesPerRow: size * MemoryLayout<UInt16>.stride)
+    }
+    return lattice
+  }
+
   static func makeScratchBuffers(device: MTLDevice) -> ScratchBuffers? {
     let stride = MemoryLayout<SIMD4<Float>>.stride
-    guard let tiles = device.makeBuffer(length: maxReduceTiles * stride, options: .storageModePrivate),
+    guard let tiles = device.makeBuffer(length: maxReduceTiles * flowTallyStride, options: .storageModePrivate),
           let lambda = device.makeBuffer(length: stride, options: .storageModePrivate),
           let probe = device.makeBuffer(length: probeSlots * probeCount * stride,
                                         options: .storageModeShared),
@@ -84,8 +122,7 @@ extension LiquidLightRenderer {
     let historyDesc = Self.historyTextureDescriptor(width: width, height: height)
     let phaseDesc = Self.phaseTextureDescriptor(width: simWidth, height: simHeight)
 
-    guard let intermediate = device.makeTexture(descriptor: colorDesc),
-          let historyA = device.makeTexture(descriptor: historyDesc),
+    guard let historyA = device.makeTexture(descriptor: historyDesc),
           let historyB = device.makeTexture(descriptor: historyDesc),
           let finalA = device.makeTexture(descriptor: colorDesc),
           let finalB = device.makeTexture(descriptor: colorDesc),
@@ -93,8 +130,7 @@ extension LiquidLightRenderer {
           let phaseB = device.makeTexture(descriptor: phaseDesc) else {
       return nil
     }
-    return FrameTextures(intermediate: intermediate,
-                         history: [historyA, historyB],
+    return FrameTextures(history: [historyA, historyB],
                          final: [finalA, finalB],
                          phase: [phaseA, phaseB])
   }
@@ -150,17 +186,14 @@ extension LiquidLightRenderer {
     seedPhase(encoder: encoder, phaseOut: phaseA)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     guard let resting = ensureWaveTextures() else { return }
-    let waves = stepWaves(encoder: encoder, textures: resting)
     stepConvection(encoder: encoder)
+    let waves = stepWaves(encoder: encoder, textures: resting)
     advectPhase(encoder: encoder, phaseIn: phaseA, phaseOut: phaseB, audio: .zero)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     reduceMassMultiplier(encoder: encoder, phase: phaseB)
     relaxPhase(encoder: encoder, phaseIn: phaseB, phaseOut: phaseA, step: 0)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-    renderLiquidLight(encoder: encoder, output: color, phase: phaseA, waves: waves, audio: .zero)
-    encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
-    renderFeedback(encoder: encoder, render: color, historyIn: history,
-                   historyOut: history, audio: .zero, historyValid: false)
+    renderLiquidLight(encoder: encoder, output: history, trail: color, phase: phaseA, waves: waves, audio: .zero)
     encoder.barrier(afterEncoderStages: .dispatch, beforeEncoderStages: .dispatch)
     renderBlur(encoder: encoder, input: history, output: color2, audio: .zero)
   }

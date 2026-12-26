@@ -170,6 +170,8 @@ struct SmoothedSurface {
   float curvature;
 };
 
+constant float HEAT_SHIMMER = 0.0016;
+constant float HEAT_SHADOW = 0.05;
 constant int SURFACE_TAPS = 4;
 constant float SURFACE_SPREAD = 1.6;
 
@@ -185,6 +187,7 @@ inline SmoothedSurface smoothedSurface(texture2d<float, access::read> waves, int
     for (int i = -SURFACE_TAPS; i <= SURFACE_TAPS; i++) {
       int2 offset = int2(i, j);
       float r2 = float(i * i + j * j);
+      if (r2 > 16.5) continue;
       float weight = fast::exp(-0.5 * r2 / spread2);
       total += weight;
       int2 next = c + offset;
@@ -203,6 +206,7 @@ inline SmoothedSurface smoothedSurface(texture2d<float, access::read> waves, int
 kernel void liquidWaveSurface(texture2d<float, access::read> waves [[texture(0)]],
                               texture2d<float, access::write> surface [[texture(1)]],
                               texture2d<float, access::write> drift [[texture(2)]],
+                              texture2d<float, access::sample> spread [[texture(3)]],
                               constant WaveParams &params [[buffer(0)]], uint2 gid [[thread_position_in_grid]]) {
   int2 size = int2(surface.get_width(), surface.get_height());
   int2 c = int2(gid);
@@ -215,6 +219,13 @@ kernel void liquidWaveSurface(texture2d<float, access::read> waves [[texture(0)]
   float wet = smoothstep(0.05, 0.4, smoothed.height);
   float2 slope = smoothed.slope * wet;
   slope *= 15.0 / max(15.0, length(slope));
-  surface.write(float4(smoothed.height, slope, clamp(smoothed.curvature * wet, -1200.0, 1200.0)), gid);
+  float curvature = clamp(smoothed.curvature * wet, -1200.0, 1200.0);
+
+  constexpr sampler smoothly(filter::linear, address::clamp_to_edge);
+  float2 p = (float2(c) + 0.5) * params.cell - 0.5 * params.extent;
+  float3 heat = sampleSmoothSurface(spread, smoothly, p + 0.5).xyz * saturate(smoothed.height);
+  slope -= heat.xy * HEAT_SHIMMER / WAVE_REFRACTION;
+  curvature += heat.z * HEAT_SHADOW / WAVE_FOCUS;
+  surface.write(float4(smoothed.height, slope, curvature), gid);
   drift.write(float4(0.5 * (here.y + left.y), 0.5 * (here.z + above.z), here.x, 0.0), gid);
 }

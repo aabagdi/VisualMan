@@ -191,12 +191,10 @@ extension BaseSuite {
       }
       try harness.transfer.upload(thinned, to: phase)
       let lost = try liquidVolumes(harness, phase)
-      var (src, dst) = (phase, scratch)
       for _ in 0..<400 {
-        try harness.frame { renderer.restoreVolume(encoder: $0, phaseIn: src, phaseOut: dst, waves: waves) }
-        swap(&src, &dst)
+        try harness.frame { renderer.flowPhase(encoder: $0, phase: phase, scratch: scratch, waves: waves) }
       }
-      let restored = try liquidVolumes(harness, src)
+      let restored = try liquidVolumes(harness, phase)
       for layer in 0..<4 {
         #expect(lost[layer] < wanted[layer] * 0.97)
         #expect(abs(restored[layer] / wanted[layer] - 1) < 0.02,
@@ -384,7 +382,7 @@ extension BaseSuite.LiquidLightFlowTests {
     let flowCount = try #require(renderer.flowTextures).all.count
     _ = try #require(renderer.ensureFrameTextures(width: 150, height: 225))
     #expect(renderer.flowTextures == nil)
-    #expect(renderer.pendingTextureReleases.count == 7 + flowCount)
+    #expect(renderer.pendingTextureReleases.count == 6 + flowCount)
     let output = try harness.renderFrames(3)
     #expect(try harness.transfer.floats(of: output).allSatisfy { $0.isFinite })
   }
