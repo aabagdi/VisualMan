@@ -232,7 +232,7 @@ final class LiquidLightRenderer: MetalVisualizerRenderer {
       swap(&src, &dst)
     }
 
-    probePipette(encoder: encoder, phase: src)
+    probePipette(encoder: encoder, phase: src, surface: waves.now)
 
     if src !== textures.phase[0] {
       frameTextures = FrameTextures(history: textures.history,

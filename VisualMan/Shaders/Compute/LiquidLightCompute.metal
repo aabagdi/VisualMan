@@ -47,7 +47,7 @@ struct ProbeParams {
   float2 simSize;
   float2 center;
   float2 offset;
-  float2 pad;
+  float2 reach;
 };
 
 struct RelaxParams {
@@ -335,15 +335,32 @@ kernel void liquidSimAdvect(texture2d<float, access::sample> phaseIn [[texture(0
   phaseOut.write(result, gid);
 }
 
-kernel void liquidSimProbe(texture2d<float, access::sample> phase [[texture(0)]], device float4 *probe [[buffer(1)]],
+constant uint PIPETTE_PROBES = 5;
+constant uint LANDING_PROBES = 32;
+
+inline float2 landingSpot(uint index, float2 reach) {
+  float angle = float(index) * 2.3999632;
+  return float2(cos(angle), sin(angle)) * sqrt((float(index) + 0.5) / float(LANDING_PROBES)) * reach;
+}
+
+kernel void liquidSimProbe(texture2d<float, access::sample> phase [[texture(0)]],
+                           texture2d<float, access::sample> surface [[texture(1)]], device float4 *probe [[buffer(1)]],
                            constant ProbeParams &params [[buffer(0)]], uint tid [[thread_position_in_grid]]) {
-  if (tid >= 5) return;
+  if (tid >= PIPETTE_PROBES + LANDING_PROBES) return;
   constexpr sampler bilinear(filter::linear, address::clamp_to_edge);
+  float2 toView = max(params.simSize.x, params.simSize.y) / params.simSize;
   float2 offsets[5] = { float2(0.0), float2(1.0, 0.0), float2(-1.0, 0.0), float2(0.0, 1.0), float2(0.0, -1.0) };
-  float2 p = params.center + offsets[tid] * params.offset;
-  float longSide = max(params.simSize.x, params.simSize.y);
-  float2 uv = p * longSide / params.simSize + 0.5;
-  probe[tid] = phase.sample(bilinear, uv);
+  if (tid < PIPETTE_PROBES) {
+    probe[tid] = phase.sample(bilinear, (params.center + offsets[tid] * params.offset) * toView + 0.5);
+    return;
+  }
+  float2 spot = landingSpot(tid - PIPETTE_PROBES, params.reach);
+  float shallowest = 1e3;
+  for (int i = 0; i < 5; i++) {
+    shallowest = min(shallowest, surface.sample(bilinear, (spot + offsets[i] * params.offset) * toView + 0.5).x);
+  }
+  probe[tid] = phase.sample(bilinear, spot * toView + 0.5);
+  probe[tid + LANDING_PROBES] = float4(shallowest);
 }
 
 kernel void liquidSimResample(texture2d<float, access::sample> phaseIn [[texture(0)]],

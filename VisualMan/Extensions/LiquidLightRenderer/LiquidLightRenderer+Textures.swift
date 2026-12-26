@@ -103,7 +103,7 @@ extension LiquidLightRenderer {
     let stride = MemoryLayout<SIMD4<Float>>.stride
     guard let tiles = device.makeBuffer(length: maxReduceTiles * flowTallyStride, options: .storageModePrivate),
           let lambda = device.makeBuffer(length: stride, options: .storageModePrivate),
-          let probe = device.makeBuffer(length: probeSlots * probeCount * stride,
+          let probe = device.makeBuffer(length: probeSlots * probeSlotStride,
                                         options: .storageModeShared),
           let flowTally = device.makeBuffer(length: 3 * flowTallyStride, options: .storageModePrivate) else {
       return nil
@@ -112,8 +112,12 @@ extension LiquidLightRenderer {
     lambda.label = "LiquidLight.lambda"
     probe.label = "LiquidLight.probe"
     flowTally.label = "LiquidLight.flowTally"
-    probe.contents().initializeMemory(as: SIMD4<Float>.self, repeating: SIMD4<Float>(repeating: -1),
-                                      count: probeSlots * probeCount)
+    for slot in 0..<probeSlots {
+      let start = probe.contents() + slot * probeSlotStride
+      start.initializeMemory(as: SIMD4<Float>.self, repeating: SIMD4(repeating: -1), count: probeCount + landingCount)
+      (start + (probeCount + landingCount) * stride)
+        .initializeMemory(as: SIMD4<Float>.self, repeating: SIMD4(repeating: 1), count: landingCount)
+    }
     return ScratchBuffers(tiles: tiles, lambda: lambda, probe: probe, flowTally: flowTally)
   }
 

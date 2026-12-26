@@ -124,7 +124,7 @@ struct LiquidProbeParams {
   var simSize: SIMD2<Float>
   var center: SIMD2<Float>
   var offset: SIMD2<Float>
-  var pad: SIMD2<Float> = .zero
+  var reach: SIMD2<Float>
 }
 
 struct LiquidReduceParams {

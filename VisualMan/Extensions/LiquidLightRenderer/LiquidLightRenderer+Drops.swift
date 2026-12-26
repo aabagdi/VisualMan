@@ -15,6 +15,8 @@ extension LiquidLightRenderer {
   static let dropSpreadSeconds: Float = 0.85
   static let dropRunSpeed: Float = 0.5
   static let uphillLanding: Float = 0.3
+  static let landingDepth: Float = 0.5
+  static let strandedDepth: Float = 0.15
   static let tiltedDropThreshold: Float = 0.04
   static let dropLifetime: Float = 5.0
   static let sameColourSwellGain: Float = 2.4
@@ -31,6 +33,10 @@ extension LiquidLightRenderer {
     let step = slosh * (Self.dropRunSpeed * frameDt)
     for slot in drops.indices {
       guard let age = dropAge(slot), age < Self.dropSpreadSeconds else { continue }
+      if landingProbes[nearestLanding(to: SIMD2(drops[slot].x, drops[slot].y))].depth < Self.strandedDepth {
+        drops[slot].z = -1
+        continue
+      }
       let moved = insideBeam(SIMD2<Float>(drops[slot].x, drops[slot].y) + step, edge: 0.95, radius: 0.92)
       drops[slot].x = moved.x
       drops[slot].y = moved.y
@@ -96,8 +102,14 @@ extension LiquidLightRenderer {
 
   private func emitDrop(size: Float, scatter: Float) {
     let jitter = SIMD2<Float>(hashUnit(1.7) - 0.5, hashUnit(2.9) - 0.5) * 2 * scatter
-    let pos = insideBeam(pipettePos + jitter - (dropsRunDownhill ? slosh * Self.uphillLanding : .zero))
-    let (layer, ontoSameColour) = size < 0 ? (pipetteLayer, false) : chooseBottle(at: pos)
+    var pos = insideBeam(pipettePos + jitter - (dropsRunDownhill ? slosh * Self.uphillLanding : .zero))
+    var under = phaseUnder(pos)
+    if isPooled || dropsRunDownhill {
+      guard let landing = wetLanding(nearest: pos) else { return }
+      pos = Self.landingSpot(landing, reach: landingReach)
+      under = landingProbes[landing].phase
+    }
+    let (layer, ontoSameColour) = size < 0 ? (pipetteLayer, false) : chooseBottle(over: under)
     drops[nextDropSlot] = SIMD4<Float>(pos.x, pos.y, wallClock, Float(layer))
     dropSizes[nextDropSlot] = size
     pendingImpacts.append(WaveImpact(position: pos, size: abs(size)))
@@ -106,8 +118,7 @@ extension LiquidLightRenderer {
     nextDropSlot = (nextDropSlot + 1) % 4
   }
 
-  private func chooseBottle(at pos: SIMD2<Float>) -> (layer: Int, ontoSameColour: Bool) {
-    let under = phaseUnder(pos)
+  private func chooseBottle(over under: SIMD4<Float>) -> (layer: Int, ontoSameColour: Bool) {
     let present = (0..<4).filter { under[$0] > 0.2 }
     let absent = (0..<4).filter { under[$0] <= 0.2 }
     func random(_ options: [Int]) -> Int {
@@ -122,9 +133,7 @@ extension LiquidLightRenderer {
   }
 
   private func phaseUnder(_ pos: SIMD2<Float>) -> SIMD4<Float> {
-    let slot = Int(sharedEvent.signaledValue % UInt64(Self.probeSlots))
-    let probes = (probeBuffer.contents() + slot * Self.probeSlotStride)
-      .bindMemory(to: SIMD4<Float>.self, capacity: Self.probeCount)
+    let probes = latestProbes
     let offset = pos - pipettePos
     var index = 0
     if abs(offset.x) > Self.dripScatter * 0.5 || abs(offset.y) > Self.dripScatter * 0.5 {
@@ -133,7 +142,49 @@ extension LiquidLightRenderer {
     return probes[index]
   }
 
-  static var probeSlotStride: Int { probeCount * MemoryLayout<SIMD4<Float>>.stride }
+  static var probeSlotStride: Int { (probeCount + 2 * landingCount) * MemoryLayout<SIMD4<Float>>.stride }
+
+  struct LandingProbe {
+    let phase: SIMD4<Float>
+    let depth: Float
+  }
+
+  private var latestProbes: UnsafeMutablePointer<SIMD4<Float>> {
+    let slot = Int(sharedEvent.signaledValue % UInt64(Self.probeSlots))
+    return (probeBuffer.contents() + slot * Self.probeSlotStride)
+      .bindMemory(to: SIMD4<Float>.self, capacity: Self.probeCount + 2 * Self.landingCount)
+  }
+
+  var landingProbes: [LandingProbe] {
+    let spots = latestProbes + Self.probeCount
+    return (0..<Self.landingCount).map { LandingProbe(phase: spots[$0], depth: spots[$0 + Self.landingCount].x) }
+  }
+
+  var landingReach: SIMD2<Float> {
+    let beam = SIMD2<Float>(repeating: Self.apertureRadius * 0.78)
+    return (visibleHalfExtent * 0.85).clamped(lowerBound: .zero, upperBound: beam)
+  }
+
+  static func landingSpot(_ index: Int, reach: SIMD2<Float>) -> SIMD2<Float> {
+    let angle = Float(index) * 2.3999632
+    return SIMD2(cos(angle), sin(angle)) * ((Float(index) + 0.5) / Float(landingCount)).squareRoot() * reach
+  }
+
+  private func landingDistance(_ index: Int, to pos: SIMD2<Float>) -> Float {
+    let offset = Self.landingSpot(index, reach: landingReach) - pos
+    return (offset * offset).sum()
+  }
+
+  private func nearestLanding(to pos: SIMD2<Float>) -> Int {
+    (0..<Self.landingCount).min { landingDistance($0, to: pos) < landingDistance($1, to: pos) } ?? 0
+  }
+
+  private func wetLanding(nearest pos: SIMD2<Float>) -> Int? {
+    let probes = landingProbes
+    return (0..<Self.landingCount)
+      .filter { probes[$0].depth >= Self.landingDepth }
+      .min { landingDistance($0, to: pos) < landingDistance($1, to: pos) }
+  }
 
   func dropAge(_ slot: Int) -> Float? {
     let birth = drops[slot].z
@@ -152,17 +203,20 @@ extension LiquidLightRenderer {
     return LiquidLightDropState(state0: state(0), state1: state(1), state2: state(2), state3: state(3))
   }
 
-  func probePipette(encoder: GPUComputeEncoder, phase: MTLTexture) {
+  func probePipette(encoder: GPUComputeEncoder, phase: MTLTexture, surface: MTLTexture) {
     encoder.setComputePipelineState(pipelines.probe)
     argumentTable.setTexture(phase, index: 0)
+    argumentTable.setTexture(surface, index: 1)
     let params = LiquidProbeParams(simSize: SIMD2<Float>(Float(simWidth), Float(simHeight)),
                                    center: pipettePos,
-                                   offset: SIMD2<Float>(repeating: Self.dripScatter))
+                                   offset: SIMD2<Float>(repeating: Self.dripScatter),
+                                   reach: landingReach)
     argumentTable.setAddress(writeUniform(params), index: 0)
     let slot = Int(frameNumber % UInt64(Self.probeSlots))
     argumentTable.setAddress(GPUBufferAddress(probeBuffer, offset: slot * Self.probeSlotStride), index: 1)
-    encoder.dispatchThreads(threadsPerGrid: MTLSize(width: Self.probeCount, height: 1, depth: 1),
-                            threadsPerThreadgroup: MTLSize(width: Self.probeCount, height: 1, depth: 1))
+    let count = Self.probeCount + Self.landingCount
+    encoder.dispatchThreads(threadsPerGrid: MTLSize(width: count, height: 1, depth: 1),
+                            threadsPerThreadgroup: MTLSize(width: count, height: 1, depth: 1))
   }
 }
 

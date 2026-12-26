@@ -264,6 +264,30 @@ extension BaseSuite.LiquidLightSimulationTests {
     for _ in 0..<120 { renderer.updateSlosh() }
     #expect(renderer.slosh.x > 0.4 && abs(renderer.slosh.y) < 0.02)
   }
+
+  @Test func dripsOnlyLandWhereThereIsLiquid() async throws {
+    let harness = try await LiquidLightRendererHarness()
+    let renderer = harness.renderer
+    var landed = 0
+    for swing in 0..<8 {
+      renderer.setTilt(swing.isMultiple(of: 2) ? SIMD2(0.5, -0.5) : SIMD2(-0.5, 0.5))
+      for _ in 0..<90 {
+        let before = renderer.drops
+        _ = try harness.renderFrames(1)
+        for slot in before.indices where renderer.drops[slot].z > before[slot].z && renderer.drops[slot].z >= 0 {
+          let drop = renderer.drops[slot]
+          let surface = try #require(renderer.waveTextures).now
+          let depths = channel(try harness.transfer.floats(of: surface), 0, of: 4)
+          let column = Int((drop.x / renderer.dishExtent.x + 0.5) * Float(surface.width))
+          let row = Int((drop.y / renderer.dishExtent.y + 0.5) * Float(surface.height))
+          let depth = depths[row * surface.width + column]
+          #expect(depth > 0.3, "a drip landed on glass \(depth) deep")
+          landed += 1
+        }
+      }
+    }
+    #expect(landed >= 3, "only \(landed) drips")
+  }
 }
 
 #endif

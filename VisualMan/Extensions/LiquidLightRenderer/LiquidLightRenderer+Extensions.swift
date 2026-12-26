@@ -20,6 +20,7 @@ extension LiquidLightRenderer {
   static let acMobility: Float = 0.8
   static let relaxStep: Float = 0.02
   static let probeCount = 5
+  static let landingCount = 32
   static let probeSlots = Int(maxFramesInFlight) + 1
   static let maxReduceTiles = 4096
   nonisolated static let reduceTileSize = 16
