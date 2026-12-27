@@ -14,32 +14,31 @@ nonisolated struct FuzzySearch {
   static let noMatch = UInt8.max
 
   private let index: FuzzySearchIndex
-  private let emptyWordRow: [UInt8]
-  private let emptyPhraseRow: [UInt8]
   private var tables = [FuzzySlot: Table]()
   private(set) var computedRowCount = 0
 
   init(index: FuzzySearchIndex) {
     self.index = index
-    emptyWordRow = index.vocabulary(for: .word(0)).flatMap { word in (0...word.count).map(UInt8.init) }
-    emptyPhraseRow = index.vocabulary(for: .phrase).flatMap { phrase in Array(repeating: 0, count: phrase.count + 1) }
   }
 
   mutating func search(_ text: String) -> [Int] {
     let query = FuzzyQuery(text)
     guard !query.wordPatterns.isEmpty else { return index.literalMatches(for: text) }
 
-    let phraseDistances = distances(to: query.phrasePattern, in: .phrase)
     var wordDistances = [[UInt8]]()
     for (position, pattern) in query.wordPatterns.enumerated() {
       wordDistances.append(distances(to: pattern, in: .word(position)))
     }
-    return index.rankedMatches(for: query, phraseDistances: phraseDistances, wordDistances: wordDistances)
+    return index.rankedMatches(for: query, distances: FuzzyDistances(
+      phrase: distances(to: query.phrase.pattern, in: .phrase),
+      words: wordDistances,
+      skeleton: query.skeleton.map { distances(to: $0.pattern, in: .skeleton) }
+    ))
   }
 
   mutating func distances(to pattern: FuzzyPattern, in slot: FuzzySlot) -> [UInt8] {
     let vocabulary = index.vocabulary(for: slot)
-    var table = tables.removeValue(forKey: slot) ?? Table(rows: [slot == .phrase ? emptyPhraseRow : emptyWordRow])
+    var table = tables.removeValue(forKey: slot) ?? Table(rows: [Self.emptyRow(for: pattern, vocabulary: vocabulary)])
 
     let sharedCount = zip(table.letters, pattern.letters).prefix { $0 == $1 }.count
     table.letters.removeLast(table.letters.count - sharedCount)
@@ -59,6 +58,12 @@ nonisolated struct FuzzySearch {
     tables.removeAll()
   }
 
+  private static func emptyRow(for pattern: FuzzyPattern, vocabulary: [[Unicode.Scalar]]) -> [UInt8] {
+    vocabulary.flatMap { candidate in
+      (0...candidate.count).map { pattern.alignment == .anywhere ? 0 : UInt8($0) }
+    }
+  }
+
   private static func nextRow(
     typing letter: Unicode.Scalar,
     in table: Table,
@@ -69,13 +74,15 @@ nonisolated struct FuzzySearch {
     let previous = table.rows[typedCount]
     let beforePrevious = typedCount > 0 ? table.rows[typedCount - 1] : previous
     var current = previous
+    let wildcard = SearchFolding.wildcard
     var start = 0
 
     for candidate in vocabulary {
       current[start] = UInt8(typedCount + 1)
       for column in candidate.indices {
         let cell = start + column + 1
-        let substitution = previous[cell - 1] + (letter == candidate[column] ? 0 : 1)
+        let isMatch = letter == candidate[column] || letter == wildcard || candidate[column] == wildcard
+        let substitution = previous[cell - 1] + (isMatch ? 0 : 1)
         var best = min(substitution, previous[cell] + 1, current[cell - 1] + 1)
         if column > 0, letter == candidate[column - 1], previousLetter == candidate[column] {
           best = min(best, beforePrevious[cell - 2] + 1)

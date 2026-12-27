@@ -15,29 +15,32 @@ struct SongsListView: View {
 
   @Dependency(AudioEngineManager.self) private var audioManager
 
-  let songs: [MPMediaItem]
+  let songs: IndexedList<MPMediaItem>
 
   private var displayedSongs: [MPMediaItem] {
-    filteredSongs ?? songs
+    filteredSongs ?? songs.items
   }
 
   var body: some View {
     Group {
       if !songs.isEmpty {
-        List(displayedSongs.enumerated(), id: \.element.persistentID) { index, song in
-          let isCurrentSong = song.assetURL == audioManager.currentAudioSourceURL
-          NavigationLink {
-            MusicPlayerView(displayedSongs, startingIndex: index)
-          } label: {
-            SongRowView(song: song, isCurrentSong: isCurrentSong, isPlaying: audioManager.isPlaying)
+        List {
+          IndexedRows(list: songs, searchResults: filteredSongs, id: \.persistentID) { index, song in
+            let isCurrentSong = song.assetURL == audioManager.currentAudioSourceURL
+            NavigationLink {
+              MusicPlayerView(displayedSongs, startingIndex: index)
+            } label: {
+              SongRowView(song: song, isCurrentSong: isCurrentSong, isPlaying: audioManager.isPlaying)
+            }
           }
         }
-        .debouncedSearchable(text: $searchText, results: $filteredSongs, source: songs) {
+        .debouncedSearchable(text: $searchText, results: $filteredSongs, source: songs.items) {
           [$0.title, $0.artist]
         }
       } else {
-        ContentUnavailableView("No Songs", systemImage: "music.note",
-                               description: Text("Your music library has no songs."))
+        ContentUnavailableView("No songs yet!", systemImage: "music.note",
+                               description: Text("Add some music to your library and it will show up here."))
+          .groupedScreenBackground()
       }
     }
     .modifier(SettingsToolbarButton())

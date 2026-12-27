@@ -12,34 +12,41 @@ struct ArtistListView: View {
   @State private var searchText: String = ""
   @State private var filteredArtists: [MPMediaItemCollection]?
 
-  let artists: [MPMediaItemCollection]
+  let artists: IndexedList<MPMediaItemCollection>
   let albums: [MPMediaItemCollection]
-
-  private var displayedArtists: [MPMediaItemCollection] {
-    filteredArtists ?? artists
-  }
 
   var body: some View {
     Group {
       if !artists.isEmpty {
-        List(displayedArtists, id: \.representativeItem?.persistentID) { artist in
-          let artistName = artist.representativeItem?.artist ?? String(localized: "Unknown")
-          NavigationLink {
-            ArtistDetailView(artistName: artistName, albums: albums(for: artist))
-          } label: {
-            Text(artistName)
+        List {
+          IndexedRows(
+            list: artists,
+            searchResults: filteredArtists,
+            id: \.representativeItem?.persistentID
+          ) { _, artist in
+            let artistName = name(of: artist) ?? String(localized: "Unknown")
+            NavigationLink {
+              ArtistDetailView(artistName: artistName, albums: albums(for: artist))
+            } label: {
+              Text(artistName)
+            }
           }
         }
-        .debouncedSearchable(text: $searchText, results: $filteredArtists, source: artists) {
-          [$0.representativeItem?.artist]
+        .debouncedSearchable(text: $searchText, results: $filteredArtists, source: artists.items) {
+          [name(of: $0)]
         }
       } else {
-        ContentUnavailableView("No Artists", systemImage: "music.microphone",
-                               description: Text("Your music library has no artists."))
+        ContentUnavailableView("No artists yet!", systemImage: "music.microphone",
+                               description: Text("Add some music to your library and your artists will show up here."))
+          .groupedScreenBackground()
       }
     }
     .modifier(SettingsToolbarButton())
     .navigationTitle("Artists")
+  }
+
+  private func name(of artist: MPMediaItemCollection) -> String? {
+    artist.representativeItem?.albumArtist ?? artist.representativeItem?.artist
   }
 
   private func albums(for artist: MPMediaItemCollection) -> [MPMediaItemCollection] {

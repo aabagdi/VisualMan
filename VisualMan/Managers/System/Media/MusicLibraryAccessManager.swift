@@ -12,22 +12,22 @@ import MediaPlayer
 @Observable
 final class MusicLibraryAccessManager {
   nonisolated struct LibrarySnapshot {
-    var songs: [MPMediaItem]
-    var playlists: [MPMediaItemCollection]
-    var albums: [MPMediaItemCollection]
-    var artists: [MPMediaItemCollection]
-    var compilations: [MPMediaItemCollection]
-    var genres: [MPMediaItemCollection]
+    var songs: IndexedList<MPMediaItem>
+    var playlists: IndexedList<MPMediaItemCollection>
+    var albums: IndexedList<MPMediaItemCollection>
+    var artists: IndexedList<MPMediaItemCollection>
+    var compilations: IndexedList<MPMediaItemCollection>
+    var genres: IndexedList<MPMediaItemCollection>
   }
 
   var authorizationStatus: MPMediaLibraryAuthorizationStatus
   private(set) var isLoading: Bool = false
-  private(set) var songs: [MPMediaItem] = []
-  private(set) var playlists: [MPMediaItemCollection] = []
-  private(set) var albums: [MPMediaItemCollection] = []
-  private(set) var artists: [MPMediaItemCollection] = []
-  private(set) var compilations: [MPMediaItemCollection] = []
-  private(set) var genres: [MPMediaItemCollection] = []
+  private(set) var songs = IndexedList<MPMediaItem>()
+  private(set) var playlists = IndexedList<MPMediaItemCollection>()
+  private(set) var albums = IndexedList<MPMediaItemCollection>()
+  private(set) var artists = IndexedList<MPMediaItemCollection>()
+  private(set) var compilations = IndexedList<MPMediaItemCollection>()
+  private(set) var genres = IndexedList<MPMediaItemCollection>()
 
   @ObservationIgnored private var libraryObserver: (any NSObjectProtocol)?
   @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -80,27 +80,29 @@ final class MusicLibraryAccessManager {
 
   @concurrent
   nonisolated private static func loadLibrary() async -> sending LibrarySnapshot {
-    LibrarySnapshot(
-      songs: MPMediaQuery.songs().items ?? [],
-      playlists: MPMediaQuery.playlists().collections ?? [],
-      albums: albumsInAlbumArtistOrder(),
-      artists: MPMediaQuery.artists().collections ?? [],
-      compilations: MPMediaQuery.compilations().collections ?? [],
-      genres: MPMediaQuery.genres().collections ?? []
+    let artists = MPMediaQuery.albumArtists().indexedCollections
+    return LibrarySnapshot(
+      songs: MPMediaQuery.songs().indexedItems,
+      playlists: MPMediaQuery.playlists().indexedCollections,
+      albums: albums(inOrderOf: artists),
+      artists: artists,
+      compilations: MPMediaQuery.compilations().indexedCollections,
+      genres: MPMediaQuery.genres().indexedCollections
     )
   }
 
-  nonisolated private static func albumsInAlbumArtistOrder() -> [MPMediaItemCollection] {
-    let albumArtistQuery = MPMediaQuery()
-    albumArtistQuery.groupingType = .albumArtist
+  nonisolated private static func albums(
+    inOrderOf artists: IndexedList<MPMediaItemCollection>
+  ) -> IndexedList<MPMediaItemCollection> {
     let artistRank = Dictionary(
-      (albumArtistQuery.collections ?? []).enumerated().compactMap { index, collection in
+      artists.items.enumerated().compactMap { index, collection in
         collection.representativeItem.map { ($0.albumArtistPersistentID, index) }
       },
       uniquingKeysWith: { first, _ in first }
     )
+    let artistTitles = artists.sections.flatMap { section in section.range.map { _ in section.title } }
 
-    return (MPMediaQuery.albums().collections ?? [])
+    let rankedAlbums = (MPMediaQuery.albums().collections ?? [])
       .filter { !($0.representativeItem?.isCompilation ?? false) }
       .enumerated()
       .map { index, album in
@@ -108,6 +110,10 @@ final class MusicLibraryAccessManager {
         return (rank: rank, index: index, album: album)
       }
       .sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }
-      .map(\.album)
+
+    return IndexedList(
+      rankedAlbums.map(\.album),
+      titles: rankedAlbums.map { artistTitles.indices.contains($0.rank) ? artistTitles[$0.rank] : nil }
+    )
   }
 }

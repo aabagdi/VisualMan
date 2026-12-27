@@ -15,11 +15,7 @@ struct AlbumListView: View {
 
   @Dependency(MusicLibraryAccessManager.self) private var library
 
-  let albums: [MPMediaItemCollection]
-
-  private var displayedAlbums: [MPMediaItemCollection] {
-    filteredAlbums ?? albums
-  }
+  let albums: IndexedList<MPMediaItemCollection>
 
   var body: some View {
     switch library.authorizationStatus {
@@ -27,6 +23,7 @@ struct AlbumListView: View {
       Group {
         if library.isLoading && library.albums.isEmpty {
           LibraryLoadingView()
+            .groupedScreenBackground()
         } else if !library.albums.isEmpty {
           List {
             if searchText.isEmpty {
@@ -38,13 +35,13 @@ struct AlbumListView: View {
                 }
 
                 NavigationLink {
-                  ArtistListView(artists: library.artists, albums: library.albums + library.compilations)
+                  ArtistListView(artists: library.artists, albums: library.albums.items + library.compilations.items)
                 } label: {
                   LibraryCategoryRow(title: "Artists", systemImage: "music.microphone", count: library.artists.count)
                 }
 
                 NavigationLink {
-                  GenreListView(genres: library.genres, albums: library.albums)
+                  GenreListView(genres: library.genres, albums: library.albums.items)
                 } label: {
                   LibraryCategoryRow(title: "Genres", systemImage: "guitars.fill", count: library.genres.count)
                 }
@@ -65,43 +62,39 @@ struct AlbumListView: View {
               }
             }
 
-            Section {
-              if !displayedAlbums.isEmpty {
-                ForEach(displayedAlbums, id: \.persistentID) { album in
-                  NavigationLink {
-                    AlbumDetailView(album: album)
-                  } label: {
-                    AlbumRowView(album: album)
-                  }
-                }
-              } else {
-                Text("No albums found!")
-                  .font(.caption)
+            IndexedRows(list: albums, searchResults: filteredAlbums, id: \.persistentID) { _, album in
+              NavigationLink {
+                AlbumDetailView(album: album)
+              } label: {
+                AlbumRowView(album: album)
               }
             }
           }
         } else {
-          ContentUnavailableView("No Albums", systemImage: "music.note.list",
-                                 description: Text("Your music library is empty."))
+          ContentUnavailableView("No albums yet!", systemImage: "music.note.list",
+                                 description: Text("Add some music to your library and it will show up here."))
+            .groupedScreenBackground()
         }
       }
       .listStyle(.insetGrouped)
-      .debouncedSearchable(text: $searchText, results: $filteredAlbums, source: albums) {
+      .debouncedSearchable(text: $searchText, results: $filteredAlbums, source: albums.items) {
         [$0.representativeItem?.albumTitle, $0.representativeItem?.albumArtist, $0.representativeItem?.artist]
       }
       .navigationTitle("Library")
     case .denied, .notDetermined:
       ContentUnavailableView {
-        Label("Music library access not authorized", systemImage: "music.note.list")
+        Label("VisualMan can’t see your music!", systemImage: "music.note.list")
       } description: {
-        Text("Please enable music library permissions for VisualMan in System Settings")
+        Text("Turn on music library access for VisualMan in Settings to get started.")
       }
+      .groupedScreenBackground()
     @unknown default:
       ContentUnavailableView {
-        Label("Unknown state", systemImage: "music.note.list")
+        Label("Something went wrong!", systemImage: "music.note.list")
       } description: {
-        Text("An unknown error occurred. Please try again.")
+        Text("We couldn’t open your music library. Please try again.")
       }
+      .groupedScreenBackground()
     }
   }
 }

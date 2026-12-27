@@ -16,6 +16,6 @@ nonisolated extension String {
   }
 
   var removingApostrophes: String {
-    filter { !"'’‘ʼ`".contains($0) }
+    filter { !"'’‘ʼʻ`׳״".contains($0) }
   }
 }

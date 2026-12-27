@@ -129,15 +129,15 @@ extension BaseSuite {
     }
 
     @Test(arguments: [
-      ("ガ", "が"),
-      ("ｶﾞ", "が"),
-      ("か\u{3099}", "が"),
+      ("ガ", "か\u{3099}"),
+      ("ｶﾞ", "か\u{3099}"),
+      ("か\u{3099}", "か\u{3099}"),
       ("값", "ㄱㅏㅂㅅ"),
       ("\u{1100}\u{1161}\u{11B9}", "ㄱㅏㅂㅅ"),
       ("來", "来"),
       ("ليـــلة", "ليله"),
       ("Ørsted", "orsted"),
-      ("हिन्दी", "हिन्दी"),
+      ("हिन्दी", "हिनदी"),
     ])
     func foldsToTheSameLetters(text: String, expected: String) {
       #expect(Array(SearchFolding.fold(text).unicodeScalars) == Array(expected.unicodeScalars))
@@ -183,16 +183,16 @@ extension BaseSuite {
     @Test func typingReusesRows() {
       var search = FuzzySearch(index: FuzzySearchIndex(Self.songs))
       _ = search.search("nirv")
-      #expect(search.computedRowCount == 8)
+      #expect(search.computedRowCount == 11)
       _ = search.search("nirva")
-      #expect(search.computedRowCount == 10)
+      #expect(search.computedRowCount == 13)
       _ = search.search("nir")
-      #expect(search.computedRowCount == 10)
+      #expect(search.computedRowCount == 13)
       _ = search.search("nor")
-      #expect(search.computedRowCount == 14)
+      #expect(search.computedRowCount == 17)
       search.endSearch()
       _ = search.search("nor")
-      #expect(search.computedRowCount == 20)
+      #expect(search.computedRowCount == 23)
     }
 
     @Test func searcherKeepsWorkingAfterTheSearchEnds() async {

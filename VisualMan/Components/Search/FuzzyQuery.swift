@@ -6,19 +6,39 @@
 //
 
 nonisolated struct FuzzyQuery {
-  let phrase: [UInt8]
-  let compactPhrase: [UInt8]
-  let phrasePattern: FuzzyPattern
+  struct Phrase {
+    let bytes: [UInt8]
+    let compactBytes: [UInt8]
+    let pattern: FuzzyPattern
+    let hasWildcards: Bool
+
+    init(_ text: String, typoSteps: [Int]? = nil) {
+      bytes = Array(text.utf8)
+      hasWildcards = bytes.contains(UInt8(ascii: "*"))
+      compactBytes = bytes.filter { $0 != UInt8(ascii: " ") }
+      let letters = text.unicodeScalars.filter { $0 != " " }
+      pattern = FuzzyPattern(letters, alignment: .anywhere, typoSteps: typoSteps)
+    }
+  }
+
+  let phrase: Phrase
+  let skeleton: Phrase?
   let wordPatterns: [FuzzyPattern]
 
   init(_ text: String) {
     let folded = SearchFolding.fold(text)
     let words = folded.split(separator: " ")
-    phrase = Array(folded.utf8)
-    compactPhrase = phrase.filter { $0 != UInt8(ascii: " ") }
-    phrasePattern = FuzzyPattern(folded.unicodeScalars.filter { $0 != " " }, alignment: .anywhere)
+    phrase = Phrase(folded)
     wordPatterns = words.enumerated().map { position, word in
       FuzzyPattern(word.unicodeScalars, alignment: position == words.count - 1 ? .prefix : .whole)
     }
+    let consonants = Phrase(ConsonantSkeleton.ofQuery(folded), typoSteps: ConsonantSkeleton.typoSteps)
+    skeleton = consonants.compactBytes.count >= ConsonantSkeleton.minimumLength ? consonants : nil
   }
+}
+
+nonisolated struct FuzzyDistances {
+  let phrase: [UInt8]
+  let words: [[UInt8]]
+  let skeleton: [UInt8]?
 }

@@ -14,6 +14,7 @@ nonisolated enum FuzzyAlignment {
 nonisolated enum FuzzySlot: Hashable {
   case phrase
   case word(Int)
+  case skeleton
 }
 
 nonisolated struct FuzzyPattern {
@@ -29,13 +30,12 @@ nonisolated struct FuzzyPattern {
   let alignment: FuzzyAlignment
   let allowedTypos: Int
 
-  init(_ letters: some Sequence<Unicode.Scalar>, alignment: FuzzyAlignment) {
+  init(_ letters: some Sequence<Unicode.Scalar>, alignment: FuzzyAlignment, typoSteps: [Int]? = nil) {
     let letters = Array(letters.prefix(Self.maximumLength))
     self.letters = letters
     self.alignment = alignment
-    allowedTypos = Self.typoSteps(for: Self.script(of: letters), alignment: alignment)
-      .prefix { $0 <= letters.count }
-      .count
+    let steps = typoSteps ?? Self.typoSteps(for: Self.script(of: letters), alignment: alignment)
+    allowedTypos = steps.prefix { $0 <= letters.count }.count
   }
 
   private static func typoSteps(for script: Script, alignment: FuzzyAlignment) -> [Int] {

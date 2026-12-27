@@ -13,8 +13,13 @@ actor FuzzySearcher {
     self.fieldsByEntry = fieldsByEntry
   }
 
+  func prepare() {
+    _ = search
+  }
+
   func matches(for text: String) -> [Int] {
-    search.search(text)
+    guard !Task.isCancelled else { return [] }
+    return search.search(text)
   }
 
   func endSearch() {

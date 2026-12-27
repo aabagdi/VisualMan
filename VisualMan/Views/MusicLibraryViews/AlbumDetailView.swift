@@ -86,7 +86,7 @@ struct AlbumDetailView: View {
           }
         } header: {
           if discNumbers.count > 1 {
-            Text("\(Image(systemName: "opticaldisc")) Disc \(disc)")
+            Text("Disc \(disc)")
           }
         }
       }
