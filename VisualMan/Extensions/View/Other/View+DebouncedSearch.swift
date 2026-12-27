@@ -15,18 +15,44 @@ extension View {
     source: [T],
     keyPaths: @escaping (T) -> [String?]
   ) -> some View {
-    self
-      .searchable(text: text, placement: .navigationBarDrawer(displayMode: .always))
-      .task(id: DebouncedSearchKey(text: text.wrappedValue, source: source)) {
+    modifier(DebouncedSearch(text: text, results: results, source: source, keyPaths: keyPaths))
+  }
+}
+
+private struct DebouncedSearch<Element: Equatable>: ViewModifier {
+  @Binding var text: String
+  @Binding var results: [Element]?
+
+  let source: [Element]
+  let keyPaths: (Element) -> [String?]
+
+  @State private var searcher: FuzzySearcher?
+  @State private var indexedSource = [Element]()
+
+  func body(content: Content) -> some View {
+    content
+      .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always))
+      .task(id: DebouncedSearchKey(text: text, source: source)) {
         @Dependency(\.continuousClock) var clock
-        if text.wrappedValue.isEmpty {
-          results.wrappedValue = nil
+        if text.isEmpty {
+          results = nil
+          await searcher?.endSearch()
           return
         }
         try? await clock.sleep(for: .milliseconds(300))
         guard !Task.isCancelled else { return }
-        results.wrappedValue = source.filtered(by: text.wrappedValue, matching: keyPaths)
+        let matches = await currentSearcher().matches(for: text)
+        guard !Task.isCancelled else { return }
+        results = matches.map { source[$0] }
       }
+  }
+
+  private func currentSearcher() -> FuzzySearcher {
+    if let searcher, indexedSource == source { return searcher }
+    let newSearcher = FuzzySearcher(source.map { keyPaths($0).compactMap(\.self) })
+    searcher = newSearcher
+    indexedSource = source
+    return newSearcher
   }
 }
 

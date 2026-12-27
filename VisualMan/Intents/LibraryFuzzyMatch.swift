@@ -12,10 +12,7 @@ nonisolated enum LibraryFuzzyMatch {
   static let minimumScore = 40
 
   static func normalized(_ text: String) -> String {
-    let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-    let replaced = folded.replacingOccurrences(of: "&", with: " and ")
-    let scalars = replaced.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
-    return String(scalars).split(separator: " ").joined(separator: " ")
+    text.normalizedForSearch
   }
 
   static func compact(_ text: String) -> String {
